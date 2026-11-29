@@ -393,6 +393,13 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: kFormLabelGap),
+          // Ô chỉ đọc chưa có ảnh: một dòng chữ thay cho khung rỗng (#24760). Số ảnh đã ở huy hiệu cạnh nhãn — thẻ «Thêm ảnh» không đếm lại.
+          if (field.isReadOnly && photoPaths.isEmpty)
+            Text(
+              'Chưa có ảnh',
+              style: AppTypography.bodyMedium(color: isDark ? AppColors.darkOutline : AppColors.outlineVariant),
+            )
+          else
           FormPhotoFrame(
             hasError: errorText != null,
             child: Wrap(
@@ -493,12 +500,6 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
                           style: AppTypography.labelSmall(
                             color: isDark ? AppColors.primaryFixedDim : AppColors.primary,
                           ).copyWith(fontSize: 10, fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          '${photoPaths.length}/${field.maxPhotos}',
-                          style: AppTypography.labelSmall(
-                            color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline,
-                          ).copyWith(fontSize: 9),
                         ),
                       ],
                     ),

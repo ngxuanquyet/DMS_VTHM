@@ -87,7 +87,9 @@ void main() {
       );
 
       expect(find.byIcon(Icons.add_a_photo_rounded), findsOneWidget);
-      expect(find.text('0/5'), findsOneWidget);
+      // Số ảnh chỉ còn ở huy hiệu cạnh nhãn (#24760 — thẻ «Thêm ảnh» không đếm lại).
+      expect(find.text('0/5 ảnh'), findsOneWidget);
+      expect(find.text('0/5'), findsNothing);
 
       await tester.tap(find.byIcon(Icons.add_a_photo_rounded));
       await tester.pump();
