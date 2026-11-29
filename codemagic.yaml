@@ -6,6 +6,9 @@ workflows:
     integrations:
       app_store_connect: VTHM_DH
     environment:
+      # SHOREBIRD_TOKEN (biến bảo mật nhóm `shorebird`, đặt trên giao diện Codemagic) — `shorebird release ios` cần nó.
+      groups:
+        - shorebird
       ios_signing:
         provisioning_profiles:
           - vthm_profile
@@ -28,10 +31,18 @@ workflows:
           pod install --repo-update
       - name: Set up code signing settings on Xcode project
         script: xcode-project use-profiles
-      - name: Build IPA for distribution
+      - name: Install Shorebird
         script: |
-          flutter build ipa --release \
-            --export-options-plist=/Users/builder/export_options.plist
+          curl --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/shorebirdtech/install/main/install.sh -sSf | bash
+          echo "PATH=$HOME/.shorebird/bin:$PATH" >> $CM_ENV
+      # 🔴 PHẢI là `shorebird release` (không `flutter build ipa`): chỉ bản do shorebird release sinh mới nhận bản vá (CLAUDE.md app §1c).
+      - name: Build IPA for distribution (Shorebird release)
+        script: |
+          # Số build iOS tách riêng khi build lại cùng version (TestFlight không nhận lại số build đã dùng) — biến IOS_BUILD_NUMBER
+          # truyền lúc gọi build; vắng thì theo pubspec.
+          shorebird release ios --flutter-version=3.47.7 --no-confirm \
+            --export-options-plist=/Users/builder/export_options.plist \
+            ${IOS_BUILD_NUMBER:+-- --build-number=$IOS_BUILD_NUMBER}
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
