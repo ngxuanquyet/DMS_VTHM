@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import '../widgets/app_button.dart';
 import '../widgets/app_snackbar.dart';
 import 'choice_other.dart';
@@ -378,15 +379,32 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
     return [for (final x in widget.fields) req.contains(x.code) && !x.isRequired ? x.copyWith(isRequired: true) : x];
   }
 
-  /// Kết quả các ô công thức (số đã làm tròn theo `decimals`, `null` = rỗng) — tính như server trên TOÀN BỘ giá trị:
-  /// nền [DynamicFormBuilder.formulaBaseData] + mọi ô trên form, KỂ CẢ ô đang ẩn.
+  /// Kết quả các ô công thức (số đã làm tròn theo `decimals`, `null` = rỗng) — tính ĐÚNG như server sẽ lưu: nền
+  /// [DynamicFormBuilder.formulaBaseData] + ô trên form, NHƯNG ô ĐANG ẨN lấy giá trị BAN ĐẦU ([DynamicFormBuilder.initialData] — màn sửa:
+  /// giá trị đã lưu; tạo mới: không có) thay cho giá trị đang gõ — ô ẩn không được gửi ([_visibleFormData]) nên server giữ/tính với giá
+  /// trị đã lưu của nó. Tập ẩn lại phụ thuộc kết quả công thức ⇒ lặp tới khi ổn định (trần 5 lượt), như web (#24605).
   Map<String, num?> get formulaValues {
     final configs = <String, FormulaConfig>{
       for (final f in widget.fields)
         if (f.type == DynamicFormFieldType.formula && f.formula != null) f.code: f.formula!,
     };
     if (configs.isEmpty) return const {};
-    return FormulaEvaluator.computeAll(configs, {...widget.formulaBaseData, ..._formData});
+    final nen = widget.formulaBaseData;
+    var kq = FormulaEvaluator.computeAll(configs, {...nen, ..._formData});
+    if (widget.hiddenFieldsOf == null) return kq;
+    for (var i = 0; i < 5; i++) {
+      final an = _hiddenWith(kq);
+      if (an.isEmpty) break;
+      final banDau = widget.initialData;
+      final guiDi = Map<String, dynamic>.from(_formData)..removeWhere((k, _) => an.contains(k));
+      for (final k in an) {
+        if (banDau.containsKey(k)) guiDi[k] = banDau[k];
+      }
+      final tiep = FormulaEvaluator.computeAll(configs, {...nen, ...guiDi});
+      if (mapEquals(tiep, kq)) break;
+      kq = tiep;
+    }
+    return kq;
   }
 
   /// Dữ liệu form BỎ các ô đang ẩn và ô công thức (server tự tính lại) — thứ được gửi đi.

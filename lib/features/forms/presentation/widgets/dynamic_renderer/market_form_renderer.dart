@@ -632,21 +632,38 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   }
 
   /// Tính toán lại trạng thái ẩn/hiện của tất cả các block theo quy tắc §3 & §7
-  /// Ô công thức tính TRƯỚC trên toàn bộ câu trả lời; `show_if` đọc số đã tính (ô ẩn vẫn coi là rỗng khi so điều kiện).
+  /// Ô công thức tính TRƯỚC; `show_if` đọc số đã tính (ô ẩn vẫn coi là rỗng khi so điều kiện). Ô ĐANG ẨN không được nộp (`visibleCodes`
+  /// ở [validateAndCollect]) nên server tính công thức KHÔNG có giá trị của nó ⇒ app cũng bỏ câu trả lời của ô ẩn khi tính, lặp tới khi
+  /// tập ẩn ổn định (trần 5 lượt, như web) — không thì số trên app khác số server lưu (#24605).
   void _recomputeVisibility() {
-    _formulaValues = FormulaEvaluator.computeAll({
+    final configs = {
       for (final b in widget.blocks)
         if (b.resolved.formula != null && b.resolved.code.isNotEmpty)
           b.resolved.code: b.resolved.formula!,
-    }, _answers);
+    };
+    Map<String, bool> hienAn(Map<String, num?> f) => DynamicRuleEvaluator.computeVisibility(
+          blocks: widget.blocks,
+          answers: f.isEmpty ? _answers : {..._answers, ...f},
+          customerContext: widget.customerContext,
+        );
+    var f = FormulaEvaluator.computeAll(configs, _answers);
+    var vis = hienAn(f);
+    for (var i = 0; i < 5 && configs.isNotEmpty; i++) {
+      final an = {
+        for (final b in widget.blocks)
+          if (b.resolved.code.isNotEmpty && !(vis[b.resolved.code] ?? vis[b.ref] ?? true)) b.resolved.code,
+      };
+      if (an.isEmpty) break;
+      final tiep = FormulaEvaluator.computeAll(configs, Map<String, dynamic>.from(_answers)..removeWhere((k, _) => an.contains(k)));
+      if (mapEquals(tiep, f)) break;
+      f = tiep;
+      vis = hienAn(f);
+    }
+    _formulaValues = f;
     final answers = _formulaValues.isEmpty
         ? _answers
         : {..._answers, ..._formulaValues};
-    _visibilityMap = DynamicRuleEvaluator.computeVisibility(
-      blocks: widget.blocks,
-      answers: answers,
-      customerContext: widget.customerContext,
-    );
+    _visibilityMap = vis;
     final requiredBefore = _requiredIfCodes;
     _requiredIfCodes =
         DynamicRuleEvaluator.computeRequiredOf<MarketFormBlockEntity>(

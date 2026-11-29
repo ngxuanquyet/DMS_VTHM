@@ -174,4 +174,32 @@ void main() {
     expect(key.currentState!.hiddenFieldCodes, containsAll(['gia', 'tong']));
     expect(key.currentState!.formulaValues['tong'], 21); // giá trị trên form (7) đè nền (1); ô ẩn vẫn được đọc
   });
+
+  testWidgets('#24605: ô bị ẩn SAU khi đã gõ — công thức tính như server (ô ẩn không gửi ⇒ tạo mới: không có giá trị)', (tester) async {
+    final f = build(schema([
+      {'code': 'co_gia', 'label': 'Có giá', 'input_type': 'select', 'kind': 'dynamic', 'options': ['co', 'khong']},
+      {
+        'code': 'gia',
+        'label': 'Giá',
+        'input_type': 'number',
+        'kind': 'dynamic',
+        'show_if': {'field': 'co_gia', 'op': '=', 'value': 'co'},
+      },
+      {'code': 'tong', 'label': 'Tổng', 'input_type': 'formula', 'kind': 'dynamic', 'formula': {'expr': 'gia * 2', 'decimals': 0, 'blank': true}},
+    ]));
+    final key = GlobalKey<DynamicFormBuilderState>();
+    await tester.pumpWidget(khung(DynamicFormBuilder(
+      key: key,
+      fields: f,
+      keepFieldOrder: true,
+      initialData: const {'co_gia': 'co'},
+      hiddenFieldsOf: (data) => customerHiddenFieldCodes(f, data),
+    )));
+    await tester.pumpAndSettle();
+    key.currentState!.updateFieldValue('gia', 5);
+    expect(key.currentState!.formulaValues['tong'], 10, reason: 'ô đang hiện: tính với giá trị đang gõ');
+    key.currentState!.updateFieldValue('co_gia', 'khong');
+    expect(key.currentState!.hiddenFieldCodes, contains('gia'));
+    expect(key.currentState!.formulaValues['tong'], isNull, reason: 'ô ẩn không gửi lên ⇒ server không có giá trị ⇒ rỗng (blank)');
+  });
 }

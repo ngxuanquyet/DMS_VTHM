@@ -95,7 +95,9 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('Đủ 10')), findsNothing);
   });
 
-  testWidgets('mục 2: ô ẩn vẫn mang giá trị cho công thức', (tester) async {
+  // #24605: ô ẩn KHÔNG được nộp ⇒ server tính công thức không có giá trị của nó (phiếu luôn là bản mới) ⇒ app cũng vậy. Bản cũ của ca này
+  // («ô ẩn vẫn mang giá trị cho công thức», ra 8) là đúng cái lệch số app ↔ server cần sửa.
+  testWidgets('#24605: ô ẩn không tính vào công thức (như server — ô ẩn không nộp)', (tester) async {
     final an = [
       o('co_gia', 'Có giá', 'text'),
       o('gia', 'Giá', 'number', showIf: {'field': 'co_gia', 'op': '=', 'value': 'co'}),
@@ -111,6 +113,6 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('Giá')), findsNothing);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('formula-value'))).data, '8');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('formula-value'))).data, '—');
   });
 }
