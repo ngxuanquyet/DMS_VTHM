@@ -87,5 +87,11 @@ workflows:
       - name: Shorebird patch iOS
         script: |
           test -n "$PATCH_RELEASE_VERSION" || { echo "Thiếu PATCH_RELEASE_VERSION"; exit 1; }
-          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm \
-            --export-options-plist=/Users/builder/export_options.plist
+          mkdir -p build/shorebird-logs
+          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm --verbose \
+            --export-options-plist=/Users/builder/export_options.plist 2>&1 | tee build/shorebird-logs/patch.txt
+          rc=${PIPESTATUS[0]}
+          cp ~/.config/shorebird/logs/*.log build/shorebird-logs/ 2>/dev/null || true
+          exit $rc
+    artifacts:
+      - build/shorebird-logs/*
