@@ -615,7 +615,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   }
 
   /// Ô gõ «Khác» hiện dưới ô chọn đang chọn «Khác…».
-  Widget _buildOtherInput(MarketFormBlockEntity block, bool isDark) =>
+  Widget _buildOtherInput(MarketFormBlockEntity block) =>
       ChoiceOtherInput(
         key: ValueKey('choice_other_${block.resolved.code}'),
         initialText: _otherText[block.resolved.code],
@@ -1337,7 +1337,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           label: _buildLabel(block, isDark),
           selectedId: RouteFieldWidget.idOf(_answers[block.resolved.code]),
           preferredIds: widget.defaultRouteIds,
-          decoration: _inputDecoration(
+          decoration: formFieldDecoration(
             hintText: 'Chọn tuyến bán hàng...',
             isDark: isDark,
             errorText: _errors[block.resolved.code],
@@ -1496,7 +1496,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           style: AppTypography.bodyMedium(
             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
           ),
-          decoration: _inputDecoration(
+          decoration: formFieldDecoration(
             hintText: isPhone
                 ? 'Nhập số điện thoại...'
                 : 'Nhập ${block.resolved.label.toLowerCase()}...',
@@ -1689,7 +1689,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           style: AppTypography.bodyMedium(
             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
           ),
-          decoration: _inputDecoration(
+          decoration: formFieldDecoration(
             hintText: 'Nhập số...',
             isDark: isDark,
             errorText: _errors[code],
@@ -1747,7 +1747,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             }
           },
         ),
-        if (otherActive) _buildOtherInput(block, isDark),
+        if (otherActive) _buildOtherInput(block),
         if (_errors.containsKey(code)) FormFieldErrorText(_errors[code]!),
       ],
     );
@@ -1805,7 +1805,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           hasError: _errors.containsKey(code),
           onChanged: (v, on) => _toggleMulti(block, currentList, v, on),
         ),
-        if (otherActive) _buildOtherInput(block, isDark),
+        if (otherActive) _buildOtherInput(block),
         if (_errors.containsKey(code)) FormFieldErrorText(_errors[code]!),
       ],
     );
@@ -1852,7 +1852,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             }
           },
         ),
-        if (otherActive) _buildOtherInput(block, isDark),
+        if (otherActive) _buildOtherInput(block),
       ],
     );
   }
@@ -1879,7 +1879,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               v == ChoiceOther.key ? otherActive : currentList.contains(v),
           onSelected: (v, on) => _toggleMulti(block, currentList, v, on),
         ),
-        if (otherActive) _buildOtherInput(block, isDark),
+        if (otherActive) _buildOtherInput(block),
         if (_errors.containsKey(code)) FormFieldErrorText(_errors[code]!),
       ],
     );
@@ -1905,7 +1905,6 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         FormTapField(
           text: current ?? 'Chưa chọn ngày',
           hasValue: current != null,
-          hintText: 'Chọn ngày...',
           errorText: _errors[code],
           suffixIcon: const Icon(Icons.calendar_today_rounded, size: 20),
           onTap: () async {
@@ -2672,18 +2671,4 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         isRequired: _req(block),
         description: block.resolved.description,
       );
-
-  InputDecoration _inputDecoration({
-    required String hintText,
-    required bool isDark,
-    String? errorText,
-    Widget? prefixIcon,
-    Widget? suffixIcon,
-  }) => formFieldDecoration(
-    hintText: hintText,
-    isDark: isDark,
-    errorText: errorText,
-    prefixIcon: prefixIcon,
-    suffixIcon: suffixIcon,
-  );
 }

@@ -146,7 +146,6 @@ class DynamicMultipleChoiceFieldWidget extends StatelessWidget {
         child: _withOther(FormTapField(
           text: nhan.isEmpty ? (field.placeholder ?? 'Chọn ${field.label.toLowerCase()}') : nhan.join(', '),
           hasValue: nhan.isNotEmpty,
-          hintText: 'Chọn ${field.label.toLowerCase()}',
           errorText: errorText,
           readOnly: field.isReadOnly,
           onTap: field.isReadOnly ? null : () => _showPicker(context),

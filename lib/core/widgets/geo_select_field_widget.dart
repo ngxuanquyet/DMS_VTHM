@@ -5,9 +5,9 @@ import '../dynamic_form/models/dynamic_form_field.dart';
 import '../dynamic_form/widgets/dynamic_form_field_wrapper.dart';
 import '../services/geo_catalog_service.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/string_utils.dart';
+import 'form_fields/form_field_parts.dart';
 
 export '../services/geo_catalog_service.dart' show GeoLevel;
 
@@ -142,59 +142,28 @@ class _GeoSelectFieldWidgetState extends ConsumerState<GeoSelectFieldWidget> {
       text = widget.field.placeholder ?? 'Chọn ${widget.field.label.toLowerCase()}';
     }
 
+    // Ô chạm-để-chọn DÙNG CHUNG ([FormTapField], #24760) — cùng viền, bo góc, nền ô khoá và chỗ hiện lỗi (trong khung) với
+    // ô chọn một/nhiều, ô ngày bên cạnh; lỗi KHÔNG đưa vào wrapper (wrapper vẽ thêm một dòng lỗi nữa).
+    final iconColor = isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline;
     return DynamicFormFieldWrapper(
       field: widget.field,
-      errorText: widget.errorText,
-      child: InkWell(
+      child: FormTapField(
+        text: text,
+        hasValue: selected != null,
+        errorText: widget.errorText,
+        readOnly: khoa,
         onTap: widget.field.isReadOnly
             ? null
             : (chuaCoDanhMuc && !_loading)
                 ? () => _load(force: true)
                 : (khoa ? null : _openPicker),
-        borderRadius: AppRadius.roundedMd,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: khoa
-                ? (isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceContainerHigh)
-                : (isDark ? AppColors.darkSurfaceContainerLowest : AppColors.surfaceContainerLowest),
-            borderRadius: AppRadius.roundedMd,
-            border: Border.all(
-              color: widget.errorText != null
-                  ? AppColors.error
-                  : (isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                widget.level.isChild ? Icons.location_city_rounded : Icons.map_rounded,
-                size: 18,
-                color: selected != null
-                    ? AppColors.primary
-                    : (isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  style: AppTypography.bodyMedium(
-                    color: selected != null
-                        ? (isDark ? AppColors.darkOnSurface : AppColors.onSurface)
-                        : (isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline),
-                  ),
-                ),
-              ),
-              if (selected != null && !widget.field.isReadOnly)
-                InkWell(
-                  onTap: () => widget.onChanged(null),
-                  child: Icon(Icons.clear_rounded, size: 18, color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline),
-                )
-              else
-                Icon(Icons.keyboard_arrow_down_rounded, color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline),
-            ],
-          ),
-        ),
+        suffixIcon: selected != null && !widget.field.isReadOnly
+            ? IconButton(
+                tooltip: 'Xoá',
+                icon: Icon(Icons.clear_rounded, size: 18, color: iconColor),
+                onPressed: () => widget.onChanged(null),
+              )
+            : Icon(Icons.arrow_drop_down, color: iconColor),
       ),
     );
   }

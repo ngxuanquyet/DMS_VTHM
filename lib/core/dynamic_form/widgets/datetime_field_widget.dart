@@ -96,7 +96,6 @@ class DynamicDateTimeFieldWidget extends StatelessWidget {
       child: FormTapField(
         text: hasValue ? value! : (field.placeholder ?? chuaChon),
         hasValue: hasValue,
-        hintText: chuaChon,
         errorText: errorText,
         readOnly: field.isReadOnly,
         onTap: field.isReadOnly ? null : () => _pickDateTime(context),

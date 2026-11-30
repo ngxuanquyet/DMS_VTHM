@@ -143,7 +143,6 @@ class DynamicSingleChoiceFieldWidget extends StatelessWidget {
               field.placeholder ??
               'Chọn ${field.label.toLowerCase()}',
           hasValue: daChon,
-          hintText: 'Chọn ${field.label.toLowerCase()}',
           errorText: errorText,
           readOnly: field.isReadOnly,
           onTap: field.isReadOnly ? null : () => _showSearchablePicker(context),

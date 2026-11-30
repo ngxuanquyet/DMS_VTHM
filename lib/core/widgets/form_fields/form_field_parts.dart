@@ -64,7 +64,11 @@ class FormFieldLabel extends StatelessWidget {
       ],
     );
     // `inherit: false`: không thừa kế DefaultTextStyle nơi đặt (ListTile / Scaffold…) — vẽ y hệt RichText.
-    final Widget chu = asTextWidget ? Text.rich(span, style: const TextStyle(inherit: false)) : RichText(text: span);
+    // RichText mặc định KHÔNG co theo cỡ chữ hệ thống (Text.rich thì có) ⇒ truyền cùng textScaler để hai đường co giãn
+    // như nhau khi người dùng tăng cỡ chữ máy (#24760).
+    final Widget chu = asTextWidget
+        ? Text.rich(span, style: const TextStyle(inherit: false))
+        : RichText(text: span, textScaler: MediaQuery.textScalerOf(context));
     // Không mô tả ⇒ chỉ dòng nhãn (không bọc Column — ô nhập là anh em gần nhất của nhãn trong khối ô).
     final nhan = desc.isEmpty
         ? chu
@@ -116,7 +120,7 @@ TextStyle formFieldTextStyle(bool isDark) =>
 /// Viền + nền + chữ gợi ý + lỗi của mọi ô nhập. [readOnly] ⇒ nền xám (ô khoá).
 InputDecoration formFieldDecoration({
   required bool isDark,
-  required String hintText,
+  required String? hintText,
   String? errorText,
   Widget? suffixIcon,
   Widget? prefixIcon,
@@ -159,7 +163,6 @@ InputDecoration formFieldDecoration({
 class FormTapField extends StatelessWidget {
   final String text;
   final bool hasValue;
-  final String hintText;
   final String? errorText;
   final VoidCallback? onTap;
   final Widget? suffixIcon;
@@ -169,7 +172,6 @@ class FormTapField extends StatelessWidget {
     super.key,
     required this.text,
     required this.hasValue,
-    required this.hintText,
     this.errorText,
     this.onTap,
     this.suffixIcon,
@@ -183,8 +185,10 @@ class FormTapField extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: InputDecorator(
+        // Không chữ gợi ý: ô luôn có [text] (giá trị hoặc lời mời chọn) nên gợi ý của InputDecorator không bao giờ hiện —
+        // truyền vào chỉ để lại một bản chữ ẩn trùng trong cây (#24760).
         decoration: formFieldDecoration(
-          hintText: hintText,
+          hintText: null,
           isDark: isDark,
           errorText: errorText,
           suffixIcon: suffixIcon,
