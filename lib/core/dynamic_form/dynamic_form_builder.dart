@@ -988,6 +988,8 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
       final m = base.ownSkus
           ? ((ma ?? maCua(_formData[field.code]))..removeWhere((k, _) => !hoi.contains(k) || !coHang.contains(k)))
           : null;
+      // Ảnh (#26221): ô ảnh loại không có hàng của ta ẩn, nhưng KHÔNG gỡ ảnh ở đây — xoá số để gõ lại là mất ảnh vừa chụp; server
+      // bỏ ảnh loại không có hàng của ta khi lưu.
       updateFieldValue(field.code, displayMatrixValue(counts, anh, c, skus: m));
     }
 

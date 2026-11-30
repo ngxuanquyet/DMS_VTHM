@@ -596,13 +596,16 @@ class DisplayMatrixFieldWidget extends StatefulWidget {
   }
 
   /// Lỗi ẢNH theo loại (cùng luật server — hợp đồng §5): quá `max_photos`; thiếu `min_photos` khi loại có số > 0, hoặc
-  /// LUÔN thiếu khi bật `photos_when_zero`. [cfg] là cấu hình HIỆU LỰC (có loại gõ tay — tối thiểu 1). Ô hoàn toàn rỗng (không
+  /// LUÔN thiếu khi bật `photos_when_zero`. Ô bật `own_skus` (#26221): chỉ loại có hàng của ta theo [counts] mới bị đòi ảnh.
+  /// [cfg] là cấu hình HIỆU LỰC (có loại gõ tay — tối thiểu 1). Ô hoàn toàn rỗng (không
   /// số, không ảnh) không bị đòi ảnh — bắt buộc hay không do luật "bắt buộc" của ô. Hợp lệ ⇒ `null`; lỗi ⇒ `"<loại>: …"`.
   static String? photosError(DisplayMatrixCounts counts, Map photos, DisplayMatrixConfig cfg) {
     if (counts.isEmpty && photos.values.every((l) => l is! List || l.isEmpty)) return null;
+    final cuaTa = cfg.ownSkus ? ownTypes(counts, cfg) : null;
     for (final t in cfg.types) {
       final n = photos[t.code] is List ? (photos[t.code] as List).length : 0;
       if (t.maxPhotos > 0 && n > t.maxPhotos) return '${t.name}: tối đa ${t.maxPhotos} ảnh.';
+      if (cuaTa != null && !cuaTa.contains(t.code)) continue;
       // Loại gõ tay chỉ xét khi ĐƯỢC DÙNG trong giá trị (có ô số — kể cả 0 — hoặc ảnh), như server.
       if (t.custom && n == 0 && !counts.values.any((r) => r.containsKey(t.code))) continue;
       final can = t.effectiveMinPhotos > 0 && (cfg.photosWhenZero || DisplayMatrixTotals.sumOfType(counts, t.code) > 0);
@@ -1058,6 +1061,10 @@ class _DisplayMatrixFieldWidgetState extends State<DisplayMatrixFieldWidget> wit
     final coHuongDan = cfg.types.any((t) => t.hasGuide);
     // Loại có hàng của ta ⇒ hiện ô mã SKU dưới ảnh (own_skus).
     final coMa = cfg.ownSkus && widget.skuSection != null ? DisplayMatrixFieldWidget.ownTypes(hieuLuc, cfg) : const <String>{};
+    // Ô ẢNH cùng luật ô mã (#26221, 30/11/2026): bật own_skus ⇒ chỉ loại có hàng của ta mới có ô ảnh.
+    final coAnh = cfg.ownSkus ? DisplayMatrixFieldWidget.ownTypes(hieuLuc, cfg) : null;
+    bool hienAnh(DisplayMatrixType t) =>
+        t.maxPhotos > 0 && widget.photoSection != null && (coAnh == null || coAnh.contains(t.code));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1112,13 +1119,13 @@ class _DisplayMatrixFieldWidgetState extends State<DisplayMatrixFieldWidget> wit
         ),
         for (final line in _errorLines) FormFieldErrorText(line),
         for (final t in cfg.types)
-          if ((t.maxPhotos > 0 && widget.photoSection != null) || coMa.contains(t.code))
+          if (hienAnh(t) || coMa.contains(t.code))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (t.maxPhotos > 0 && widget.photoSection != null) widget.photoSection!(t),
+                  if (hienAnh(t)) widget.photoSection!(t),
                   if (coMa.contains(t.code)) widget.skuSection!(t),
                 ],
               ),

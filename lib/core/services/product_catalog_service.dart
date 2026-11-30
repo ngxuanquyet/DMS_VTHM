@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../errors/app_exceptions.dart';
 import '../network/api_client.dart';
 
 /// Một mã hàng thành phẩm (`GET /formfield/product-options/catalog` của One — #25966): `id` = `item_id` (khoá server kiểm),
@@ -124,6 +125,10 @@ class ProductCatalogService {
   static Future<ProductCatalog?>? _loading;
   static DateTime? _checkedAt;
 
+  /// Lượt tải gần nhất bị máy chủ từ chối 403 (tài khoản không có quyền xem danh mục — vd không có mã NV, #26220). Khung chọn đọc cờ
+  /// này để báo «không có quyền» thay vì «cần mạng»; tải được lần sau thì tự gỡ.
+  static bool forbidden = false;
+
   /// Danh mục đồng bộ từ Bravo mỗi đêm — hỏi lại sau 12 giờ là đủ.
   static const _recheckAfter = Duration(hours: 12);
 
@@ -163,9 +168,12 @@ class ProductCatalogService {
           await _writeFile(text);
         }
       }
-    } catch (_) {
-      // Mất mạng / server lỗi: dùng bản đã lưu.
+    } catch (e) {
+      // Mất mạng / server lỗi: dùng bản đã lưu. 403 «không có quyền» ghi cờ riêng cho khung chọn.
+      forbidden = isPermissionDenied(e);
+      return _memory;
     }
+    forbidden = false;
     return _memory;
   }
 

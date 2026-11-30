@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../errors/app_exceptions.dart';
 import '../network/api_client.dart';
 import '../utils/string_utils.dart';
 
@@ -147,6 +148,10 @@ class ErpCatalogService {
   static Future<ErpCatalog?>? _loading;
   static DateTime? _checkedAt;
 
+  /// Lượt tải gần nhất bị máy chủ từ chối 403 (tài khoản không có quyền xem danh mục — vd không có mã NV, #26220). Khung chọn đọc cờ
+  /// này để báo «không có quyền» thay vì «cần mạng»; tải được lần sau thì tự gỡ.
+  static bool forbidden = false;
+
   /// Hỏi lại server sau 1 giờ — admin đổi kênh được nối hoặc Bravo thêm khách thì app thấy trong ngày.
   static const _recheckAfter = Duration(hours: 1);
 
@@ -185,9 +190,12 @@ class ErpCatalogService {
         _memory = ErpCatalog.fromJson(Map<String, dynamic>.from(data));
         await _writeFile(_memory!);
       }
-    } catch (_) {
-      // Mất mạng / server lỗi: dùng bản đã lưu.
+    } catch (e) {
+      // Mất mạng / server lỗi: dùng bản đã lưu. 403 «không có quyền» ghi cờ riêng cho khung chọn.
+      forbidden = isPermissionDenied(e);
+      return _memory;
     }
+    forbidden = false;
     return _memory;
   }
 

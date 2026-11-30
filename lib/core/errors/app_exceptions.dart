@@ -133,6 +133,16 @@ bool isPermanentRejection(Object e) {
   return e.code != 'DMS_APP_FORBIDDEN' && e.code != nonApiResponseCode && e.code != passwordChangeRequiredCode;
 }
 
+/// Máy chủ trả 403 «không có quyền» cho MỘT cửa (thân JSON của API) — KHÔNG phải thu quyền cả app (`DMS_APP_FORBIDDEN`), không phải
+/// buộc đổi mật khẩu, không phải trang HTML của proxy (#26220): khung chọn danh mục báo «không có quyền» thay vì «bật mạng».
+bool isPermissionDenied(Object e) =>
+    e is AppException &&
+    e is! DmsAppForbiddenException &&
+    e.statusCode == 403 &&
+    e.code != 'DMS_APP_FORBIDDEN' &&
+    e.code != nonApiResponseCode &&
+    e.code != passwordChangeRequiredCode;
+
 /// Mã gắn cho phản hồi 4xx mà thân KHÔNG phải JSON của API (trang HTML của WAF / proxy, Traefik 404 lúc nạp lại ingress khi
 /// deploy…) — không phải lời từ chối của nghiệp vụ ⇒ lỗi TẠM, thử lại; coi là vĩnh viễn thì cả lô hàng đợi chết cùng lúc,
 /// check-in / check-out / chấm công mất hẳn (rà soát 24/11/2026).

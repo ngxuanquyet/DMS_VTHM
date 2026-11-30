@@ -154,7 +154,10 @@ class _ProductSkuSheetState extends State<_ProductSkuSheet> {
               child: catalog == null
                   ? Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Text('Chưa tải được danh mục mã hàng. Bật mạng rồi mở lại để tải lần đầu.',
+                      child: Text(
+                          ProductCatalogService.forbidden
+                              ? 'Tài khoản của bạn không có quyền xem danh mục mã hàng — liên hệ quản lý.'
+                              : 'Chưa tải được danh mục mã hàng. Bật mạng rồi mở lại để tải lần đầu.',
                           style: AppTypography.bodyMedium(color: muted)),
                     )
                   : _q.trim().length < 2

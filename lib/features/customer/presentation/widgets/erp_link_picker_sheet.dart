@@ -158,7 +158,9 @@ class _ErpLinkPickerSheetState extends State<ErpLinkPickerSheet> {
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: widget.catalog == null
-                        ? 'Chưa có danh mục khách hàng trên máy — cần mạng để tải lần đầu'
+                        ? (ErpCatalogService.forbidden
+                            ? 'Tài khoản của bạn không có quyền xem danh mục khách hàng — liên hệ quản lý'
+                            : 'Chưa có danh mục khách hàng trên máy — cần mạng để tải lần đầu')
                         : 'Tìm khách hàng theo tên, mã, địa chỉ…',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _o.text.isEmpty

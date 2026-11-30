@@ -2224,6 +2224,18 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               .toList();
       if (list.isNotEmpty) photos[t.code] = list;
     }
+    // Ảnh cùng luật ô mã (#26221, 30/11/2026): bật own_skus ⇒ chỉ gửi ảnh loại có hàng của ta theo số HIỆU LỰC (ô trống giữ số hồ
+    // sơ) — đúng tập ô ảnh đang hiện; ảnh còn sót của loại đã thôi hàng của ta không gửi.
+    if (cfg.ownSkus) {
+      final coAnh = DisplayMatrixFieldWidget.ownTypes(
+        DisplayMatrixFieldWidget.withHints(
+          counts,
+          DisplayMatrixFieldWidget.onlyAsked(_hintCountsOf(block.resolved.configMap), cfg),
+        ),
+        cfg,
+      );
+      photos.removeWhere((k, _) => !coAnh.contains(k));
+    }
     // Mã SKU (own_skus): lúc soạn giữ đúng mã đã CHẠM (chưa chạm = điền sẵn từ hồ sơ khi vẽ); lúc NỘP gửi mã HIỆU LỰC của mọi loại
     // biểu mẫu hỏi (kể cả mã điền sẵn) — server bỏ mã của loại không còn hàng của ta.
     // Phiếu thường: chỉ loại có hàng của ta theo số ĐÃ GÕ (server bỏ mã loại khác ⇒ giá trị chỉ-mã thành rỗng). Phiếu cập nhật hiện
