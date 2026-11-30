@@ -78,6 +78,9 @@ workflows:
           sed -i '' "s/platform :ios, .*/platform :ios, '15.0'/g" Podfile
           rm -rf Pods Podfile.lock
           pod install --repo-update
+          # Xcode mới (27.x, `xcode: latest`) từ chối Pod nhắm iOS 13 — nâng target của Pod lên 15.0 cho lượt dựng bản vá. Bản vá
+          # Shorebird chỉ mang code Dart; phần native trên máy vẫn là của bản phát hành ⇒ cho qua khác biệt native (--allow-native-diffs).
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' Pods/Pods.xcodeproj/project.pbxproj
       - name: Set up code signing settings on Xcode project
         script: xcode-project use-profiles
       - name: Install Shorebird
@@ -88,7 +91,7 @@ workflows:
         script: |
           test -n "$PATCH_RELEASE_VERSION" || { echo "Thiếu PATCH_RELEASE_VERSION"; exit 1; }
           mkdir -p build/shorebird-logs
-          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm --verbose \
+          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm --verbose --allow-native-diffs \
             --export-options-plist=/Users/builder/export_options.plist 2>&1 | tee build/shorebird-logs/patch.txt
           rc=${PIPESTATUS[0]}
           cp ~/.config/shorebird/logs/*.log build/shorebird-logs/ 2>/dev/null || true
