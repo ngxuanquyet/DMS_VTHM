@@ -51,6 +51,7 @@ workflows:
         submit_to_testflight: true
   # Bản vá Shorebird cho iOS (#26220/#26221, chủ hệ thống chốt 01/12/2026): dựng trên Mac của Codemagic, KHÔNG đẩy TestFlight.
   # Truyền PATCH_RELEASE_VERSION (vd 1.0.17+20) + PATCH_TRACK (staging|stable, mặc định staging) lúc gọi build.
+  # PATCH_ALLOW_ASSET_DIFFS=1 khi chỉ font biểu tượng MaterialIcons đổi do BỎ icon (font bản phát hành là tập cha) — kiểm không có icon MỚI trước.
   ios-patch:
     name: Shorebird patch iOS
     max_build_duration: 60
@@ -90,7 +91,7 @@ workflows:
         script: |
           test -n "$PATCH_RELEASE_VERSION" || { echo "Thiếu PATCH_RELEASE_VERSION"; exit 1; }
           mkdir -p build/shorebird-logs
-          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm --verbose --allow-native-diffs \
+          shorebird patch ios --release-version="$PATCH_RELEASE_VERSION" --track="${PATCH_TRACK:-staging}" --no-confirm --verbose --allow-native-diffs ${PATCH_ALLOW_ASSET_DIFFS:+--allow-asset-diffs} \
             --export-options-plist=/Users/builder/export_options.plist 2>&1 | tee build/shorebird-logs/patch.txt
           rc=${PIPESTATUS[0]}
           cp ~/.config/shorebird/logs/*.log build/shorebird-logs/ 2>/dev/null || true
