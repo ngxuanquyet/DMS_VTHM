@@ -3,7 +3,6 @@ import 'package:vthm_dms/features/customer/data/models/customer_dto.dart';
 import 'package:vthm_dms/features/customer/domain/entities/customer_entity.dart';
 import 'package:vthm_dms/features/route/data/services/route_api_service.dart';
 import 'package:vthm_dms/features/route/domain/entities/route_entity.dart';
-import 'package:vthm_dms/features/route/presentation/states/route_state.dart';
 import 'package:vthm_dms/features/route/presentation/viewmodels/route_view_model.dart';
 
 import '../customer_filter_test.dart' show FakeRouteApiService;
@@ -63,7 +62,7 @@ void main() {
     vm.dispose();
   });
 
-  test('Khu vực chăm sóc (One #25938): NV có tuyến riêng vẫn thấy điểm bán khu vực; ba nguồn lọc đúng', () async {
+  test('Kế hoạch chăm sóc (One #26250): NV có tuyến riêng thấy MỘT danh sách gồm điểm tuyến + điểm khu vực, không còn hàng chọn nguồn', () async {
     final vm = await build(
       const [UserRouteEntity(id: 10, name: 'Tuyến Thứ 2')],
       // 1 trên tuyến · 2 trên tuyến + khu vực · 3,4 chỉ khu vực · 5 được giao ngoài tuyến, ngoài khu vực (bị bỏ như cũ)
@@ -71,38 +70,25 @@ void main() {
     );
 
     expect(vm.getDealerCountForDay(null), 4);
-    expect(vm.getDealerCountForCareScope(CareScope.all), 4);
-    expect(vm.getDealerCountForCareScope(CareScope.area), 3);
-    expect(vm.getDealerCountForCareScope(CareScope.plan), 2);
-
-    vm.selectCareScope(CareScope.area);
-    expect(vm.state.routeDetail!.dealers.map((d) => d.name).toSet(), {'Điểm 2', 'Điểm 3', 'Điểm 4'});
-    vm.selectCareScope(CareScope.plan);
-    expect(vm.state.routeDetail!.dealers.map((d) => d.name).toSet(), {'Điểm 1', 'Điểm 2'});
-    vm.resetFilters();
-    expect(vm.state.careScope, CareScope.all);
+    expect(vm.state.routeDetail!.dealers.map((d) => d.name).toSet(), {'Điểm 1', 'Điểm 2', 'Điểm 3', 'Điểm 4'});
     vm.dispose();
   });
 
-  test('Khu vực chăm sóc: NV không có tuyến riêng — «Kế hoạch chăm sóc» = điểm bán không đến từ khu vực', () async {
+  test('NV không có tuyến riêng: điểm khu vực + điểm bán khác đều trong danh sách', () async {
     final vm = await build(const [], [c(1, const []), c(2, const [], area: true), c(3, const [], area: true)]);
 
-    expect(vm.getDealerCountForCareScope(CareScope.all), 3);
-    expect(vm.getDealerCountForCareScope(CareScope.area), 2);
-    expect(vm.getDealerCountForCareScope(CareScope.plan), 1);
+    expect(vm.getDealerCountForDay(null), 3);
     vm.dispose();
   });
 
-  test('Trưởng phòng có tuyến riêng: điểm bán của phòng (cờ in_department) giữ lại, CHỈ nằm trong «Tất cả» (chốt 27/11/2026)', () async {
+  test('Trưởng phòng có tuyến riêng: điểm bán của phòng (cờ in_department) giữ lại (chốt 27/11/2026)', () async {
     final vm = await build(
       const [UserRouteEntity(id: 10, name: 'Tuyến Thứ 2')],
       // 1 trên tuyến · 2 của phòng · 3 của phòng + khu vực · 4 được giao ngoài tuyến / phòng (bỏ như cũ)
       [c(1, [10]), c(2, const [], dept: true), c(3, const [], dept: true, area: true), c(4, const [])],
     );
 
-    expect(vm.getDealerCountForCareScope(CareScope.all), 3);
-    expect(vm.getDealerCountForCareScope(CareScope.plan), 1, reason: 'điểm bán của phòng không vào Kế hoạch chăm sóc');
-    expect(vm.getDealerCountForCareScope(CareScope.area), 1);
+    expect(vm.getDealerCountForDay(null), 3);
     vm.dispose();
   });
 

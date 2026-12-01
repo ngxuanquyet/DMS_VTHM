@@ -808,10 +808,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                   )
                                 : const SizedBox.shrink(),
                           ),
-
-                          // Hàng chọn nguồn điểm bán (Tất cả / Khu vực chăm sóc / Kế hoạch chăm sóc) dưới thanh tìm kiếm
-                          const SizedBox(height: 10),
-                          _buildCareScopeRow(state, vm, isDark),
                         ],
                       ),
                 ),
@@ -975,7 +971,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     state.selectedCustomerStatus,
                                     state.selectedCustomerType,
                                     state.selectedDayOfWeek,
-                                    state.careScope,
                                     state.isSortedByDistance,
                                   ),
                                   padding: const EdgeInsets.fromLTRB(
@@ -1328,132 +1323,4 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
     );
   }
 
-  /// Hàng chọn nguồn điểm bán dưới ô tìm kiếm: Tất cả / Khu vực chăm sóc / Kế hoạch chăm sóc (One #25938). Lọc theo thứ
-  /// đi tuyến đã chuyển vào ngăn Lọc ([RouteFilterDrawer]).
-  Widget _buildCareScopeRow(
-    RouteState state,
-    RouteViewModel vm,
-    bool isDark,
-  ) {
-    const items = [
-      (scope: CareScope.all, label: 'Tất cả', icon: Icons.apps_rounded),
-      (scope: CareScope.area, label: 'Khu vực chăm sóc', icon: Icons.map_outlined),
-      (scope: CareScope.plan, label: 'Kế hoạch chăm sóc', icon: Icons.alt_route_rounded),
-    ];
-
-    return SizedBox(
-      height: 36,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        children: [
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: _buildCareScopeChip(
-                label: item.label,
-                icon: item.icon,
-                isSelected: state.careScope == item.scope,
-                count: vm.getDealerCountForCareScope(item.scope),
-                onTap: () => vm.selectCareScope(item.scope),
-                isDark: isDark,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCareScopeChip({
-    required String label,
-    required IconData icon,
-    required bool isSelected,
-    required int count,
-    required VoidCallback onTap,
-    required bool isDark,
-  }) {
-    final fg = isSelected
-        ? Colors.white
-        : (isDark ? AppColors.darkOnSurface : AppColors.onSurface);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? const Color(0xFF006E15) : AppColors.primary)
-                : (isDark
-                    ? AppColors.darkSurfaceContainer
-                    : AppColors.surfaceContainerHigh.withValues(alpha: 0.6)),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected
-                  ? AppColors.primary
-                  : (isDark
-                      ? AppColors.darkOutlineVariant
-                      : AppColors.outlineVariant.withValues(alpha: 0.7)),
-              width: isSelected ? 1.4 : 1,
-            ),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.28),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 13,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: fg,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Colors.white.withValues(alpha: 0.25)
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.06)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected
-                        ? Colors.white
-                        : (isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
