@@ -11,9 +11,9 @@ import 'package:vthm_dms/core/database/app_database.dart';
 import 'package:vthm_dms/core/database/database_provider.dart';
 import 'package:vthm_dms/core/network/api_client.dart';
 import 'package:vthm_dms/core/network/connectivity_provider.dart';
+import 'package:vthm_dms/core/sync/queue_failure_chain.dart';
 import 'package:vthm_dms/core/sync/sync_service.dart';
 import 'package:vthm_dms/core/utils/system_clock.dart';
-import 'package:vthm_dms/features/visit/data/repositories/visit_material_repository.dart';
 import 'package:vthm_dms/features/visit/data/repositories/visit_repository_impl.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 import 'package:vthm_dms/core/sync/sync_entity_group.dart';
@@ -126,10 +126,10 @@ void main() {
     expect((await repo.getActiveVisit())!.id, -2000);
   });
 
-  group('#2 check-out nhường ảnh / phiếu / vật tư chưa gửi của cùng lượt', () {
+  group('#2 check-out nhường ảnh / phiếu chưa gửi của cùng lượt', () {
     setUp(() => boot((_) => null));
 
-    for (final child in ['visit_photo', 'form_submission', 'visit_material']) {
+    for (final child in ['visit_photo', 'form_submission']) {
       test('$child đang chờ thử lại ⇒ check-out bị giữ; dead thì thôi giữ', () async {
         final childId = await enqueue(child, 'x', 'c-$child', parent: 'visitA');
         final checkoutId = await enqueue('visit', 'checkout', 'co', parent: 'visitA');
@@ -140,7 +140,7 @@ void main() {
       });
     }
 
-    test('ảnh/phiếu gửi hỏng lặp quá trần thì thôi giữ; chuỗi nguội không tính; vật tư vẫn giữ', () async {
+    test('ảnh/phiếu gửi hỏng lặp quá trần thì thôi giữ; chuỗi nguội không tính; vật tư bản cũ không giữ', () async {
       boot((_) => null);
       // 12 lần hỏng cách nhau 4 phút; mặc định lần cuối cách hiện tại 1 phút (chuỗi còn nóng).
       final freshStart = DateTime.now().millisecondsSinceEpoch - 45 * 60 * 1000;
@@ -148,7 +148,7 @@ void main() {
       String failed(int n, {required bool serverError, int? start}) {
         var p = '{"visit_id":77}';
         for (var i = 0; i < n; i++) {
-          p = recordVisitMaterialFailure(p, serverError: serverError, nowMs: (start ?? freshStart) + i * 4 * 60 * 1000).$1;
+          p = recordQueueServerFailure(p, serverError: serverError, nowMs: (start ?? freshStart) + i * 4 * 60 * 1000).$1;
         }
         return p;
       }
@@ -165,8 +165,25 @@ void main() {
       await enqueue('form_submission', 'create', 'f1', parent: 'visitA', payload: failed(12, serverError: true));
       expect(await db.isCheckoutHeld(co2, released: released), isFalse);
 
-      await enqueue('visit_material', 'save', 'm1', parent: 'visitA', payload: failed(12, serverError: true));
-      expect(await db.isCheckoutHeld(co2, released: released), isTrue, reason: 'vật tư có lối thoát riêng (dead)');
+      // Thao tác vật tư của bản app cũ còn nằm hàng đợi (tính năng đã gỡ 01/12/2026) không giữ check-out.
+      await db.delete(db.syncQueueEntries).go();
+      final co3 = await row(await enqueue('visit', 'checkout', 'co', parent: 'visitA'));
+      await enqueue('visit_material', 'save', 'm1', parent: 'visitA', payload: '{"visit_id":77}');
+      expect(await db.isCheckoutHeld(co3), isFalse);
+    });
+
+    test('thao tác vật tư của bản cũ (tính năng đã gỡ) bị xoá khỏi hàng đợi — không gọi mạng, không ghi "đã gửi"', () async {
+      container.dispose();
+      await db.close();
+      boot((_) => null);
+      await enqueue('visit_material', 'save', 'm-pending', parent: 'visitA', payload: '{"visit_id":77}');
+      await enqueue('visit_material', 'save', 'm-dead', parent: 'visitA', payload: '{"visit_id":77}', state: 'dead');
+
+      await container.read(syncServiceProvider).syncQueue(force: true);
+
+      expect(await (db.select(db.syncQueueEntries)..where((t) => t.entity.equals('visit_material'))).get(), isEmpty);
+      expect(await db.select(db.syncSentLogs).get(), isEmpty, reason: 'không được hiện thành "đã gửi"');
+      expect(adapter.paths.where((p) => p.contains('/materials')), isEmpty);
     });
 
     test('ảnh của lượt KHÁC không giữ check-out', () async {
@@ -212,8 +229,8 @@ void main() {
     await enqueue('visit', 'create', 'visitZ', state: 'done'); // cha đã gửi nhưng thiếu serverId ⇒ chờ
     final failing = await enqueue('visit_photo', 'upload', 'pf', payload: jsonEncode({'visit_id': 77}), localPath: f.path);
     await container.read(syncServiceProvider).syncQueue(force: true);
-    expect(visitMaterialServerFailures((await row(waiting)).payload), 0);
-    expect(visitMaterialServerFailures((await row(failing)).payload), 1);
+    expect(queueServerFailures((await row(waiting)).payload), 0);
+    expect(queueServerFailures((await row(failing)).payload), 1);
   });
 
   test('ảnh khai báo vị trí mất tệp ⇒ dead, không gửi thiếu ảnh', () async {
@@ -232,7 +249,7 @@ void main() {
   test('phiếu khảo sát lượt offline: visit_id lấy từ lượt cha theo parentUuid, khoá nội bộ không lên server', () async {
     boot((o) => o.path == '/dms/form-submissions' ? (201, {'success': true, 'data': {'id': 9}}) : null);
     await enqueue('visit', 'create', 'visitA', serverId: 501, state: 'done');
-    final payload = recordVisitMaterialFailure(jsonEncode({'config_id': 1, 'visit_id': -123, 'answers': {}}),
+    final payload = recordQueueServerFailure(jsonEncode({'config_id': 1, 'visit_id': -123, 'answers': {}}),
             serverError: true, nowMs: 1)
         .$1;
     final id = await enqueue('form_submission', 'create', 'f1', parent: 'visitA', payload: payload);

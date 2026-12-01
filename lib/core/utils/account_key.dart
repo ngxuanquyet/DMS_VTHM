@@ -101,7 +101,8 @@ Future<void> removeLegacySharedCaches(SharedPreferences prefs) async {
   ];
   final oldForms = RegExp(r'^dms_market_forms_(survey|collect)_-?\d+$');
   for (final k in prefs.getKeys().toList()) {
-    if (exact.contains(k) || oldForms.hasMatch(k)) {
+    // Bộ đệm vật tư tại điểm bán (`dms_visit_materials_*`) — tính năng đã gỡ 01/12/2026.
+    if (exact.contains(k) || oldForms.hasMatch(k) || k.startsWith('dms_visit_materials_')) {
       await prefs.remove(k);
     }
   }

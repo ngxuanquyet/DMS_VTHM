@@ -1,5 +1,4 @@
 // ignore_for_file: invalid_use_of_protected_member
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vthm_dms/core/errors/app_exceptions.dart';
@@ -10,7 +9,6 @@ import 'package:vthm_dms/features/forms/domain/usecases/get_available_forms_usec
 import 'package:vthm_dms/features/route/domain/usecases/route_usecases.dart';
 import 'package:vthm_dms/features/route/presentation/viewmodels/route_view_model.dart';
 import 'package:vthm_dms/features/visit/data/models/checkout_request_model.dart';
-import 'package:vthm_dms/features/visit/data/repositories/visit_material_repository.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_requirements_entity.dart';
 import 'package:vthm_dms/features/visit/domain/repositories/visit_repository.dart';
@@ -261,31 +259,4 @@ void main() {
       vm.dispose();
     });
   });
-
-  group('④ Vật tư: trang proxy là lỗi tạm', () {
-    test('ảnh vật tư gặp trang proxy ⇒ ném để thử lại, KHÔNG bỏ ảnh', () async {
-      final wrapped = skipRejectedMaterialPhotos((_) async => throw _proxy404);
-      await expectLater(wrapped(File('khong-co.jpg')), throwsA(isA<AppException>()));
-    });
-
-    test('ảnh vật tư bị API từ chối thật (422 JSON) ⇒ vẫn bỏ ảnh như cũ', () async {
-      final wrapped = skipRejectedMaterialPhotos((_) async => throw const AppException('Sai định dạng', 422));
-      expect(await wrapped(File('khong-co.jpg')), isNull);
-    });
-
-    test('isRetryableMaterialError: trang proxy ⇒ tạm; 4xx của API ⇒ không', () {
-      expect(isRetryableMaterialError(_proxy404), isTrue);
-      expect(isRetryableMaterialError(const AppException('x', 403, nonApiResponseCode)), isTrue);
-      expect(isRetryableMaterialError(const AppException('x', 404)), isFalse);
-    });
-
-    test('isMaterialViewRejected: 403/404/410 của API ⇒ bỏ bộ đệm; trang proxy ⇒ giữ', () {
-      expect(isMaterialViewRejected(const AppException('x', 404)), isTrue);
-      expect(isMaterialViewRejected(const AppException('x', 403)), isTrue);
-      expect(isMaterialViewRejected(_proxy404), isFalse);
-      expect(isMaterialViewRejected(const AppException('x', 403, nonApiResponseCode)), isFalse);
-    });
-  });
 }
-
-

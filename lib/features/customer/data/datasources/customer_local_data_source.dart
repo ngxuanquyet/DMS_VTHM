@@ -158,12 +158,6 @@ class CustomerLocalDataSource {
 
     // Chuẩn bị payload cho hàng đợi sync_queue: lưu cả danh sách ảnh cục bộ để SyncService upload khi có mạng
     final queuePayload = Map<String, dynamic>.from(payloadMap);
-    // Vật tư khai lúc tạo (#24526): giữ NGUYÊN thao tác (kể cả `detail_photo_fields`) — SyncService đổi ảnh ra token lúc
-    // gửi rồi mới dựng khuôn §2. Ảnh chép vào thư mục lưu lâu dài như ảnh điểm bán (#24698 vòng 3: ảnh camera ở thư mục
-    // tạm bị hệ điều hành dọn trước khi có mạng ⇒ vật tư gửi thiếu ảnh, server bỏ thao tác mà không báo).
-    if (data['materials'] is List) {
-      queuePayload['materials'] = await _persistMaterialPhotos(data['materials'] as List, '${clientUuid}_material');
-    }
     // Lần gửi trực tuyến vừa hỏng mà server CÓ THỂ đã ghi ⇒ mang dấu sang dòng hàng đợi (lần sửa sau không gộp vào nó).
     if (data[queueMaybeOnServerKey] == true) queuePayload[queueMaybeOnServerKey] = true;
     if (allPhotos.isNotEmpty) {
@@ -482,36 +476,6 @@ class CustomerLocalDataSource {
   /// Chép ảnh điểm bán chờ gửi vào `offline_customer_photos` ([OfflinePhotoStore.persist]); [prefix] theo client_uuid.
   Future<List<String>> persistOfflinePhotos(List<String> paths, String prefix) =>
       OfflinePhotoStore.persist(paths, dirName: 'offline_customer_photos', prefix: prefix, throwOnError: true);
-
-  /// Ảnh của các thao tác vật tư (`photos` + ô ảnh trong `details` theo `detail_photo_fields`) ⇒ [persistOfflinePhotos].
-  Future<List<dynamic>> _persistMaterialPhotos(List<dynamic> materials, String prefix) async {
-    final out = <dynamic>[];
-    for (var i = 0; i < materials.length; i++) {
-      final m = materials[i];
-      if (m is! Map) {
-        out.add(m);
-        continue;
-      }
-      final op = Map<String, dynamic>.from(m);
-      if (op['photos'] is List) {
-        op['photos'] = await persistOfflinePhotos((op['photos'] as List).map((e) => e.toString()).toList(), '${prefix}_$i');
-      }
-      final fields = op['detail_photo_fields'];
-      if (op['details'] is Map && fields is List) {
-        final details = Map<String, dynamic>.from(op['details'] as Map);
-        for (final f in fields) {
-          final v = details[f.toString()];
-          if (v is List) {
-            details[f.toString()] =
-                await persistOfflinePhotos(v.map((e) => e.toString()).toList(), '${prefix}_${i}_$f');
-          }
-        }
-        op['details'] = details;
-      }
-      out.add(op);
-    }
-    return out;
-  }
 
   /// Cập nhật thông tin điểm bán offline/lỗi và làm mới hàng đợi đồng bộ
   Future<CustomerEntity> updateCustomerOffline(

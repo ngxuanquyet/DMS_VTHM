@@ -4,7 +4,6 @@ import 'package:vthm_dms/core/network/outlet_contract.dart';
 import 'package:vthm_dms/features/customer/data/models/customer_dto.dart';
 import 'package:vthm_dms/features/customer/domain/entities/customer_meta_entity.dart';
 import 'package:vthm_dms/features/forms/data/models/market_form_submission_model.dart';
-import 'package:vthm_dms/features/visit/data/models/material_create_rules.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_history_entity.dart';
 
@@ -84,7 +83,7 @@ void main() {
     expect(res.data.single.type, 'Tạp hoá');
   });
 
-  test('lượt viếng thăm / lịch sử / phiếu / luật vật tư đọc tên mới', () {
+  test('lượt viếng thăm / lịch sử / phiếu đọc tên mới', () {
     final v = VisitEntity.fromJson({
       'id': 1,
       'outlet_id': 5,
@@ -102,6 +101,5 @@ void main() {
     expect([h.customerId, h.customerName, h.customerApprovalStatus], [5, 'A', 'rejected']);
 
     expect(MarketFormSubmissionDetailModel.fromJson({'id': 1, 'config_id': 2, 'outlet_id': 5}).customerId, 5);
-    expect(MaterialCreateRule.fromJson({'id': 1, 'outlet_type_ids': [3]}).customerTypeIds, [3]);
   });
 }

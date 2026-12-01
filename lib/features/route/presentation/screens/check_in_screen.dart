@@ -41,8 +41,6 @@ import '../../../customer/domain/entities/customer_entity.dart';
 import '../../../../core/utils/string_utils.dart';
 import '../../domain/entities/route_entity.dart';
 import '../../../visit/presentation/widgets/customer_visit_history_widget.dart';
-import '../../../visit/data/repositories/visit_material_repository.dart';
-import '../../../visit/presentation/screens/visit_materials_screen.dart';
 
 class CheckInScreen extends ConsumerStatefulWidget {
   final DealerEntity? dealer;
@@ -60,31 +58,12 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   // Đang dò lại lượt đang mở sau 422 DMS_VISIT_STILL_OPEN (#25390) — chặn dò lồng nếu server vẫn chặn.
   bool _reloadingBlockingVisit = false;
 
-  /// 403 khi nạp vật tư ⇒ tài khoản không có quyền vật tư, ẩn mục Vật tư (#24522).
-  bool _materialsForbidden = false;
-
-  /// Ẩn mục Vật tư: không có quyền, hoặc công tắc "Cập nhật vật tư khi viếng thăm" đang tắt (luật di động, có bản lưu
-  /// dùng ngoại tuyến).
-  bool get _materialsHidden => _materialsForbidden || !_materialsOn;
-
-  /// Công tắc "Cập nhật vật tư khi viếng thăm" — MỘT chỗ đọc cho mục Vật tư, bước nạp và cổng ④ khi check-out.
-  bool get _materialsOn => ref.read(mobileRulesProvider).visit.materialsEnabled;
-
-  /// Chưa có danh sách vật tư bắt buộc của CHÍNH điểm bán (chưa từng tải, hoặc chỉ có danh mục của điểm bán khác) ⇒
-  /// không biết cổng ④ đòi gì: hỏi lại trước khi check-out, KHÔNG chặn cứng (luật theo loại điểm bán). Đặt lại khi
-  /// GET vật tư sau đó thành công.
-  bool _materialsUnknown = false;
-
-  /// Số loại vật tư bắt buộc của lượt (bản nạp gần nhất) — dòng "Vật tư bắt buộc" của hộp xác nhận check-out.
-  int? _requiredMaterialCount;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _initAndCheckin();
       await _checkLostData();
-      await _prefetchMaterials();
     });
   }
 
@@ -93,77 +72,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     if (state.customer is CustomerEntity) return (state.customer as CustomerEntity).id;
     if (widget.dealer?.customer is CustomerEntity) return (widget.dealer!.customer as CustomerEntity).id;
     return int.tryParse(state.checkinData?.dealer.id.replaceAll(RegExp(r'[^\d]'), '') ?? '') ?? 0;
-  }
-
-  /// Nạp sẵn vật tư sau check-in: lưu danh mục để dùng ngoại tuyến, biết có quyền không, và (ngoại tuyến) dựng cổng
-  /// check-out ④ từ bản lưu trên máy — khi trực tuyến `requirements` của server đã mang `missing_materials`.
-  /// Lượt nạp vật tư gần nhất — lượt mới CHỜ lượt trước xong rồi mới chạy (postFrame + visitId 0→>0 + rời màn Vật tư có
-  /// thể gọi chồng nhau; hai GET song song ghi đè cache của nhau).
-  Future<void>? _prefetchChain;
-
-  Future<void> _prefetchMaterials() {
-    final previous = _prefetchChain;
-    final next = () async {
-      if (previous != null) {
-        try {
-          await previous;
-        } catch (_) {}
-      }
-      await _prefetchMaterialsOnce();
-    }();
-    _prefetchChain = next;
-    return next;
-  }
-
-  Future<void> _prefetchMaterialsOnce() async {
-    if (!mounted) return;
-    final state = ref.read(checkInViewModelProvider);
-    if (state.visitId == 0) return;
-    final vm = ref.read(checkInViewModelProvider.notifier);
-    if (!_materialsOn) {
-      // Công tắc tắt: không nạp, không có cổng ④ (server cũng không đòi) — dọn luôn trạng thái lần nạp trước.
-      setState(() {
-        _materialsUnknown = false;
-        _requiredMaterialCount = null;
-      });
-      vm.applyMaterialRequirements(const []);
-      return;
-    }
-    final res = await ref.read(visitMaterialRepositoryProvider).load(
-          visitId: state.visitId,
-          customerId: _effectiveCustomerId(state),
-          visitClientUuid: vm.sessionClientUuid,
-        );
-    if (!mounted) return;
-    if (res.forbidden) {
-      setState(() {
-        _materialsForbidden = true;
-        _requiredMaterialCount = null;
-      });
-      return;
-    }
-    setState(() {
-      _materialsUnknown = res.data == null || res.requiredFromOtherOutlet;
-      _requiredMaterialCount = _materialsUnknown ? null : res.data!.requiredTypeIds.length;
-    });
-    if (res.data != null) vm.applyMaterialRequirements(res.data!.missingAfterLocal);
-  }
-
-  /// Chưa biết danh sách vật tư bắt buộc (chưa từng tải) ⇒ hỏi lại trước khi check-out — server có thể từ chối.
-  Future<bool> _confirmCheckoutWithoutMaterialList() async {
-    final strings = ref.read(stringsProvider);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(strings.materialsTaskTitle),
-        content: Text(strings.materialsRequiredUnknownCheckout),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(strings.cancel)),
-          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(strings.continueAction)),
-        ],
-      ),
-    );
-    return ok == true;
   }
 
   /// Lượt ngoại tuyến mà chưa đọc được danh sách biểu mẫu bắt buộc ([CheckInState.shouldWarnUnknownRequiredForms]) ⇒
@@ -186,19 +94,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       ),
     );
     return ok == true;
-  }
-
-  Future<void> _openMaterials(CheckInState state) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => VisitMaterialsScreen(
-          customerId: _effectiveCustomerId(state),
-          dealerName: state.checkinData?.dealer.name ?? '',
-        ),
-      ),
-    );
-    // Màn Vật tư vừa tải / lưu ⇒ nạp lại để cập nhật cờ "chưa biết danh sách bắt buộc" + cổng ④.
-    await _prefetchMaterials();
   }
 
   @override
@@ -1482,8 +1377,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     );
   }
 
-  /// [action]: nút đi sửa ngay (vd "Đi kiểm vật tư") cạnh "ĐÃ HIỂU" — đóng hộp rồi chạy.
-  void _showBlockersDialog(List<String> blockers, {({String label, VoidCallback onPressed})? action}) {
+  void _showBlockersDialog(List<String> blockers) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final parsedBlockers = blockers.map((b) {
       String text = b;
@@ -1620,14 +1514,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           ],
         ),
         actions: [
-          if (action != null)
-            TextButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                action.onPressed();
-              },
-              child: Text(action.label),
-            ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
@@ -1899,16 +1785,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Lượt ngoại tuyến vừa lên server (có id thật) ⇒ GET vật tư được rồi: nạp lại để thay danh sách ước đoán.
-    ref.listen<int>(checkInViewModelProvider.select((s) => s.visitId), (prev, next) {
-      if (next > 0 && (prev ?? 0) <= 0) _prefetchMaterials();
-    });
-    // Công tắc vật tư đổi (luật di động tải xong sau khi vào màn / admin vừa bật-tắt) ⇒ vẽ lại + tính lại cổng ④: luật mặc
-    // định lúc chưa tải là BẬT nên bản đã nạp có thể mang loại bắt buộc của lượt đang tắt.
-    ref.listen<bool>(mobileRulesProvider.select((r) => r.visit.materialsEnabled), (prev, next) {
-      if (prev != next) _prefetchMaterials();
-    });
-    ref.watch(mobileRulesProvider.select((r) => r.visit.materialsEnabled));
     final state = ref.watch(checkInViewModelProvider);
     final vm = ref.read(checkInViewModelProvider.notifier);
     final strings = ref.watch(stringsProvider);
@@ -2670,34 +2546,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                               ],
                               const SizedBox(height: 12),
 
-                              // Task: Vật tư tại điểm bán (#24522) — cổng check-out ④
-                              if (isOpenVisit && !_materialsHidden) ...[
-                                _buildTaskCard(
-                                  context: context,
-                                  isDark: isDark,
-                                  icon: Icons.inventory_2_outlined,
-                                  iconColor: isClosed || (req?.missingMaterials.isEmpty ?? true)
-                                      ? const Color(0xFF10B981)
-                                      : AppColors.error,
-                                  title: strings.materialsTaskTitle,
-                                  subtitle: isClosed
-                                      ? strings.materialsClosedExempt
-                                      : _materialsUnknown
-                                      ? strings.materialsRequiredUnknown
-                                      : ((req?.missingMaterials.isNotEmpty ?? false)
-                                          ? strings.materialsMissingCount(req!.missingMaterials.length)
-                                          : strings.materialsTapToCheck),
-                                  trailing: (!isClosed && (req?.missingMaterials.isNotEmpty ?? false))
-                                      ? const Icon(Icons.warning_amber_rounded, color: AppColors.error, size: 20)
-                                      : Icon(
-                                          Icons.chevron_right,
-                                          color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.outline,
-                                        ),
-                                  onTap: () => _openMaterials(state),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-
                               // Task 3: Notes
                               _buildTaskCard(
                                 context: context,
@@ -2822,33 +2670,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                     return;
                                   }
 
-                                  // Ưu tiên 4: VẬT TƯ BẮT BUỘC (#24522) — server đã có câu trong blockers
-                                  if (!isClosed &&
-                                      _materialsOn &&
-                                      req != null &&
-                                      req.missingMaterials.isNotEmpty) {
-                                    _showBlockersDialog(
-                                      [
-                                        strings.materialsCheckoutBlocked(
-                                          req.missingMaterials.map((m) => m.name).join(', '),
-                                        ),
-                                      ],
-                                      action: (
-                                        label: strings.materialsGoCheck,
-                                        // Đọc lượt MỚI lúc bấm (không dùng bản chụp lúc dựng nút); màn đã đóng thì thôi.
-                                        onPressed: () {
-                                          if (mounted) _openMaterials(ref.read(checkInViewModelProvider));
-                                        },
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  if (!isClosed &&
-                                      _materialsUnknown &&
-                                      !_materialsHidden &&
-                                      !await _confirmCheckoutWithoutMaterialList()) {
-                                    return;
-                                  }
                                   if (!context.mounted) return;
                                   if (ref.read(checkInViewModelProvider).shouldWarnUnknownRequiredForms &&
                                       !await _confirmCheckoutWithoutFormList()) {
@@ -2945,18 +2766,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                       surveyTotalCount: surveyCount,
                                       isClosed: isClosed,
                                       distanceMeters: checkoutDistanceM,
-                                      // Chỉ khi cổng ④ THẬT SỰ đã xét (có requirements, không còn thiếu) — không có req thì
-                                      // cổng bị bỏ qua, ghi "Đạt" là nói sai.
-                                      materialRow: _materialsHidden ||
-                                              _materialsUnknown ||
-                                              _requiredMaterialCount == null ||
-                                              req == null ||
-                                              req.missingMaterials.isNotEmpty
-                                          ? null
-                                          : (
-                                              label: strings.materialsCheckoutRowLabel,
-                                              value: strings.materialsCheckoutRowValue(_requiredMaterialCount!),
-                                            ),
                                     );
 
                                     if (!isConfirmed || !context.mounted) return;

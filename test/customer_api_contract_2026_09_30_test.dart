@@ -73,6 +73,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Hợp đồng hiện hành POST /crm/customers (30/09/2026)', () {
+    test('lệnh tạo xếp hàng từ bản cũ còn khoá `materials` (vật tư đã gỡ) ⇒ không gửi, kể cả trong data', () {
+      final payload = CustomerPayloadHelper.buildCustomerApiPayload(sourceData: {
+        'name': 'A',
+        'materials': [
+          {'material_type_id': 3, 'action': 'add', 'photos': ['/data/x_material_0.jpg']},
+        ],
+      });
+      expect(payload.containsKey('materials'), isFalse);
+      expect((payload['data'] as Map?)?.containsKey('materials') ?? false, isFalse);
+    });
+
     test('§2 & §3: CustomerPayloadHelper chỉ sinh khoá trong danh sách trắng 25 keys, mw_* nằm trong data', () {
       final inputData = {
         'name': 'Tạp hoá Nghi Lộc',

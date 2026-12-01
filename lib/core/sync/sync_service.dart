@@ -17,6 +17,7 @@ import '../services/app_notification_service.dart';
 import '../utils/image_upload_helper.dart';
 import '../utils/offline_photo_store.dart';
 import '../utils/system_clock.dart';
+import 'queue_failure_chain.dart';
 import 'sync_entity_group.dart';
 import '../../features/notifications/presentation/viewmodels/notifications_view_model.dart';
 import '../../features/customer/presentation/viewmodels/customer_view_model.dart';
@@ -25,10 +26,7 @@ import '../../features/position_declaration/data/repositories/position_declarati
 import '../../features/route/presentation/viewmodels/route_view_model.dart';
 import '../../features/travel/presentation/viewmodels/travel_view_model.dart';
 import '../../features/visit/data/repositories/visit_repository_impl.dart';
-import '../../features/visit/data/models/visit_material_model.dart';
 import '../../features/visit/domain/entities/visit_entity.dart';
-import '../../features/visit/data/repositories/visit_material_repository.dart';
-import '../../features/forms/presentation/viewmodels/forms_view_model.dart';
 import '../../features/auth/presentation/viewmodels/auth_view_model.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -104,7 +102,7 @@ const Duration stuckChainGap = Duration(minutes: 30);
 
 /// Bản sao [payload] bỏ các khoá đếm lỗi nội bộ (`_server_failure*`). Loại mang các khoá này: loại đếm trần
 /// (AppDatabase.canRetryKind trừ dòng tạo cha — phiếu, ảnh viếng thăm, ảnh chấm công) và loại chặn check-out
-/// (AppDatabase.checkoutGatedEntities — cả thao tác vật tư); nơi gửi NGUYÊN payload của chúng phải gỡ (hiện chỉ phiếu).
+/// (AppDatabase.checkoutGatedEntities); nơi gửi NGUYÊN payload của chúng phải gỡ (hiện chỉ phiếu).
 Map<String, dynamic> withoutQueueChainKeys(Map<String, dynamic> payload) =>
     Map<String, dynamic>.from(payload)..removeWhere((k, _) => k.startsWith('_server_failure'));
 
@@ -287,6 +285,12 @@ class SyncService {
     } catch (e) {
       debugPrint('[SyncService] Lỗi khi hồi phục sending entries: $e');
     }
+    // Mục hàng đợi của tính năng đã gỡ (thao tác vật tư của bản cũ) — mọi trạng thái, kể cả dead ở "Lỗi đồng bộ".
+    try {
+      await _db.purgeRetiredQueueEntries();
+    } catch (e) {
+      debugPrint('[SyncService] Lỗi khi dọn mục hàng đợi của tính năng đã gỡ: $e');
+    }
 
     // 2. Lắng nghe thay đổi kết nối mạng (§3.3)
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
@@ -353,18 +357,18 @@ class SyncService {
     }
   }
 
-  /// Đẩy CHỈ các mục con chặn check-out (ảnh / phiếu / thao tác vật tư) của lượt [visitClientUuid] lên server TRƯỚC
-  /// check-out trực tuyến: server từ chối thao tác vật tư sau giờ ra, đếm ảnh/phiếu ở cổng check-out (#24522, #24698
-  /// vòng 2). Không reset lịch thử lại / không xử lý phần còn lại của hàng đợi. Lượt gửi đang chạy thì CHỜ nó xong. Có
-  /// trần [timeout] để nút check-out không quay mãi. Trả `false` nếu vẫn còn mục chưa gửi được.
+  /// Đẩy CHỈ các mục con chặn check-out (ảnh / phiếu) của lượt [visitClientUuid] lên server TRƯỚC check-out trực
+  /// tuyến: server đếm ảnh/phiếu ở cổng check-out (#24698 vòng 2). Không reset lịch thử lại / không xử lý phần còn lại
+  /// của hàng đợi. Lượt gửi đang chạy thì CHỜ nó xong. Có trần [timeout] để nút check-out không quay mãi. Trả `false`
+  /// nếu vẫn còn mục chưa gửi được.
   Future<bool> flushVisitCheckoutChildren(
     String visitClientUuid, {
-    Duration timeout = visitMaterialFlushTimeout,
+    Duration timeout = visitChildFlushTimeout,
   }) async {
     try {
       return await _flushVisitCheckoutChildren(visitClientUuid).timeout(timeout);
     } on TimeoutException {
-      debugPrint('[SyncService] Hết ${timeout.inSeconds}s chờ đẩy ảnh/phiếu/vật tư của lượt $visitClientUuid.');
+      debugPrint('[SyncService] Hết ${timeout.inSeconds}s chờ đẩy ảnh/phiếu của lượt $visitClientUuid.');
       return false;
     }
   }
@@ -381,10 +385,10 @@ class SyncService {
   Future<bool> hasBlockingCheckoutChildren(String visitClientUuid) async =>
       (await _db.getOpenCheckoutChildren(visitClientUuid)).any((c) => !releasesCheckout(c));
 
-  /// Đẩy lệnh của các lượt viếng thăm còn chờ (check-in / check-out / huỷ + ảnh / phiếu / vật tư của chúng) TRƯỚC
+  /// Đẩy lệnh của các lượt viếng thăm còn chờ (check-in / check-out / huỷ + ảnh / phiếu của chúng) TRƯỚC
   /// check-in trực tuyến lượt mới (#24698 vòng 2). Cùng cách [flushVisitCheckoutChildren]. Trả `false` nếu còn lệnh lượt
   /// chưa lên server ⇒ check-in mới phải đi hàng đợi (đứng sau lượt trước — [AppDatabase.isVisitCreateHeld]).
-  Future<bool> flushVisitLifecycle({Duration timeout = visitMaterialFlushTimeout}) async {
+  Future<bool> flushVisitLifecycle({Duration timeout = visitChildFlushTimeout}) async {
     // Đường nhanh: không còn lệnh lượt nào ⇒ check-in KHÔNG phải chờ lượt đồng bộ đang chạy (ảnh, điểm bán…).
     if (!await _db.hasOpenVisitLifecycleEntries()) return true;
     try {
@@ -490,9 +494,9 @@ class SyncService {
 
           if (paged && attempted >= batchLimit) break pages;
 
-          // Check-out nhường ảnh / phiếu / thao tác vật tư chưa gửi của cùng lượt — để nguyên pending, vòng sau xét lại.
+          // Check-out nhường ảnh / phiếu chưa gửi của cùng lượt — để nguyên pending, vòng sau xét lại.
           if (await _db.isCheckoutHeld(entry, released: releasesCheckout)) {
-            debugPrint('[SyncService] Hoãn check-out #${entry.id}: còn ảnh/phiếu/vật tư của lượt chưa gửi.');
+            debugPrint('[SyncService] Hoãn check-out #${entry.id}: còn ảnh/phiếu của lượt chưa gửi.');
             // Tính là "chưa xong" — kết quả/thông báo đồng bộ không được báo thành công khi lượt còn chưa check-out.
             retryableCount++;
             continue;
@@ -629,7 +633,6 @@ class SyncService {
   /// Ảnh / phiếu của lượt gửi hỏng lặp quá trần thì thôi giữ check-out — mục vẫn thử lại. Bộ đếm nằm trong payload (không
   /// bị "Đồng bộ ngay" đặt lại như `attempts`); chờ lượt cha không tính; chuỗi đã nguội (lần hỏng cuối quá lâu) không tính.
   static bool releasesCheckout(SyncQueueEntry child) =>
-      child.entity != 'visit_material' &&
       serverFailureChainExhausted(child.payload, nowMs: DateTime.now().millisecondsSinceEpoch);
 
   /// Xử lý một mục trong hàng đợi
@@ -655,8 +658,12 @@ class SyncService {
         await _syncVisitPhoto(entry);
       } else if (entry.entity == 'form_submission' && entry.op == 'create') {
         await _syncSubmitForm(entry);
-      } else if (entry.entity == 'visit_material' && entry.op == 'save') {
-        await _syncVisitMaterial(entry);
+      } else if (entry.entity == 'visit_material') {
+        // Tính năng vật tư tại điểm bán đã gỡ (01/12/2026, máy chủ bỏ endpoint) — thao tác bản cũ còn nằm hàng đợi: xoá
+        // (không markDone — sẽ hiện thành "đã gửi" ở nhật ký). Thường đã bị [AppDatabase.purgeRetiredQueueEntries] dọn lúc
+        // khởi động; nhánh này cho dòng lọt qua trước lần dọn đó — xoá đúng dòng này (kèm tệp).
+        await _db.deleteEntry(entry.id);
+        return _SyncItemStatus.skipped;
       } else if (entry.entity == 'visit' && entry.op == 'checkout') {
         await _syncCheckoutVisit(entry);
       } else if (entry.entity == 'visit' && entry.op == 'cancel') {
@@ -850,18 +857,6 @@ class SyncService {
     final dynamicPhotos = CustomerPayloadHelper.dynamicLocalPhotoPaths(rawSource);
     rawSource.addAll(await CustomerPayloadHelper.resolveDynamicPhotos(rawSource, _resolvePhotoToken));
 
-    // Vật tư khai lúc tạo (#24526): đổi ảnh trên máy ra token NGAY lúc đồng bộ, như thao tác vật tư của lượt. Lỗi tải
-    // ảnh ném ra ⇒ mục thử lại, không gửi điểm bán thiếu ảnh vật tư (bản ngoại tuyến server BỎ thao tác sai).
-    // Đường dẫn ảnh vật tư trên máy — dọn sau khi tạo xong (bước 6), lấy TRƯỚC khi bị thay bằng token.
-    final materialPhotos = <String>[];
-    collectFilePaths(rawSource['materials'], materialPhotos);
-    if (rawSource['materials'] is List) {
-      rawSource['materials'] = await resolveCreateMaterials(
-        rawSource['materials'],
-        skipRejectedMaterialPhotos((file) async => (await _ref.read(formsApiServiceProvider).uploadPhoto(file)).token),
-      );
-    }
-
     // Dọn sạch các trường nội bộ của app khỏi rawSource để tránh lọt vào payload gửi lên server
     rawSource.remove('local_photo_paths');
     rawSource.remove('localPhotoPaths');
@@ -939,9 +934,6 @@ class SyncService {
       }
     } catch (_) {}
 
-    // KHÔNG dựng cache vật tư ở đây: lượt ngoại tuyến server BỎ thao tác sai mà vẫn trả 200 ⇒ không biết thao tác nào
-    // thật sự được ghi; lượt viếng thăm đầu có mạng sẽ GET hiện trạng thật.
-
     await _db.markCustomerSynced(
       entry.clientUuid,
       serverId,
@@ -959,9 +951,9 @@ class SyncService {
       } catch (_) {}
     }
 
-    // 6. Dọn dẹp tệp ảnh offline tạm sau khi đã đồng bộ thành công lên server (cả ảnh vật tư khai lúc tạo — vòng 3), trừ
+    // 6. Dọn dẹp tệp ảnh offline tạm sau khi đã đồng bộ thành công lên server, trừ
     // tệp lệnh khác / điểm bán trong máy còn trỏ tới.
-    await _deleteOfflineCustomerPhotos([...candidatePhotos, ...materialPhotos, ...dynamicPhotos], entry.id);
+    await _deleteOfflineCustomerPhotos([...candidatePhotos, ...dynamicPhotos], entry.id);
 
     debugPrint('[SyncService] Đồng bộ khách hàng thành công! UUID: ${entry.clientUuid}, Server ID: $serverId');
   }
@@ -1233,49 +1225,6 @@ class SyncService {
     }
 
     debugPrint('[SyncService] Tải ảnh viếng thăm lên thành công cho lượt #$visitId');
-  }
-
-  /// Gửi một thao tác vật tư (#24522) nằm hàng đợi: `is_offline_sync=true` + `queued_seconds` (đồng hồ phần cứng)
-  /// ở cả lô lẫn phần tử, CÙNG `client_uuid` sinh lúc bấm. Phản hồi 200 vẫn có thể `ok:false` ⇒ ném 422 (dead, hiện
-  /// câu lỗi của server ở "Lỗi đồng bộ") — không thử lại mãi một thao tác server đã nói không.
-  Future<void> _syncVisitMaterial(SyncQueueEntry entry) async {
-    final payload = jsonDecode(entry.payload) as Map<String, dynamic>;
-    final op = materialOperationFromQueuePayload(entry.payload);
-    if (op == null) throw AppException('Thao tác vật tư trên máy bị hỏng, không gửi được.', 422);
-
-    int? visitId = int.tryParse(payload['visit_id']?.toString() ?? '');
-    SyncQueueEntry? parent;
-    if ((visitId == null || visitId <= 0) && entry.parentUuid != null) {
-      parent = await _db.getEntryByClientUuid(entry.parentUuid!);
-      if (parent != null && parent.serverId != null && parent.serverId! > 0) {
-        visitId = parent.serverId;
-      }
-    }
-    if (visitId == null || visitId <= 0) {
-      _throwParentUnresolved(entry, parent, 'Chưa có serverId của lượt viếng thăm cha cho thao tác vật tư');
-    }
-
-    final resolved = await resolveOperationPhotos(
-      op,
-      (file) async => (await _ref.read(formsApiServiceProvider).uploadPhoto(file)).token,
-    );
-    final queuedSec = SystemClock.calculateQueuedSeconds(
-      createdElapsedMs: entry.createdElapsed,
-      entryBootId: entry.bootId,
-    );
-    final body = buildMaterialsRequest(
-      [resolved.toItemJson(isOfflineSync: true, queuedSeconds: queuedSec)],
-      isOfflineSync: true,
-      queuedSeconds: queuedSec,
-    );
-    final res = await _ref.read(visitMaterialApiServiceProvider).saveMaterials(visitId, body);
-    final r = res.resultFor(resolved.clientUuid, 0);
-    // Phản hồi 200 mà thiếu kết quả = máy chủ trả sai — tính như lỗi máy chủ (đếm vào trần bỏ cuộc), không phải lỗi mạng.
-    if (r == null) throw AppException('Phản hồi lưu vật tư không hợp lệ từ máy chủ.', 502);
-    if (!r.ok) throw AppException(r.error ?? 'Máy chủ từ chối thao tác vật tư.', 422);
-
-    await _db.markDone(entry.id, serverId: r.logId);
-    debugPrint('[SyncService] Đồng bộ thao tác vật tư thành công cho lượt #$visitId (uuid ${entry.clientUuid})');
   }
 
   /// Đồng bộ Check-out viếng thăm lên server (§7 & §9)
@@ -1555,7 +1504,7 @@ class SyncService {
     }
 
     // Payload gửi lên server loại bỏ các khoá nội bộ
-    // Bộ đếm lỗi của hàng đợi ([recordVisitMaterialFailure], [recordStuckFailure]) cũng là khoá nội bộ.
+    // Bộ đếm lỗi của hàng đợi ([recordQueueServerFailure], [recordStuckFailure]) cũng là khoá nội bộ.
     final sendPayload = withoutQueueChainKeys(payload);
     sendPayload.remove('_local_photo_paths');
     sendPayload.remove('_token_files');
@@ -1928,7 +1877,7 @@ class SyncService {
     }
 
     // 1. §9: Nếu nhận 422 "đã check-out rồi" hoặc "đã đóng" -> Coi là THÀNH CÔNG để dọn hàng đợi
-    // CHỈ cho check-out / huỷ lượt (đóng lượt hai lần là cùng kết quả). Mục khác (điểm bán, phiếu, ảnh, vật tư…) mà câu
+    // CHỈ cho check-out / huỷ lượt (đóng lượt hai lần là cùng kết quả). Mục khác (điểm bán, phiếu, ảnh…) mà câu
     // lỗi lỡ chứa cụm này ("Tuyến đã đóng", nhãn tự do…) thì bị nuốt thành "đã gửi" — mất dữ liệu không báo.
     if (statusCode == 422 &&
         entry.entity == 'visit' &&
@@ -1952,11 +1901,9 @@ class SyncService {
     // 3. Phân loại lỗi 4xx (400 <= statusCode < 500):
     // -> LỖI HỎNG VĨNH VIỄN (Permanent Client Error)
     // -> KHÔNG RETRY, chuyển sang 'dead', báo cho người dùng biết
-    // Lối thoát cho thao tác vật tư: lỗi máy chủ (5xx / trả sai) lặp lại tới trần thì bỏ cuộc (dead) — nếu không,
-    // check-out của lượt bị giữ mãi sau nó ([AppDatabase.isCheckoutHeld]) và lượt treo trên server.
-    // Ảnh / phiếu của lượt cũng ghi chuỗi lỗi (chỉ để thôi giữ check-out — [releasesCheckout]), không bỏ cuộc. Với
-    // chúng lần gửi hỏng KHÔNG do mạng đều đếm (5xx, trả sai, trang không phải API, lỗi nén ảnh/tệp…) — "đang chờ lượt cha"
-    // không đếm. Lỗi MẠNG ([networkError]: quá giờ, mất kết nối) cắt chuỗi như vật tư: ảnh lớn trên sóng yếu quá giờ nhiều
+    // Ảnh / phiếu của lượt ghi chuỗi lỗi (chỉ để thôi giữ check-out — [releasesCheckout]), không bỏ cuộc. Lần gửi hỏng
+    // KHÔNG do mạng đều đếm (5xx, trả sai, trang không phải API, lỗi nén ảnh/tệp…) — "đang chờ lượt cha" không đếm. Lỗi
+    // MẠNG ([networkError]: quá giờ, mất kết nối) cắt chuỗi: ảnh lớn trên sóng yếu quá giờ nhiều
     // lần là chưa gửi được, không phải hỏng — đếm vào thì check-out được thả TRƯỚC ảnh/phiếu, server 422 thiếu ảnh/phiếu
     // bắt buộc ⇒ check-out chết hẳn (rà soát 24/11/2026).
     var giveUp = false;
@@ -1964,17 +1911,12 @@ class SyncService {
         !parentPending &&
         // Trang không phải của API (413 / 400 của proxy…) lặp lại cũng tính như 5xx ⇒ có trần, không giữ check-out mãi.
         (statusCode == null || statusCode >= 500 || errorCode == nonApiResponseCode)) {
-      final (payload, stop) = recordVisitMaterialFailure(
+      final (payload, _) = recordQueueServerFailure(
         entry.payload,
-        serverError: !networkError && (statusCode != null || entry.entity != 'visit_material'),
+        serverError: !networkError,
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
       if (payload != entry.payload) await _db.updatePayload(entry.id, payload);
-      if (stop && entry.entity == 'visit_material') {
-        giveUp = true;
-        errorMsg = 'Máy chủ lỗi ${visitMaterialServerFailures(payload)} lần liên tiếp trong hơn '
-            '${visitMaterialGiveUpAfter.inMinutes} phút khi lưu vật tư — đã dừng gửi: $errorMsg';
-      }
     }
 
     // Lỗi lặp lại TẤT ĐỊNH mà vẫn coi là tạm (#25874): trang không phải API (WAF / proxy / Wi-Fi đòi đăng nhập, kể cả trang
@@ -2053,9 +1995,6 @@ class SyncService {
         try {
           _ref.read(customerViewModelProvider.notifier).loadCustomers(isRefresh: true);
         } catch (_) {}
-      } else if (entry.entity == 'visit_material') {
-        // Op bị từ chối không được sống lại thành "đã kiểm" từ cache khi NV xoá dòng lỗi.
-        await forgetCachedMaterialOp(entry.clientUuid);
       } else if (entry.entity == 'declaration') {
         try {
           await _ref.read(positionDeclarationRepositoryProvider).updateLocalDeclarationStatus(

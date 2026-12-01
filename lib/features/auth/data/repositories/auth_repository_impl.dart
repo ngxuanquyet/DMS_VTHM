@@ -7,7 +7,6 @@ import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../models/user_model.dart';
 import '../services/auth_api_service.dart';
-import '../../../visit/data/repositories/visit_material_repository.dart' show visitMaterialsCachePrefix;
 import '../../../../core/utils/rich_image_cache.dart';
 import '../../../forms/data/services/form_draft_store.dart';
 
@@ -142,7 +141,6 @@ class AuthRepositoryImpl implements AuthRepository {
             k.startsWith('cached_customer_meta') ||
             k.startsWith('dms_route_customers_cache') ||
             (k.startsWith('dms_market_forms_') && !(keepAccountDrafts && _isAccountDraftSlot(k))) ||
-            k.startsWith(visitMaterialsCachePrefix) ||
             // Bản sao thông báo đẩy + danh sách đã đọc, bộ đệm "Quãng đường của tôi": khoá chung mọi tài khoản ⇒ người sau
             // thấy thông báo / số km của người trước (rà soát 24/11/2026).
             k.startsWith('local_notifications_') ||

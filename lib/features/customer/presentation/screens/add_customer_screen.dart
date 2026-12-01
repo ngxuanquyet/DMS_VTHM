@@ -21,12 +21,7 @@ import '../../domain/entities/customer_entity.dart';
 import '../../domain/entities/customer_meta_entity.dart';
 import '../viewmodels/customer_view_model.dart';
 import '../widgets/erp_links_form_field.dart';
-import '../widgets/outlet_create_materials_section.dart';
-import '../../../../core/localization/language_provider.dart';
 import '../../../forms/domain/services/dynamic_rule_evaluator.dart';
-import '../../../visit/data/models/material_create_rules.dart';
-import '../../../visit/data/models/visit_material_model.dart';
-import '../../../visit/data/repositories/visit_material_repository.dart';
 import '../../../route/presentation/viewmodels/route_view_model.dart';
 // Tuyến của NV dời sang route/presentation/providers — giữ export để nơi gọi cũ không đổi import.
 export '../../../route/presentation/providers/user_routes_provider.dart' show userAssignedRoutesProvider, realRouteOptions;
@@ -266,15 +261,6 @@ Set<String> customerRequiredIfCodes(
   );
 }
 
-/// Form TẠO điểm bán có bước khai vật tư không — theo ô ảo "Vật tư tại điểm" ở Cấu hình trường điểm bán (MẶC ĐỊNH ẨN,
-/// chốt 05/11/2026): có ô trong schema mới có bước vật tư. Schema không mang cờ `materials_fields` (bản lưu máy từ app cũ)
-/// cũng coi là ẩn — server mới mặc định không đòi, giữ bước cũ thì app chặn oan khi tạo ngoại tuyến.
-bool customerCreateMaterialsEnabled(Map<String, dynamic>? schemaData) {
-  final data = schemaData?['data'];
-  if (data is! Map || data['materials_fields'] != true) return false;
-  return (data['fields'] as List? ?? const []).any((f) => f is Map && f['code'] == 'materials');
-}
-
 /// Dựng danh sách ô form điểm bán từ schema Cấu hình trường — DÙNG CHUNG màn Thêm mới và Sửa (chủ hệ thống 23/10/2026:
 /// form sửa = form tạo, không đắp thêm khoá dữ liệu như erp_linked, created_by_name… thành ô).
 ///
@@ -307,7 +293,7 @@ List<DynamicFormField> buildCustomerFormFields(
 
   // Spec 20/10/2026 (§3): Loại bỏ ô chọn Kênh cũ (channel_id / crm_channel)
   fields.removeWhere((f) => f.code == 'channel_id' || f.code == 'crm_channel');
-  // Ô ảo "Vật tư tại điểm" chỉ là công tắc bước vật tư ([customerCreateMaterialsEnabled]) — không vẽ thành ô nhập.
+  // Ô ảo "Vật tư tại điểm" còn trong schema lưu máy của bản cũ — tính năng đã gỡ (01/12/2026), không vẽ thành ô nhập.
   fields.removeWhere((f) => f.code == 'materials');
 
   if (c != null) {
@@ -574,13 +560,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       OfflinePhotoStore.persistOnce(_banChepAnh, path,
           dirName: 'offline_customer_photos', prefix: 'front', throwOnError: true);
 
-  /// Bước "Vật tư tại điểm" (#24526): danh mục + luật "Tạo điểm bán" (cache dùng ngoại tuyến), thao tác đã khai.
-  MaterialCreateCatalog? _materialCatalog;
-  bool _materialCatalogLoaded = false;
-  bool _materialsForbidden = false;
-  Map<int, MaterialOperation> _materialOps = {};
-
-  /// Nháp tự lưu (chủ hệ thống chốt 24/11/2026): MỘT nháp mỗi tài khoản, lưu cả ảnh + vật tư, giữ [FormDraftStore.maxAge]
+  /// Nháp tự lưu (chủ hệ thống chốt 24/11/2026): MỘT nháp mỗi tài khoản, lưu cả ảnh, giữ [FormDraftStore.maxAge]
   /// — thoát màn / app xuống nền / bị đóng không mất phần đã nhập; nộp xong hoặc "Xoá nháp, làm lại" thì bỏ.
   /// [_draftSlot] null = chưa rõ tài khoản ⇒ không lưu nháp (hỏi khi thoát như cũ).
   String? _draftSlot;
@@ -605,10 +585,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _openDraft();
-    // Sau khung đầu: schema đã có sẵn (provider đang sống) thì tải ngay; chưa có thì bộ nghe schema trong build() lo.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadMaterialCatalog();
-    });
   }
 
   @override
@@ -656,19 +632,11 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       d = null;
     }
     final form = d?.answers['form'];
-    final materials = d?.answers['materials'];
     final uuid = d?.answers['client_uuid'];
     setState(() {
       if (uuid is String && uuid.isNotEmpty) _clientUuid = uuid;
       _draftSlot = slot;
       if (form is Map) _savedFormData.addAll(Map<String, dynamic>.from(form));
-      if (materials is List) {
-        _materialOps = {
-          for (final m in materials.whereType<Map>())
-            if (MaterialOperation.fromJson(Map<String, dynamic>.from(m)) case final op when op.materialTypeId > 0)
-              op.materialTypeId: op,
-        };
-      }
       _draftSavedAt = d?.savedAt;
       _draftLoaded = true;
     });
@@ -699,13 +667,12 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       answers = jsonDecode(jsonEncode({
         'client_uuid': _clientUuid,
         'form': {..._savedFormData, ...?_formKey.currentState?.getFormData()},
-        'materials': [for (final o in _materialOps.values) o.toJson()],
       })) as Map<String, dynamic>;
     } catch (_) {
       _lastDraftSaveOk = false;
       return;
     }
-    if (!_coDuLieu([answers['form'] as Map], _materialOps, _kenhTuyenSanChup)) {
+    if (!_coDuLieu([answers['form'] as Map], _kenhTuyenSanChup)) {
       _removeDraft(slot);
       return;
     }
@@ -756,58 +723,10 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
     _discardDraft();
     setState(() {
       _savedFormData.clear();
-      _materialOps = {};
       _draftSavedAt = null;
       _formKey = GlobalKey<DynamicFormBuilderState>();
     });
   }
-
-  Future<void> _loadMaterialCatalog() async {
-    // Ô "Vật tư tại điểm" đang ẩn ⇒ không có bước vật tư, khỏi tải danh mục. Schema chưa có giá trị (lúc mở màn) ⇒ chờ:
-    // bộ nghe schema trong build() tải khi giá trị đầu cho biết có bước vật tư.
-    final schema = ref.read(customerFormSchemaProvider).valueOrNull;
-    if (schema == null || !customerCreateMaterialsEnabled(schema)) return;
-    final res = await ref.read(visitMaterialRepositoryProvider).loadCreateCatalog();
-    if (!mounted) return;
-    setState(() {
-      // Lần tải lại hỏng (mất mạng giữa chừng) không xoá danh mục đã có.
-      _materialCatalog = res.catalog ?? _materialCatalog;
-      _materialsForbidden = res.forbidden;
-      _materialCatalogLoaded = true;
-    });
-  }
-
-  /// Loại vật tư bắt buộc cho điểm bán đang nhập — tính TẠI MÁY theo loại / khu vực / cặp kênh × tuyến điểm bán SẼ CÓ
-  /// trên server ([serverFilledPairs]: lấp kênh/tuyến trống bằng mặc định của phòng như server).
-  /// [sentChannelIds]/[sentTerritoryCode] = giá trị app gửi đi (vắng ⇒ server lấp mặc định).
-  List<OutletMaterialType> _requiredMaterialTypes(
-    Map<String, dynamic> form, {
-    required dynamic sentChannelIds,
-    required dynamic sentTerritoryCode,
-  }) {
-    final catalog = _materialCatalog;
-    if (catalog == null || _materialsForbidden) return const [];
-    final choices = ref.read(customerMetaProvider).valueOrNull?.createChoices;
-    return catalog.requiredTypesFor(
-      customerTypeId: int.tryParse(form['customer_type_id']?.toString() ?? ''),
-      regionId: int.tryParse(form['region_id']?.toString() ?? ''),
-      // Meta đời cũ chưa có mặc định kênh/tuyến ⇒ không biết cặp server sẽ lấp ⇒ coi trục cặp là TRÚNG (đòi thừa, an toàn;
-      // đòi thiếu thì lượt ngoại tuyến tạo điểm bán thiếu vật tư bắt buộc mà server không chặn).
-      pairsUnknown: choices == null,
-      pairs: serverFilledPairs(
-        sentChannelIds: sentChannelIds,
-        sentTerritoryCode: sentTerritoryCode,
-        defaultChannelIds: choices?.defaultChannelIds ?? const [],
-        defaultTerritoryCode: choices?.defaultTerritoryCode,
-      ),
-    );
-  }
-
-  static const _materialAxisKeys = ['customer_type_id', 'region_id', 'own_channel_ids', 'territory_code'];
-
-
-  /// Bước khai vật tư lúc tạo có bật không ([customerCreateMaterialsEnabled]).
-  bool get _vatTuKhiTao => customerCreateMaterialsEnabled(ref.read(customerFormSchemaProvider).valueOrNull);
 
   /// Kênh + Tuyến ĐIỀN SẴN cho điểm bán mới (không phụ thuộc admin ẩn ô nào — dựng như thể cả hai ô đều có mặt); null khi
   /// meta chưa có bộ chọn lúc tạo. `kenh` null = không có giá trị điền sẵn.
@@ -829,12 +748,11 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
   bool _hasUserInput() => _coDuLieu([
         if (_formKey.currentState != null) _formKey.currentState!.getFormData(),
         _savedFormData,
-      ], _vatTuKhiTao ? _materialOps : const {}, _kenhTuyenDienSan());
+      ], _kenhTuyenDienSan());
 
   /// Người dùng đã nhập gì chưa — bỏ qua ô tuyến (điền sẵn tuyến mặc định) và Kênh / Tuyến còn đúng giá trị điền sẵn [san]
   /// ([_kenhTuyenDienSan]). KHÔNG đọc `ref` — gọi được cả trong dispose.
-  static bool _coDuLieu(List<Map> forms, Map<int, MaterialOperation> ops, ({Set<int>? kenh, String tuyen})? san) {
-    if (ops.isNotEmpty) return true;
+  static bool _coDuLieu(List<Map> forms, ({Set<int>? kenh, String tuyen})? san) {
     for (final data in forms) {
       for (final entry in data.entries) {
         if (entry.key == 'route_ids' || entry.key == 'route_id') continue;
@@ -1005,38 +923,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       return;
     }
 
-    // 5. Vật tư bắt buộc (#24526): chặn TRƯỚC khi gửi / xếp hàng — server không chặn lượt tạo từ hàng đợi ngoại tuyến.
-    // Khai số lượng 0 ("không có") vẫn tính là đã khai.
-    // Danh mục chưa tải được mà đang có mạng ⇒ thử tải lại ngay (không thì server trả 400 mãi mà không có chỗ khai).
-    final vatTuKhiTao = _vatTuKhiTao;
-    if (vatTuKhiTao && _materialCatalog == null && !_materialsForbidden && ref.read(connectivityProvider).isOnline) {
-      // Khoá nút Lưu TRONG lúc chờ mạng: không thì bấm lần hai lọt qua chốt `_isSubmitting` ở đầu hàm ⇒ hai POST tạo
-      // điểm bán (đường trực tuyến không có client_uuid sinh sẵn) ⇒ điểm bán trùng.
-      setState(() => _isSubmitting = true);
-      try {
-        await _loadMaterialCatalog();
-      } finally {
-        if (mounted) setState(() => _isSubmitting = false);
-      }
-      if (!mounted) return;
-    }
-    final missingMaterials = !vatTuKhiTao ? const <OutletMaterialType>[] : missingCreateMaterials(
-      _requiredMaterialTypes(
-        formData,
-        // Đúng giá trị SẼ GỬI: giữ nguyên giá trị điền sẵn thì app không gửi kênh/tuyến ⇒ server lấp mặc định.
-        sentChannelIds: boGuiKenhTuyen ? null : formData['own_channel_ids'],
-        sentTerritoryCode: boGuiKenhTuyen ? null : formData['territory_code'],
-      ),
-      _materialOps.values,
-    );
-    if (missingMaterials.isNotEmpty) {
-      AppSnackBar.showInvalid(
-        context,
-        ref.read(stringsProvider).createMaterialsMissing(missingMaterials.map((t) => t.name).join(', ')),
-      );
-      return;
-    }
-
     setState(() => _isSubmitting = true);
 
     try {
@@ -1067,11 +953,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       payload.remove('status');
 
       payload['route_ids'] = finalRouteIds;
-
-      // Vật tư khai lúc tạo: thao tác thô (ảnh có thể còn là đường dẫn) — đổi ảnh ra token ở bước gửi / đồng bộ.
-      if (vatTuKhiTao && _materialOps.isNotEmpty) {
-        payload['materials'] = _materialOps.values.map((o) => o.toJson()).toList();
-      }
 
       // 🔴 Theo spec 15/10/2026: Tránh gửi CẢ coords lẫn lat/lng phẳng gây lỗi 422
       if (payload['coords'] != null) {
@@ -1258,10 +1139,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
     } catch (e) {
       if (mounted) {
         AppSnackBar.showError(context, e);
-        // Server chặn vì vật tư (vd chưa khai bắt buộc) mà máy chưa có / có danh mục cũ ⇒ tải lại để mở mục khai.
-        if (e.toString().toLowerCase().contains('vật tư') && !_materialsForbidden) {
-          unawaited(_loadMaterialCatalog());
-        }
       }
     } finally {
       if (mounted) {
@@ -1272,20 +1149,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
 
   @override
   Widget build(BuildContext context) {
-    // Schema mới bật ô "Vật tư tại điểm" (bản lưu máy đang ẩn ⇒ lúc mở màn đã bỏ tải danh mục) ⇒ tải danh mục vật tư.
-    ref.listen(customerFormSchemaProvider, (prev, next) {
-      final moi = next.valueOrNull;
-      if (moi == null || !customerCreateMaterialsEnabled(moi) || _materialCatalog != null) return;
-      final cu = prev?.valueOrNull;
-      // Giá trị ĐẦU của schema, hoặc schema mới vừa bật ô.
-      if (cu == null || !customerCreateMaterialsEnabled(cu)) _loadMaterialCatalog();
-    });
-    // Có mạng lại mà chưa có danh mục vật tư ⇒ tải lại để mở mục khai.
-    ref.listen(connectivityProvider, (prev, next) {
-      if (next.isOnline && !(prev?.isOnline ?? false) && _materialCatalog == null && !_materialsForbidden) {
-        _loadMaterialCatalog();
-      }
-    });
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isOnline = ref.watch(connectivityProvider).isOnline;
     final schemaAsync = ref.watch(customerFormSchemaProvider);
@@ -1532,12 +1395,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
                             ..._savedFormData,
                           },
                           onChanged: (data) {
-                            // Đổi loại / khu vực / kênh / tuyến ⇒ tính lại loại vật tư bắt buộc.
-                            final axisChanged = _materialAxisKeys.any(
-                              (k) => data.containsKey(k) && jsonEncode(data[k]) != jsonEncode(_savedFormData[k]),
-                            );
                             _savedFormData.addAll(data);
-                            if (axisChanged && _materialCatalog != null) setState(() {});
                             _markDraftDirty();
                           },
                           onSubmit: _handleSubmit,
@@ -1546,49 +1404,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
                           hiddenFieldsOf: (data) => customerHiddenFieldCodes(fields, data),
                           requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data),
                         ),
-                        if (!customerCreateMaterialsEnabled(schemaData))
-                          const SizedBox.shrink()
-                        else if (!_materialsForbidden && _materialCatalog != null && _materialCatalog!.types.isNotEmpty)
-                          OutletCreateMaterialsSection(
-                            catalog: _materialCatalog!,
-                            requiredTypes: () {
-                              final form = {
-                                'route_ids': defaultRouteId,
-                                ..._savedFormData,
-                                ...?_formKey.currentState?.getFormData(),
-                              };
-                              return _requiredMaterialTypes(
-                                form,
-                                sentChannelIds: form['own_channel_ids'],
-                                sentTerritoryCode: form['territory_code'],
-                              );
-                            }(),
-                            ops: _materialOps,
-                            onChanged: (next) {
-                              setState(() => _materialOps = next);
-                              _markDraftDirty();
-                            },
-                          )
-                        else if (_materialCatalogLoaded && !_materialsForbidden && _materialCatalog == null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    ref.watch(stringsProvider).createMaterialsNoCatalog,
-                                    style: AppTypography.labelSmall(
-                                      color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _loadMaterialCatalog,
-                                  child: Text(ref.watch(stringsProvider).retry),
-                                ),
-                              ],
-                            ),
-                          ),
                       ],
                     ),
                   ),

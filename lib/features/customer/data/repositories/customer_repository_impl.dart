@@ -22,9 +22,6 @@ import '../../domain/repositories/customer_repository.dart';
 import '../datasources/customer_local_data_source.dart';
 import '../services/customer_api_service.dart';
 import '../utils/customer_payload_helper.dart';
-import '../../../visit/data/models/visit_material_model.dart';
-import '../../../visit/data/repositories/visit_material_repository.dart';
-import '../../../forms/presentation/viewmodels/forms_view_model.dart';
 import '../../../../core/dynamic_form/matrix_photo_key.dart';
 import '../../../../core/utils/offline_photo_store.dart';
 
@@ -768,14 +765,6 @@ class CustomerRepositoryImpl implements CustomerRepository {
     return localEntity;
   }
 
-  /// Ảnh vật tư ⇒ token qua `POST /dms/form-photos` (cùng luồng ảnh thao tác vật tư của lượt). Không có Ref (test) ⇒
-  /// coi như mất mạng: createCustomer rơi về hàng đợi.
-  Future<String> _uploadMaterialPhoto(File file) async {
-    final ref = _ref;
-    if (ref == null) throw const NetworkException();
-    return (await ref.read(formsApiServiceProvider).uploadPhoto(file)).token;
-  }
-
   /// Tải MỘT ảnh điểm bán lúc tạo trực tuyến, trả token. Lỗi tạm (mạng / 5xx / 408 / 429 / phản hồi thiếu token) ⇒ ném
   /// [NetworkException] để createCustomer rơi về đường hàng đợi (chép ảnh vào thư mục lưu lâu dài, đồng bộ tải lại).
   /// Trước đây lỗi bị nuốt ⇒ điểm bán được tạo KHÔNG ảnh mà không báo gì (#24698). Lỗi 4xx khác ném nguyên để báo người dùng.
@@ -827,23 +816,10 @@ class CustomerRepositoryImpl implements CustomerRepository {
       }
     }
 
-    // 1b. Vật tư khai lúc tạo (#24526): ảnh đổi ra token qua /dms/form-photos (luồng ảnh vật tư của lượt). Lỗi tải ảnh
-    // ném ra ⇒ createCustomer rơi về đường hàng đợi (đổi ảnh lúc đồng bộ), không gửi thiếu ảnh.
-    var source = data;
-    if (data['materials'] is List) {
-      source = {
-        ...data,
-        'materials': await resolveCreateMaterials(
-          data['materials'],
-          _uploadMaterialPhoto,
-        ),
-      };
-    }
-
     // 1c. Ảnh trên máy của ô động — ô ma trận trưng bày (#24773), ô chụp ảnh tự khai (#24792) ⇒ token. Lỗi tải ném
     // [NetworkException] ⇒ createCustomer rơi về đường hàng đợi (đồng bộ tải lại), không gửi đường dẫn máy cho server từ
     // chối cả điểm bán.
-    source = await CustomerPayloadHelper.resolveDynamicPhotos(source, _uploadPhotoOrQueue);
+    final source = await CustomerPayloadHelper.resolveDynamicPhotos(data, _uploadPhotoOrQueue);
 
     // 2. Sử dụng CustomerPayloadHelper để xây dựng payload chuẩn 25 khoá gốc
     return CustomerPayloadHelper.buildCustomerApiPayload(
@@ -869,7 +845,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
     }
 
     // Gửi lại cùng client_uuid mà server đã có từ lần lưu trước (`created == false`) ⇒ server trả bản CŨ, phần vừa nhập KHÔNG
-    // được ghi: không ghi nhật ký «tạo», không cache vật tư chưa lên server, không ghi bản vừa nhập vào máy (review 00fc0aa) —
+    // được ghi: không ghi nhật ký «tạo», không ghi bản vừa nhập vào máy (review 00fc0aa) —
     // lần làm mới danh sách ngay sau đó kéo bản server về. Đánh dấu để màn tạo báo người dùng thay vì «tạo thành công».
     final daCo = dto.created == false;
 
@@ -888,16 +864,6 @@ class CustomerRepositoryImpl implements CustomerRepository {
           for (final k in const ['photo_tokens', 'photos'])
             if (data[k] is List) ...(data[k] as List).map((e) => '$e'),
         ]));
-    // Vật tư đã ghi cùng lượt tạo ⇒ cache cho lượt viếng thăm đầu ngoại tuyến (#24526).
-    if (!daCo && cleanPayload['materials'] is List) {
-      await ghiSo('cache vật tư', () => cacheCreatedOutletMaterials(
-            serverId,
-            (cleanPayload['materials'] as List)
-                .whereType<Map>()
-                .map((m) => MaterialOperation.fromJson(Map<String, dynamic>.from(m)))
-                .toList(),
-          ));
-    }
     final built = _buildSyncedCustomerEntity(
       data: data,
       serverId: serverId,

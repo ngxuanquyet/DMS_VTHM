@@ -344,12 +344,11 @@ void main() {
     boot((_) => null);
     await enqueue('visit_photo', 'upload', 'p1', parent: 'vA');
     await enqueue('form_submission', 'create', 'f1', parent: 'vA');
-    await enqueue('visit_material', 'save', 'm1', parent: 'vA');
     await enqueue('visit_photo', 'upload', 'p2', parent: 'vB');
     await enqueue('visit', 'checkout', 'coA', parent: 'vA');
     final kids = await db.getPendingCheckoutChildren('vA');
-    expect(kids.map((e) => e.clientUuid), ['p1', 'f1', 'm1']);
-    expect(await db.getOpenCheckoutChildren('vA'), hasLength(3));
+    expect(kids.map((e) => e.clientUuid), ['p1', 'f1']);
+    expect(await db.getOpenCheckoutChildren('vA'), hasLength(2));
     expect(await db.getOpenCheckoutChildren('vC'), isEmpty);
   });
 

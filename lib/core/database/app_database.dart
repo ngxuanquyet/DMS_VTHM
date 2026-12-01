@@ -336,7 +336,7 @@ class AppDatabase extends _$AppDatabase {
     return into(syncQueueEntries).insert(owned);
   }
 
-  /// Ghi lại payload của một mục (vd bộ đếm lỗi máy chủ của thao tác vật tư).
+  /// Ghi lại payload của một mục (vd bộ đếm lỗi máy chủ của ảnh / phiếu của lượt).
   Future<void> updatePayload(int id, String payload) async {
     await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id)))
         .write(SyncQueueEntriesCompanion(payload: Value(payload)));
@@ -616,7 +616,7 @@ class AppDatabase extends _$AppDatabase {
           await for (final f in dir.list()) {
             final name = p.basename(f.path);
             final bare = name.startsWith('wm_') ? name.substring(3) : name;
-            if (customerUuids.any((u) => bare.startsWith('${u}_photo_') || bare.startsWith('${u}_material_'))) {
+            if (customerUuids.any((u) => bare.startsWith('${u}_photo_'))) {
               files.add(f.path);
             }
           }
@@ -647,7 +647,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Loại mục lỗi được GỬI LẠI tay: chỉ lệnh TẠO mà server khử trùng theo `client_uuid` / nội dung tệp. Không có:
-  /// * lệnh SỬA (sửa điểm bán, vật tư) — gửi lại bản cũ SAU lệnh sửa mới hơn là đè dữ liệu mới;
+  /// * lệnh SỬA (sửa điểm bán) — gửi lại bản cũ SAU lệnh sửa mới hơn là đè dữ liệu mới;
   /// * chấm công, khai báo vị trí — giờ ghi = giờ server trừ `queued_seconds`, máy đã khởi động lại thì mất mốc ⇒ ghi
   ///   giờ bấm gửi lại;
   /// * lệnh của lượt viếng thăm — thứ tự giữa các lượt do hàng đợi tự giữ ([isHoldingLaterVisit], [isCheckoutHeld]); lượt
@@ -702,6 +702,17 @@ class AppDatabase extends _$AppDatabase {
     await (delete(syncQueueEntries)..where((tbl) => tbl.id.equals(id))).go();
     await _deleteRowFiles([row], const [], keep: (await referencedFilePaths(unfinishedOnly: true)).toSet());
     return true;
+  }
+
+  /// Xoá mọi mục hàng đợi của loại đã gỡ khỏi app (thao tác vật tư `visit_material` — tính năng gỡ 01/12/2026, máy chủ
+  /// bỏ endpoint), mọi trạng thái, mọi tài khoản — kèm tệp ảnh. KHÔNG ghi nhật ký đã gửi (chúng không được gửi). Trả số
+  /// dòng đã xoá.
+  Future<int> purgeRetiredQueueEntries() async {
+    final rows = await (select(syncQueueEntries)..where((tbl) => tbl.entity.equals('visit_material'))).get();
+    if (rows.isEmpty) return 0;
+    await (delete(syncQueueEntries)..where((tbl) => tbl.entity.equals('visit_material'))).go();
+    await _deleteRowFiles(rows, const [], keep: (await referencedFilePaths(unfinishedOnly: true)).toSet());
+    return rows.length;
   }
 
   /// Lệnh check-out / huỷ bị từ chối (dead) [row] đang cho một dòng tạo lượt SAU nó chờ không đếm trần
@@ -828,31 +839,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  /// Thao tác vật tư (#24522) của một lượt viếng thăm ([visitClientUuid] = clientUuid phiên lượt), theo thứ tự bấm —
-  /// để màn Vật tư và cổng check-out ngoại tuyến thấy thao tác còn nằm trên máy.
-  Future<List<SyncQueueEntry>> getVisitMaterialEntries(String visitClientUuid) {
-    return (select(syncQueueEntries)
-          ..where((tbl) =>
-              isMine(tbl) & tbl.entity.equals('visit_material') & tbl.parentUuid.equals(visitClientUuid))
-          ..orderBy([(tbl) => OrderingTerm.asc(tbl.id)]))
-        .get();
-  }
-
-  /// clientUuid các thao tác vật tư server đã từ chối (dead) — mọi lượt; để cache không tính chúng là "đã kiểm".
-  Future<Set<String>> getDeadVisitMaterialUuids() => _visitMaterialUuidsInStates(const ['dead']);
-
-  /// clientUuid các thao tác vật tư CHƯA lên server (pending/sending) — mọi lượt; mục Vật tư ở chi tiết điểm bán (#24707)
-  /// gắn nhãn "chờ đồng bộ".
-  Future<Set<String>> getOpenVisitMaterialUuids() => _visitMaterialUuidsInStates(const ['pending', 'sending']);
-
-  /// clientUuid thao tác vật tư của người đang dùng máy có trạng thái thuộc [states] — mọi lượt.
-  Future<Set<String>> _visitMaterialUuidsInStates(List<String> states) async {
-    final rows = await (select(syncQueueEntries)
-          ..where((tbl) => isMine(tbl) & tbl.entity.equals('visit_material') & tbl.state.isIn(states)))
-        .get();
-    return rows.map((r) => r.clientUuid).toSet();
-  }
-
   /// Còn lệnh lượt viếng thăm (check-in / check-out / huỷ) CHƯA lên server (pending/sending) mà CÒN ĐI TIẾP được. Check-in
   /// trực tuyến phải chờ chúng (#24698 vòng 2): lượt trước chưa đóng trên server ⇒ lượt mới mở trước khiến lệnh của lượt
   /// trước bị từ chối "còn lượt mở" rồi chết. Bỏ qua chuỗi lượt kẹt vĩnh viễn ([_stuckVisitUuids]).
@@ -894,7 +880,7 @@ class AppDatabase extends _$AppDatabase {
     };
   }
 
-  /// Mục `pending` ĐÃ TỚI LƯỢT THỬ (qua lịch thử lại) của các lượt viếng thăm (lệnh lượt + ảnh / phiếu / vật tư — mục
+  /// Mục `pending` ĐÃ TỚI LƯỢT THỬ (qua lịch thử lại) của các lượt viếng thăm (lệnh lượt + ảnh / phiếu — mục
   /// con check-out chờ), theo thứ tự nhập. Tôn trọng lịch thử lại: đẩy ngay trước MỌI check-in trực tuyến, bỏ lịch là dội
   /// máy chủ đang lỗi + nút check-in quay tới trần chờ; mục chưa tới lượt ⇒ check-in mới đi hàng đợi (an toàn).
   /// Kèm dòng TẠO điểm bán ngoại tuyến mà dòng tạo lượt còn chờ đứng sau (không có id server thì lượt không lên được).
@@ -934,7 +920,7 @@ class AppDatabase extends _$AppDatabase {
     return r.parentUuid;
   }
 
-  /// Mục con chặn check-out (ảnh / phiếu / vật tư — [checkoutGatedEntities]) của lượt [visitClientUuid] còn CHƯA lên
+  /// Mục con chặn check-out (ảnh / phiếu — [checkoutGatedEntities]) của lượt [visitClientUuid] còn CHƯA lên
   /// server (pending/sending). Check-out trực tuyến phải đẩy chúng trước (#24698 vòng 2): gửi check-out trước thì server
   /// trả 422 thiếu ảnh/phiếu, còn bản chờ tới sau thành dead.
   Future<List<SyncQueueEntry>> getOpenCheckoutChildren(String visitClientUuid) =>
@@ -955,11 +941,11 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  /// Loại mục con mà server đếm ở cổng check-out (VisitCheckoutGuard): ảnh ③, phiếu khảo sát ②, vật tư ④.
-  static const checkoutGatedEntities = ['visit_photo', 'form_submission', 'visit_material'];
+  /// Loại mục con mà server đếm ở cổng check-out (VisitCheckoutGuard): ảnh ③, phiếu khảo sát ②.
+  static const checkoutGatedEntities = ['visit_photo', 'form_submission'];
 
-  /// Mục check-out phải nhường cho ảnh / phiếu / thao tác vật tư chưa gửi của CÙNG lượt (thứ tự FIFO + lịch thử lại có
-  /// thể cho check-out vượt lên ⇒ 422 thiếu ảnh/phiếu/vật tư ⇒ dead, lượt treo). Mục con đã dead không giữ; mục con
+  /// Mục check-out phải nhường cho ảnh / phiếu chưa gửi của CÙNG lượt (thứ tự FIFO + lịch thử lại có
+  /// thể cho check-out vượt lên ⇒ 422 thiếu ảnh/phiếu ⇒ dead, lượt treo). Mục con đã dead không giữ; mục con
   /// [released] trả true cũng thôi giữ (SyncService: ảnh/phiếu bị máy chủ lỗi lặp quá trần — chống giữ mãi, chặn đăng xuất).
   Future<bool> isCheckoutHeld(SyncQueueEntry entry, {bool Function(SyncQueueEntry child)? released}) async {
     if (entry.entity != 'visit' || entry.op != 'checkout' || entry.parentUuid == null) return false;

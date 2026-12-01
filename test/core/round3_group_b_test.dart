@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vthm_dms/core/constants/app_constants.dart';
@@ -174,37 +173,6 @@ void main() {
       await db.markDone(upd.id);
       await local.cacheRemoteCustomers([server(55, 'Server')]);
       expect(await localName(55), 'Server');
-    });
-
-    test('C5 ảnh vật tư khai lúc tạo ngoại tuyến được chép ra thư mục lưu lâu dài', () async {
-      final tmp = await Directory.systemTemp.createTemp('mat');
-      final src = File('${tmp.path}/cam.jpg')..writeAsBytesSync([1, 2, 3]);
-      final docs = await Directory.systemTemp.createTemp('docs');
-      const channel = MethodChannel('plugins.flutter.io/path_provider');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async => docs.path);
-      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null));
-
-      final local = CustomerLocalDataSource(db);
-      await local.createCustomerOffline({
-        'name': 'A',
-        'client_uuid': 'uuid-mat-0001',
-        'materials': [
-          {
-            'material_type_id': 3,
-            'photos': [src.path],
-            'details': {'anh_bien': [src.path], 'ghi_chu': ['x']},
-            'detail_photo_fields': ['anh_bien'],
-          }
-        ],
-      });
-      final op = (jsonDecode((await db.getAllPendingQueueEntries()).single.payload)['materials'] as List).single as Map;
-      final photo = (op['photos'] as List).single as String;
-      expect(photo, startsWith('${docs.path}/offline_customer_photos/'), reason: 'lỗi cũ: giữ đường dẫn thư mục tạm');
-      expect(File(photo).existsSync(), isTrue);
-      expect(((op['details'] as Map)['anh_bien'] as List).single, startsWith('${docs.path}/offline_customer_photos/'));
-      expect((op['details'] as Map)['ghi_chu'], ['x'], reason: 'ô không phải ảnh giữ nguyên');
     });
   });
 }

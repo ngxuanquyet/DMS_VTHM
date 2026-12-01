@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +14,6 @@ import 'package:vthm_dms/core/errors/app_exceptions.dart';
 import 'package:vthm_dms/core/network/api_client.dart';
 import 'package:vthm_dms/core/network/connectivity_provider.dart';
 import 'package:vthm_dms/core/sync/sync_service.dart';
-import 'package:vthm_dms/core/utils/system_clock.dart';
 import 'package:vthm_dms/features/customer/data/datasources/customer_local_data_source.dart';
 import 'package:vthm_dms/features/customer/data/repositories/customer_repository_impl.dart';
 import 'package:vthm_dms/features/customer/data/services/customer_api_service.dart';
@@ -25,7 +23,6 @@ import 'package:vthm_dms/features/route/presentation/viewmodels/route_view_model
 import 'package:vthm_dms/features/visit/data/repositories/visit_repository_impl.dart';
 import 'package:vthm_dms/features/visit/data/services/visit_api_service.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
-import 'package:vthm_dms/features/visit/domain/entities/visit_requirements_entity.dart';
 import 'package:vthm_dms/features/visit/domain/usecases/visit_usecases.dart';
 
 import '../visit/visit_closed_photo_rule_test.dart' show FakeFormsRepository, FakeRouteRepository, FakeVisitRepository;
@@ -49,19 +46,6 @@ class _Adapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
-}
-
-/// Server báo thiếu loại vật tư bắt buộc #3 — chưa thấy thao tác vật tư đang nằm hàng đợi.
-class _MaterialReq extends FakeVisitRepository {
-  _MaterialReq() : super([]);
-
-  @override
-  Future<VisitRequirementsEntity> getRequirements(int visitId, {String? visitResult}) async =>
-      const VisitRequirementsEntity(
-        satisfied: false,
-        missingMaterials: [MissingMaterialEntity(materialTypeId: 3, name: 'Kệ trưng bày')],
-        blockers: ['Chưa kiểm vật tư bắt buộc: Kệ trưng bày'],
-      );
 }
 
 /// Huỷ lượt: server trả [error]; ghi lại lần gọi API huỷ và lần ghi "đã huỷ" trong máy.
@@ -116,47 +100,6 @@ void main() {
         visitRepository: visitRepo,
         ref: ref,
       );
-
-  Future<void> enqueueMaterial(String parent, String state, int typeId) => db.enqueue(SyncQueueEntriesCompanion.insert(
-        entity: 'visit_material',
-        op: 'create',
-        clientUuid: 'mat-$state-$typeId',
-        parentUuid: Value(parent),
-        payload: jsonEncode({
-          'visit_id': 5,
-          'op': {'client_uuid': 'op-$state-$typeId', 'material_type_id': typeId, 'action': 'confirm'},
-        }),
-        state: Value(state),
-        createdAt: DateTime.now().millisecondsSinceEpoch,
-        createdElapsed: SystemClock.nowMonotonicMs,
-        bootId: SystemClock.bootId,
-      ));
-
-  group('V1 cổng vật tư ④ cộng thao tác vật tư còn chờ gửi', () {
-    test('thao tác vật tư chờ gửi ⇒ làm mới điều kiện từ server KHÔNG đóng lại cổng ④', () async {
-      final m = vm(_MaterialReq(), ref: testRef);
-      await enqueueMaterial(m.sessionClientUuid, 'pending', 3);
-      m.state = m.state.copyWith(visitId: 5);
-
-      await m.refreshRequirements();
-
-      final req = m.state.requirements!;
-      expect(req.missingMaterials, isEmpty, reason: 'lỗi cũ: nút Check-out báo "chưa kiểm vật tư" dù đã kiểm');
-      expect(req.blockers, isEmpty);
-      expect(req.satisfied, isTrue);
-    });
-
-    test('thao tác vật tư đã chết ⇒ vẫn thiếu', () async {
-      final m = vm(_MaterialReq(), ref: testRef);
-      await enqueueMaterial(m.sessionClientUuid, 'dead', 3);
-      m.state = m.state.copyWith(visitId: 5);
-
-      await m.refreshRequirements();
-
-      expect(m.state.requirements!.missingMaterials.single.materialTypeId, 3);
-      expect(m.state.requirements!.satisfied, isFalse);
-    });
-  });
 
   group('V2 huỷ lượt KHÔNG gọi API huỷ lần hai', () {
     test('server báo 404 ⇒ chỉ ghi "đã huỷ" trong máy, không ném ra (hộp xoay không kẹt)', () async {

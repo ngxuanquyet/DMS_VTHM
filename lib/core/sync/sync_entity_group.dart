@@ -53,7 +53,7 @@ class SyncEntityGroupHelper {
     final List<SyncQueueEntry> others = [];
 
     for (final e in rawEntries) {
-      if (e.entity == 'visit' || e.entity == 'visit_photo' || e.entity == 'photo' || e.entity == 'visit_material') {
+      if (e.entity == 'visit' || e.entity == 'visit_photo' || e.entity == 'photo') {
         String? visitKey = (e.entity == 'visit' && e.op == 'create') ? e.clientUuid : e.parentUuid;
         if (visitKey == null || visitKey.isEmpty) {
           if (e.entity == 'visit') {
@@ -97,7 +97,6 @@ class SyncEntityGroupHelper {
         orElse: () => list.firstWhere((e) => e.entity == 'visit', orElse: () => list.first),
       );
       final photoCount = list.where((e) => e.entity == 'visit_photo' || e.entity == 'photo').length;
-      final materialCount = list.where((e) => e.entity == 'visit_material').length;
       final hasCheckout = list.any((e) => e.entity == 'visit' && e.op == 'checkout');
       final hasCancel = list.any((e) => e.entity == 'visit' && e.op == 'cancel');
       final isSending = list.any((e) => e.state == 'sending');
@@ -118,9 +117,6 @@ class SyncEntityGroupHelper {
       }
       if (photoCount > 0) {
         subtitleParts.add('Kèm $photoCount ảnh');
-      }
-      if (materialCount > 0) {
-        subtitleParts.add('$materialCount thao tác vật tư');
       }
       subtitleParts.add(_status(list));
 

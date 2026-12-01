@@ -49,13 +49,12 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/sync/queue_failure_chain.dart' show visitChildFlushTimeout;
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/rules/geofence_rule_helper.dart';
 import '../../../../core/services/app_notification_service.dart';
 import '../../../notifications/presentation/viewmodels/notifications_view_model.dart';
 import '../../../travel/presentation/viewmodels/travel_view_model.dart';
-import '../../../visit/data/models/visit_material_model.dart' show materialOperationFromQueuePayload;
-import '../../../visit/data/repositories/visit_material_repository.dart' show visitMaterialFlushTimeout;
 import '../../../visit/domain/entities/visit_requirements_entity.dart';
 
 /// Huỷ lượt chờ lô đồng bộ đang chạy xong tối đa bao lâu (check-in có thể đang được gửi) — quá thì xếp lệnh huỷ theo
@@ -1366,16 +1365,10 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         ? <MissingFormEntity>[]
         : (state.visitId < 0 ? _offlineMissingForms() : (currentReq?.missingForms ?? <MissingFormEntity>[]));
 
-    // Giữ danh sách cả khi đóng cửa (chỉ không tính vào satisfied) — đổi lại "mở cửa" lúc ngoại tuyến không mất cổng ④.
-    // Công tắc "Cập nhật vật tư khi viếng thăm" tắt ⇒ không có cổng ④.
-    final missingMaterials = rules.visit.materialsEnabled
-        ? (currentReq?.missingMaterials ?? <MissingMaterialEntity>[])
-        : <MissingMaterialEntity>[];
-
     final isTimeOk = isClosed || currentSec <= 0;
     final isFormsOk = isClosed || missingForms.isEmpty;
     final isPhotosOk = photosMissing <= 0;
-    final satisfied = isTimeOk && isFormsOk && isPhotosOk && (isClosed || missingMaterials.isEmpty);
+    final satisfied = isTimeOk && isFormsOk && isPhotosOk;
 
     List<String> blockers = [];
     if (!isClosed) {
@@ -1388,9 +1381,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       }
       if (photosMissing > 0) {
         blockers.add('Bạn cần chụp thêm $photosMissing ảnh nữa.');
-      }
-      if (missingMaterials.isNotEmpty) {
-        blockers.add(_missingMaterialsBlocker(missingMaterials));
       }
     } else {
       if (photosMissing > 0) {
@@ -1405,7 +1395,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       secondsRemaining: currentSec,
       photosMissing: photosMissing,
       missingForms: missingForms,
-      missingMaterials: missingMaterials,
       blockers: blockers,
     );
 
@@ -1606,50 +1595,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       .map((f) => MissingFormEntity(formId: f.formId, name: f.name))
       .toList();
 
-  /// clientUuid của phiên lượt — cha của các mục hàng đợi đi kèm lượt (ảnh, vật tư, check-out).
+  /// clientUuid của phiên lượt — cha của các mục hàng đợi đi kèm lượt (ảnh, phiếu, check-out).
   String get sessionClientUuid => _sessionClientUuid;
-
-  static String _missingMaterialsBlocker(List<MissingMaterialEntity> missing) =>
-      'Chưa kiểm vật tư bắt buộc: ${missing.map((m) => m.name).join(', ')}';
-
-  /// Cập nhật cổng vật tư ④ (#24522). Có [serverRequirements] (phản hồi lưu vật tư) ⇒ dùng nguyên bản server;
-  /// không có (ngoại tuyến / bản cache) ⇒ thay danh sách loại còn thiếu rồi tính lại `satisfied` + câu chặn tại máy.
-  void applyMaterialRequirements(
-    List<MissingMaterialEntity> missing, {
-    VisitRequirementsEntity? serverRequirements,
-  }) {
-    if (serverRequirements != null) {
-      _targetDoneTime = serverRequirements.secondsRemaining > 0
-          ? DateTime.now().add(Duration(seconds: serverRequirements.secondsRemaining))
-          : null;
-      // Cộng ảnh / phiếu còn chờ gửi trên máy như [refreshRequirements] — không thì lưu vật tư xong nút Check-out đóng lại
-      // vì "thiếu ảnh/phiếu" đang nằm trong hàng đợi (#24698 vòng 5). Ghi MỘT lần sau khi tính (không nháy cổng).
-      // Trong lúc tính mà điều kiện đã được cập nhật bản mới hơn (làm mới từ server, chụp ảnh…) ⇒ giữ bản mới đó.
-      final truoc = state.requirements;
-      unawaited(() async {
-        VisitRequirementsEntity ketQua;
-        try {
-          ketQua = await _withLocalPending(serverRequirements, state.visitResult);
-        } catch (_) {
-          ketQua = serverRequirements;
-        }
-        if (mounted && identical(state.requirements, truoc)) state = state.copyWith(requirements: ketQua);
-      }());
-      return;
-    }
-    final req = state.requirements;
-    if (req == null) return;
-    final isClosed = state.visitResult == 'closed';
-    // KHÔNG sửa `blockers` (dò chữ trong câu dễ xoá nhầm câu khác): cổng ④ ở nút check-out đọc thẳng
-    // `missingMaterials`, còn câu chặn cũ của server chỉ hiện khi `satisfied` vẫn false.
-    final satisfied = (isClosed || req.secondsRemaining <= 0) &&
-        (isClosed || req.missingForms.isEmpty) &&
-        req.photosMissing <= 0 &&
-        (isClosed || missing.isEmpty);
-    state = state.copyWith(
-      requirements: req.copyWith(missingMaterials: missing, satisfied: satisfied),
-    );
-  }
 
   /// [formId]: `missing_forms` của server mang MÃ BIỂU MẪU (`form_id`), không phải mã cấu hình — so nhầm mã cấu hình thì
   /// nộp xong phiếu mà cổng ② vẫn báo thiếu.
@@ -1667,7 +1614,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       final isFormsOk = remainingForms.isEmpty || state.visitResult == 'closed';
       final isPhotosOk = updatedReq.photosMissing <= 0;
       final newSatisfied =
-          isTimeOk && isFormsOk && isPhotosOk && updatedReq.materialsOk(state.visitResult == 'closed');
+          isTimeOk && isFormsOk && isPhotosOk;
 
       List<String> newBlockers = List<String>.from(updatedReq.blockers);
       if (remainingForms.isEmpty) {
@@ -2263,7 +2210,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         visit = visit.copyWith(customerName: custName);
       }
       // Server có thể trả lượt ĐANG MỞ với uuid khác uuid phiên vừa gửi ⇒ từ đây phiên đi theo uuid server: ảnh / check-out
-      // / huỷ / vật tư / khôi phục lượt đều gắn cha theo nó, và nhật ký đã gửi khoá lượt theo nó — check-in lại vào cùng
+      // / huỷ / khôi phục lượt đều gắn cha theo nó, và nhật ký đã gửi khoá lượt theo nó — check-in lại vào cùng
       // lượt không sinh dòng "lượt viếng thăm" thứ hai (khử trùng theo uuid).
       _sessionClientUuid = visit.clientUuid!;
       // Lượt gửi TRỰC TUYẾN cũng vào nhật ký đã gửi — màn Báo cáo gửi dữ liệu không chỉ hiện thứ từng nằm hàng đợi.
@@ -2556,7 +2503,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         final isFormsOk = req.missingForms.isEmpty || state.visitResult == 'closed';
         final isPhotosOk = req.photosMissing <= 0;
         final newSatisfied =
-            isTimeOk && isFormsOk && isPhotosOk && req.materialsOk(state.visitResult == 'closed');
+            isTimeOk && isFormsOk && isPhotosOk;
 
         List<String> newBlockers = req.blockers;
         if (newSec <= 0) {
@@ -2669,7 +2616,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       final isFormsOk = currentReq.missingForms.isEmpty || state.visitResult == 'closed';
       final isPhotosOk = newPhotosMissing <= 0;
       final newSatisfied =
-          isTimeOk && isFormsOk && isPhotosOk && currentReq.materialsOk(state.visitResult == 'closed');
+          isTimeOk && isFormsOk && isPhotosOk;
 
       List<String> newBlockers = List<String>.from(currentReq.blockers);
       if (newPhotosMissing <= 0) {
@@ -3111,27 +3058,13 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       for (final f in state.surveyForms)
         if (queuedConfigIds.contains(f.configId)) f.formId,
     };
-    // Thao tác vật tư chờ gửi: mọi thao tác (xác nhận/thêm/sửa/gỡ) đều là "đã kiểm" loại đó trong lượt
-    // ([applyMaterialOperation]) — không trừ thì làm mới điều kiện từ server đóng lại cổng ④ (#24698 vòng 6).
-    final queuedMaterialTypeIds = <int>{};
-    if (db != null && req.missingMaterials.isNotEmpty) {
-      for (final r in await db.getVisitMaterialEntries(_sessionClientUuid)) {
-        if (r.state != 'pending' && r.state != 'sending') continue;
-        final op = materialOperationFromQueuePayload(r.payload);
-        if (op != null) queuedMaterialTypeIds.add(op.materialTypeId);
-      }
-    }
-    if (pendingPhotos == 0 &&
-        !req.missingForms.any((f) => submittedFormIds.contains(f.formId)) &&
-        !req.missingMaterials.any((m) => queuedMaterialTypeIds.contains(m.materialTypeId))) {
+    if (pendingPhotos == 0 && !req.missingForms.any((f) => submittedFormIds.contains(f.formId))) {
       return req;
     }
 
     final isClosed = vResult == 'closed';
     final photosMissing = math.max(0, req.photosMissing - pendingPhotos);
     final missingForms = req.missingForms.where((f) => !submittedFormIds.contains(f.formId)).toList();
-    final missingMaterials =
-        req.missingMaterials.where((m) => !queuedMaterialTypeIds.contains(m.materialTypeId)).toList();
     final blockers = List<String>.from(req.blockers);
     if (photosMissing <= 0) {
       blockers.removeWhere((b) => b.toLowerCase().contains('ảnh') || b.toLowerCase().contains('chụp'));
@@ -3139,21 +3072,15 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     if (missingForms.isEmpty) {
       blockers.removeWhere((b) => b.toLowerCase().contains('khảo sát') || b.toLowerCase().contains('biểu mẫu'));
     }
-    if (missingMaterials.isEmpty) {
-      // Đúng câu cổng ④ của server (CheckoutRequirements) — không xoá câu khác có chữ "vật tư".
-      blockers.removeWhere((b) => b.toLowerCase().contains('kiểm vật tư') || b.toLowerCase().contains('materials not checked'));
-    }
     // Chỉ mở cổng khi KHÔNG còn câu chặn nào của server: server có thể chặn vì điều kiện app không mô hình hoá.
     return req.copyWith(
       photosMissing: photosMissing,
       missingForms: missingForms,
-      missingMaterials: missingMaterials,
       blockers: blockers,
       satisfied: req.satisfied ||
           ((isClosed || req.secondsRemaining <= 0) &&
               (isClosed || missingForms.isEmpty) &&
               photosMissing <= 0 &&
-              (isClosed || missingMaterials.isEmpty) &&
               blockers.isEmpty),
     );
   }
@@ -3443,8 +3370,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
           // cuối ngày hàng trăm mục + sóng yếu làm nút xoay nhiều phút (#24698 vòng 4, V2) — hết trần thì lượt gửi chạy tiếp
           // ở nền, check-out đi hàng đợi (bước 3).
           final sync = ref!.read(syncServiceProvider);
-          await sync.waitUntilIdle().timeout(visitMaterialFlushTimeout, onTimeout: () {});
-          await sync.syncQueue(force: true).timeout(visitMaterialFlushTimeout, onTimeout: () => const SyncResult());
+          await sync.waitUntilIdle().timeout(visitChildFlushTimeout, onTimeout: () {});
+          await sync.syncQueue(force: true).timeout(visitChildFlushTimeout, onTimeout: () => const SyncResult());
           final db = ref!.read(appDatabaseProvider);
           final entry = await db.getEntryByClientUuid(_sessionClientUuid);
           if (entry != null && entry.serverId != null && entry.serverId! > 0) {
@@ -3468,8 +3395,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       }
     }
 
-    // 2b. Ảnh / phiếu / thao tác vật tư của lượt còn trong hàng đợi PHẢI lên server trước check-out (server đếm chúng ở
-    // cổng check-out; từ chối thao tác vật tư sau giờ ra — #24522, #24698 vòng 2). Còn mục chưa gửi được ⇒ check-out đi
+    // 2b. Ảnh / phiếu của lượt còn trong hàng đợi PHẢI lên server trước check-out (server đếm chúng ở cổng check-out —
+    // #24698 vòng 2). Còn mục chưa gửi được ⇒ check-out đi
     // hàng đợi, nơi nó đứng chờ sau các mục con của lượt ([AppDatabase.isCheckoutHeld]).
     if (state.visitId > 0 && ref != null) {
       try {
@@ -3482,7 +3409,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
           return await _checkoutOffline(request: request, lat: lat, lng: lng);
         }
       } catch (err) {
-        debugPrint('[CheckInViewModel] Đẩy ảnh/phiếu/vật tư trước check-out lỗi: $err');
+        debugPrint('[CheckInViewModel] Đẩy ảnh/phiếu trước check-out lỗi: $err');
       }
     }
 
