@@ -77,11 +77,8 @@ workflows:
           sed -i '' "s/# platform :ios, .*/platform :ios, '15.0'/g" Podfile
           sed -i '' "s/platform :ios, .*/platform :ios, '15.0'/g" Podfile
           rm -rf Pods Podfile.lock
-          # Xcode mới (27.x, `xcode: latest`) từ chối Pod nhắm iOS 13 — post_install của Podfile ép 13.0 ⇒ nâng lên 15.0 cho lượt dựng
-          # bản vá (flutter build chạy lại pod install, sửa Pods.xcodeproj sẽ bị ghi đè). Bản vá Shorebird chỉ mang code Dart; phần
-          # native trên máy vẫn là của bản phát hành ⇒ cho qua khác biệt native (--allow-native-diffs).
-          sed -i '' "s/'IPHONEOS_DEPLOYMENT_TARGET'\] = '13.0'/'IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'/" Podfile
-          grep -n "IPHONEOS_DEPLOYMENT_TARGET" Podfile
+          # Podfile post_install ép Pod về 15.0 (#26226). Bản phát hành ≤1.0.17+20 dựng khi còn 13.0 ⇒ bản vá cho chúng có khác biệt
+          # native (target Pod) — Shorebird chỉ mang code Dart, phần native trên máy vẫn của bản phát hành ⇒ --allow-native-diffs.
           pod install --repo-update
       - name: Set up code signing settings on Xcode project
         script: xcode-project use-profiles
