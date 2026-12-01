@@ -6,12 +6,19 @@
 ///  - [evaluate] ↔ `common/modules/formfield/services/FormulaEvaluator.php::evaluate()`: số, mã ô, `+ - * /`, ngoặc, dấu
 ///    một ngôi, `round(x[, n])` (nửa ra xa số 0), `min/max` (bỏ tham số rỗng), `sum(bang.cot)`, `count(bang)`; có thể mở
 ///    đầu `=`. Ô trống / không phải số đọc thành 0; chia 0 chỉ làm BIỂU THỨC CON rỗng; một vế rỗng ⇒ phép tính rỗng
-///    (dừng sớm đúng chỗ PHP dừng). Tính bằng double (PHP tràn int thì sang float). KHÔNG eval, không ném lỗi.
+///    (vẫn đọc hết token như PHP). Tính bằng double (PHP tràn int thì sang float). KHÔNG eval, không ném lỗi.
 ///  - [value] ↔ `FormValidator::formulaValue()`: cờ `blank_if_missing` (ô tham chiếu trống ⇒ kết quả rỗng) + làm tròn
 ///    theo `decimals` (chỉ khi có cấu hình).
 ///  - [computeAll] ↔ `FormValidator::computeFormulas()`: tính trên TOÀN BỘ giá trị (kể cả ô ẩn), ghi kết quả ĐÃ làm tròn
 ///    ngược vào dữ liệu, lặp tới khi đứng yên.
-///  - Hàm ngày (`date_diff`, `date_add`, `hour_diff`) chưa có ở app ⇒ ra rỗng.
+///  - Hàm ngày ↔ `FormulaEvaluator::call()`: `date_diff(a, b)` (số ngày a − b, bỏ phần giờ) · `date_add(d, n)` (cộng n
+///    ngày, ra chuỗi `Y-m-d` — chỉ dùng làm tham số ngày của hàm khác: ô công thức app chỉ giữ SỐ, nên ô có kết quả là ngày hiện
+///    rỗng và công thức khác đọc ô đó cũng rỗng, trong khi server lưu chuỗi ngày — chỉ gặp ở ô dùng chung không bật
+///    `blank_if_missing`, vì màn soạn biểu mẫu điểm bán/thị trường không mở hàm ngày) · `hour_diff(a, b)` (số
+///    giờ a − b tính tới phút, làm tròn 2 chữ số; ô chỉ có ngày tính từ 00:00). Tham số ngày = chuỗi
+///    `Y-m-d[ H:i[:s]]` (ô ngày app lưu `yyyy-MM-dd` / `yyyy-MM-dd HH:mm`), giờ không kèm múi = giờ Việt Nam như server.
+///    Không phải ngày / thiếu tham số ⇒ rỗng. Chưa chép: `date_add_months`, so sánh, `if` (màn soạn biểu mẫu điểm bán +
+///    thị trường chỉ mở `round/min/max` — `FormulaFieldConfig::FUNCTIONS`).
 class FormulaEvaluator {
   FormulaEvaluator._();
 
@@ -27,7 +34,7 @@ class FormulaEvaluator {
       final p = _Parser(tokens, read);
       final v = p.expr();
       if (!p.done) return null;
-      if (v == null || !v.isFinite) return null;
+      if (v is! double || !v.isFinite) return null; // chuỗi ngày (`date_add`) không phải giá trị ô công thức số
       return v;
     } catch (_) {
       return null;
@@ -260,8 +267,8 @@ class _Tok {
   const _Tok(this.kind, this.text);
 }
 
-/// Parser đệ quy xuống chép đúng `FormulaEvaluator.php`: `null` = biểu thức con không tính được; dừng sớm ở đúng chỗ
-/// PHP dừng (token còn dư ở mức ngoài cùng ⇒ cả công thức rỗng).
+/// Parser đệ quy xuống chép đúng `FormulaEvaluator.php`: `null` = biểu thức con không tính được nhưng vẫn đọc hết token của
+/// nó như PHP (token còn dư ở mức ngoài cùng ⇒ cả công thức rỗng).
 class _Parser {
   final List<_Tok> tokens;
   final dynamic Function(String code) read;
@@ -280,47 +287,46 @@ class _Parser {
     return t;
   }
 
-  double? expr() {
+  /// Giá trị: `double`, chuỗi ngày `String` (ô ngày, `date_add`) hoặc `null`. Vế không phải số ⇒ phép tính rỗng nhưng VẪN
+  /// đọc hết token như server — trả sớm thì token dư làm hỏng cả biểu thức bao ngoài (`max(a / 0 * 2, 5)` phải ra 5).
+  Object? expr() {
     var left = _term();
     while (true) {
       final t = _peek();
       if (t == null || t.kind != _K.op || (t.text != '+' && t.text != '-')) return left;
       pos++;
       final right = _term();
-      if (left == null || right == null) return null;
-      left = t.text == '+' ? left + right : left - right;
+      left = left is double && right is double ? (t.text == '+' ? left + right : left - right) : null;
     }
   }
 
-  double? _term() {
+  Object? _term() {
     var left = _unary();
     while (true) {
       final t = _peek();
       if (t == null || t.kind != _K.op || (t.text != '*' && t.text != '/')) return left;
       pos++;
       final right = _unary();
-      if (left == null || right == null) return null;
-      if (t.text == '/') {
-        if (right == 0) return null; // chia 0 ⇒ biểu thức con rỗng
-        left = left / right;
+      if (left is! double || right is! double || (t.text == '/' && right == 0)) {
+        left = null; // không phải số / chia 0 ⇒ biểu thức con rỗng
       } else {
-        left = left * right;
+        left = t.text == '/' ? left / right : left * right;
       }
     }
   }
 
-  double? _unary() {
+  Object? _unary() {
     final t = _peek();
     if (t != null && t.kind == _K.op && (t.text == '-' || t.text == '+')) {
       pos++;
       final v = _unary();
       if (t.text == '+') return v;
-      return v == null ? null : -v;
+      return v is double ? -v : null;
     }
     return _atom();
   }
 
-  double? _atom() {
+  Object? _atom() {
     final t = _next();
     if (t == null) return null;
     switch (t.kind) {
@@ -334,7 +340,7 @@ class _Parser {
         if (_peek()?.kind == _K.lparen) return _call(t.text.toLowerCase());
         if (t.text.contains('.')) return null; // `bang.cot` ngoài sum()
         final raw = read(t.text);
-        if (raw is String && FormulaEvaluator._dateLike.hasMatch(raw)) return null; // chuỗi ngày: không phải số
+        if (raw is String && FormulaEvaluator._dateLike.hasMatch(raw)) return raw; // chuỗi ngày: tham số hàm ngày
         return FormulaEvaluator._num0(raw);
       default:
         return null;
@@ -347,9 +353,9 @@ class _Parser {
     return double.tryParse(s.endsWith('.') ? '${s}0' : s);
   }
 
-  List<double?>? _args() {
+  List<Object?>? _args() {
     _next(); // '('
-    final out = <double?>[];
+    final out = <Object?>[];
     if (_peek()?.kind == _K.rparen) {
       pos++;
       return out;
@@ -375,19 +381,19 @@ class _Parser {
     return null;
   }
 
-  double? _call(String name) {
+  Object? _call(String name) {
     if (name == 'sum' || name == 'count') {
       final path = _rawIdentArg();
       if (path == null) return null;
       if (name == 'count') {
         final rows = read(path);
-        return rows is List ? rows.length.toDouble() : 0;
+        return rows is List ? rows.length.toDouble() : 0.0;
       }
       final dot = path.indexOf('.');
       final table = dot < 0 ? path : path.substring(0, dot);
       final col = dot < 0 ? '' : path.substring(dot + 1);
       final rows = read(table);
-      if (rows is! List || col.isEmpty) return 0;
+      if (rows is! List || col.isEmpty) return 0.0;
       return rows.fold<double>(0, (a, r) => a + FormulaEvaluator._num0(r is Map ? r[col] : null));
     }
 
@@ -395,16 +401,96 @@ class _Parser {
     if (args == null) return null;
     switch (name) {
       case 'round':
-        if (args.isEmpty || args[0] == null) return null;
-        final digits = args.length > 1 && args[1] != null ? (args[1]!.truncate() < 0 ? 0 : args[1]!.truncate()) : 0;
-        return FormulaEvaluator.roundHalfAway(args[0]!, digits).toDouble();
+        final x = args.isEmpty ? null : args[0];
+        if (x is! double) return null;
+        final n = args.length > 1 ? args[1] : null;
+        final digits = n is double ? (n.truncate() < 0 ? 0 : n.truncate()) : 0;
+        return FormulaEvaluator.roundHalfAway(x, digits).toDouble();
       case 'min':
       case 'max':
-        final vals = args.whereType<double>().toList(); // bỏ tham số rỗng
+        final vals = args.whereType<double>().toList(); // bỏ tham số rỗng / không phải số
         if (vals.isEmpty) return null;
         return vals.reduce((a, b) => name == 'min' ? (b < a ? b : a) : (b > a ? b : a));
+      case 'date_diff':
+        final a = _Ngay.of(args.isNotEmpty ? args[0] : null);
+        final b = _Ngay.of(args.length > 1 ? args[1] : null);
+        if (a == null || b == null) return null;
+        // `diff()->days` giữa hai mốc 00:00 (mỗi vế theo múi của chính nó) = số ngày TRỌN, cắt về phía 0.
+        return ((a.midnightEpoch - b.midnightEpoch) ~/ 86400).toDouble();
+      case 'hour_diff':
+        final a = _Ngay.of(args.isNotEmpty ? args[0] : null);
+        final b = _Ngay.of(args.length > 1 ? args[1] : null);
+        if (a == null || b == null) return null;
+        // `intdiv(timestamp, 60)` từng vế (bỏ giây) — `~/` cũng cắt về phía 0.
+        final minutes = a.epochSeconds ~/ 60 - b.epochSeconds ~/ 60;
+        return FormulaEvaluator.roundHalfAway(minutes / 60, 2).toDouble();
+      case 'date_add':
+        final d = _Ngay.of(args.isNotEmpty ? args[0] : null);
+        final n = args.length > 1 ? args[1] : null;
+        if (d == null || n is! double) return null;
+        // `(int) $n` cắt phần lẻ (INF/NAN ⇒ 0); cộng theo LỊCH (UTC không có giờ mùa hè) rồi bỏ phần giờ như `format('Y-m-d')`.
+        // Số ngày vượt tầm DateTime ⇒ chỉ biểu thức con này rỗng, không để ngoại lệ làm rỗng cả công thức.
+        final DateTime r;
+        try {
+          r = DateTime.utc(d.day.year, d.day.month, d.day.day + (n.isFinite ? n.truncate() : 0));
+        } catch (_) {
+          return null;
+        }
+        String p2(int x) => x.toString().padLeft(2, '0');
+        return '${r.year.toString().padLeft(4, '0')}-${p2(r.month)}-${p2(r.day)}';
       default:
-        return null; // hàm ngoài whitelist (kể cả hàm ngày — chưa có ở app)
+        return null; // hàm ngoài whitelist
     }
+  }
+}
+
+/// Một tham số NGÀY của hàm ngày ↔ `FormulaEvaluator::date()` (`new DateTimeImmutable($v)`): chuỗi `Y-m-d[( |T)H:i[:s[.f]]]`
+/// kèm múi tuỳ chọn `Z` / `±hh[[:]mm]`; vắng múi = giờ Việt Nam (`AppFormat::TIMEZONE` Asia/Ho_Chi_Minh, +07:00 không đổi
+/// mùa; trước 13/06/1975 PHP tính +08:00 — app không chép). Số vượt ngưỡng PHP vẫn nhận (tháng/ngày 00, ngày 29–31 tháng
+/// ngắn, giờ 24, giây 60) được DỒN sang mốc kế như PHP; ngưỡng PHP từ chối (tháng > 12, ngày > 31, phút > 59, giây > 60,
+/// giờ > 24, phút múi > 59) ⇒ `null`. Dạng lạ khác PHP còn đoán được (chữ múi giờ quân sự, `GMT+7`, tên múi, giờ không
+/// phút `T08`, giờ ngăn bằng dấu chấm, múi tới giây…) app coi là không phải ngày; `date_add` vượt tầm `DateTime`
+/// (~±1e8 ngày) app ra rỗng, PHP vẫn ra ngày.
+class _Ngay {
+  /// Ngày theo LỊCH của chính chuỗi (dựng bằng UTC, không giờ) — cho `date_add`.
+  final DateTime day;
+
+  /// Mốc tuyệt đối (giây từ 1970, đã trừ múi giờ) — cho `hour_diff`.
+  final int epochSeconds;
+
+  /// Mốc tuyệt đối của 00:00 ngày đó theo múi của chính chuỗi (`setTime(0, 0)`) — cho `date_diff`.
+  final int midnightEpoch;
+
+  const _Ngay(this.day, this.epochSeconds, this.midnightEpoch);
+
+  static final RegExp _re = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})(?:(?:[Tt]|[ \t]+)(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.\d+)?)?)?[ \t]*(?:([Zz])|([+-])(\d{1,2})(?::(\d{1,2})|(\d{2}))?)?[ \t]*$');
+
+  static _Ngay? of(Object? v) {
+    if (v is! String) return null;
+    final m = _re.firstMatch(v);
+    if (m == null) return null;
+    int g(int i) => int.parse(m.group(i) ?? '0');
+    final y = g(1), mo = g(2), d = g(3), h = g(4), mi = g(5), s = g(6);
+    if (mo > 12 || d > 31 || h > 24 || mi > 59 || s > 60) return null; // PHP nhận giây 60 (dồn sang phút kế)
+    var offsetMin = 7 * 60;
+    if (m.group(7) != null) {
+      offsetMin = 0; // `Z`
+    } else if (m.group(8) != null) {
+      // `+7` · `+07` · `+7:0` · `+07:00` · `+0700`; PHP từ chối phút > 59 ở dạng có `:` và dạng 4 chữ số (dạng 3 chữ số
+      // `+079` = 79 phút, PHP không chặn — regex tách thành giờ `0` + phút `79`, cùng tổng).
+      final hh = m.group(9)!;
+      final mm = m.group(10) ?? m.group(11) ?? '0';
+      if ((m.group(10) != null || hh.length == 2) && int.parse(mm) > 59) return null;
+      final mag = int.parse(hh) * 60 + int.parse(mm);
+      offsetMin = m.group(8) == '-' ? -mag : mag;
+    }
+    final wall = DateTime.utc(y, mo, d, h, mi, s);
+    final day = DateTime.utc(wall.year, wall.month, wall.day);
+    return _Ngay(
+      day,
+      wall.millisecondsSinceEpoch ~/ 1000 - offsetMin * 60,
+      day.millisecondsSinceEpoch ~/ 1000 - offsetMin * 60,
+    );
   }
 }

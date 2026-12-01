@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'market_form_model.dart';
+import '../../../../core/dynamic_form/formula_evaluator.dart';
 import '../../../../core/dynamic_form/repeat_group.dart';
 import '../../../../core/network/outlet_contract.dart';
 
@@ -245,6 +246,10 @@ class MarketFormSubmissionDetailModel {
   /// dòng đúng thứ tự ô con và NHÃN lựa chọn; rỗng khi phiếu không có nhóm / server không gửi ảnh chụp.
   final Map<String, RepeatGroupSpec> repeatGroups;
 
+  /// Ô CÔNG THỨC theo ảnh chụp schema: mã ô → cấu hình định dạng (`null` = ô công thức thiếu biểu thức ⇒ dạng số mặc
+  /// định); rỗng khi phiếu cũ không có ảnh chụp ⇒ màn xem in giá trị thô như trước.
+  final Map<String, FormulaConfig?> formulas;
+
   const MarketFormSubmissionDetailModel({
     required this.id,
     required this.configId,
@@ -256,9 +261,12 @@ class MarketFormSubmissionDetailModel {
     this.clientUuid,
     this.createdAt,
     this.repeatGroups = const {},
+    this.formulas = const {},
   });
 
   factory MarketFormSubmissionDetailModel.fromJson(Map<String, dynamic> json) {
+    final snapshot = json['form_schema_snapshot'];
+    final blocks = snapshot is Map<String, dynamic> ? MarketFormSchemaModel.fromJson(snapshot).blocks : const <MarketFormBlockModel>[];
     Map<String, String> photos = {};
     if (json['answer_photos'] is Map) {
       final rawPhotos = json['answer_photos'] as Map;
@@ -281,16 +289,23 @@ class MarketFormSubmissionDetailModel {
       choiceLabels: json['choice_labels'] is Map ? Map<String, dynamic>.from(json['choice_labels'] as Map) : const {},
       clientUuid: json['client_uuid']?.toString(),
       createdAt: json['created_at']?.toString(),
-      repeatGroups: _repeatGroupsOf(json['form_schema_snapshot']),
+      repeatGroups: {
+        for (final b in blocks)
+          if (b.resolved.inputType == 'group_table') b.resolved.code: b.resolved.toEntity().repeatGroup,
+      },
+      formulas: {
+        for (final b in blocks)
+          if (b.resolved.inputType.toLowerCase() == 'formula') b.resolved.code: b.resolved.toEntity().formula,
+      },
     );
   }
 
-  static Map<String, RepeatGroupSpec> _repeatGroupsOf(dynamic snapshot) {
-    if (snapshot is! Map<String, dynamic>) return const {};
-    return {
-      for (final b in MarketFormSchemaModel.fromJson(snapshot).blocks)
-        if (b.resolved.inputType == 'group_table') b.resolved.code: b.resolved.toEntity().repeatGroup,
-    };
+  /// Chữ hiển thị của ô công thức [code] (số server đã tính + lưu, định dạng như form nhập); không phải ô công thức theo
+  /// ảnh chụp / giá trị không phải số ⇒ `null` (màn xem in như cũ).
+  String? formulaTextOf(String code, dynamic value) {
+    if (!formulas.containsKey(code)) return null;
+    final so = FormulaEvaluator.toNum(value);
+    return so == null ? null : FormulaEvaluator.formatWith(so, formulas[code]);
   }
 
   /// Tên lúc nộp của ô [code] (nhiều lựa chọn nối bằng dấu phẩy), hoặc null nếu ô không lấy từ danh mục.

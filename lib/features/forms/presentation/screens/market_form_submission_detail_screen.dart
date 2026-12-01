@@ -285,7 +285,11 @@ class _MarketFormSubmissionDetailScreenState
                   // Ô ma trận trưng bày: tóm tắt số mặt + % SOS thay cho chuỗi Map thô (#24767).
                   nhomLap
                       ? _nhomText(detail, fieldCode, value)
-                      : displayMatrixSummary(value) ?? detail.choiceLabelOf(fieldCode) ?? value?.toString() ?? '—',
+                      : detail.formulaTextOf(fieldCode, value) ??
+                          displayMatrixSummary(value) ??
+                          detail.choiceLabelOf(fieldCode) ??
+                          value?.toString() ??
+                          '—',
                   style: AppTypography.bodyMedium(
                     color: isDark
                         ? AppColors.darkOnSurface
