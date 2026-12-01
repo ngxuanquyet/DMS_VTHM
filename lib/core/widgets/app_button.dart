@@ -3,7 +3,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
-enum AppButtonVariant { primary, secondary, outline, text, error }
+/// [gradient]: nút hành động chính của màn nhập liệu — nền chuyển màu xanh đậm → xanh tươi từ trái sang phải.
+enum AppButtonVariant { primary, secondary, outline, text, error, gradient }
 
 class AppButton extends StatelessWidget {
   final String text;
@@ -34,6 +35,7 @@ class AppButton extends StatelessWidget {
     Color bgColor;
     Color fgColor;
     BorderSide borderSide = BorderSide.none;
+    Gradient? gradient;
 
     switch (variant) {
       case AppButtonVariant.primary:
@@ -53,6 +55,15 @@ class AppButton extends StatelessWidget {
         bgColor = Colors.transparent;
         fgColor = AppColors.primary;
         break;
+      case AppButtonVariant.gradient:
+        bgColor = Colors.transparent;
+        fgColor = Colors.white;
+        gradient = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF166534), AppColors.primaryContainer],
+        );
+        break;
       case AppButtonVariant.error:
         bgColor = AppColors.errorContainer.withValues(alpha: 0.2);
         fgColor = AppColors.error;
@@ -60,7 +71,10 @@ class AppButton extends StatelessWidget {
         break;
     }
 
-    return SizedBox(
+    // Nút tắt mờ đi như các biến thể khác (nền chuyển màu không nhận `withValues` như màu đơn).
+    return Opacity(
+      opacity: gradient != null && onPressed == null ? 0.5 : 1,
+      child: SizedBox(
       width: width,
       height: height,
       child: Material(
@@ -70,7 +84,9 @@ class AppButton extends StatelessWidget {
           side: borderSide,
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: Ink(
+          decoration: BoxDecoration(gradient: gradient),
+          child: InkWell(
           onTap: isLoading ? null : onPressed,
           child: Padding(
             padding: padding ?? const EdgeInsets.symmetric(horizontal: 16),
@@ -111,6 +127,8 @@ class AppButton extends StatelessWidget {
             ),
           ),
         ),
+        ),
+      ),
       ),
     );
   }

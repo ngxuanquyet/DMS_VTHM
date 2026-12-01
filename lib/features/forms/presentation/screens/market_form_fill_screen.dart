@@ -12,6 +12,7 @@ import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/account_key.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
@@ -924,7 +925,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
         bottomNavigationBar: FormBottomDock(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8), // khớp góc bo AppButton
               boxShadow: isDark
                   ? null
                   : const [
@@ -935,36 +936,13 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
                       ),
                     ],
             ),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: FormTemplateTokens.accentGreen,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 48),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
+            child: AppButton(
+              text: 'NỘP BIỂU MẪU',
+              variant: AppButtonVariant.gradient,
+              icon: Icons.send_rounded,
+              width: double.infinity,
+              isLoading: _isSubmitting,
               onPressed: _isSubmitting ? null : _handleSubmit,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: AppLoading(size: 24),
-                    )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.send_rounded, size: 18),
-                        SizedBox(width: 8),
-                        Text(
-                          'NỘP BIỂU MẪU',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ],
-                    ),
             ),
           ),
         ),

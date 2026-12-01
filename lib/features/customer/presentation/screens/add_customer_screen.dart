@@ -1359,6 +1359,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
                       Expanded(
                         child: AppButton(
                           text: 'LƯU ĐIỂM BÁN',
+                          variant: AppButtonVariant.gradient,
                           isLoading: _isSubmitting,
                           icon: Icons.check_circle_outline_rounded,
                           height: 46,
