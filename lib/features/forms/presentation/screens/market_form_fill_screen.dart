@@ -774,7 +774,6 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isOnline = ref.watch(connectivityProvider).isOnline;
     final config = widget.args.config;
     final subtitle =
         (widget.args.dealerName != null &&
@@ -783,9 +782,6 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
         : (widget.args.kind == 'survey'
               ? 'Khảo sát điểm bán'
               : 'Thu thập thị trường');
-    final formTag = config.code.trim().isNotEmpty
-        ? 'Form #${config.code.trim()}'
-        : 'Form #${config.configId}';
 
     return PopScope(
       canPop: _isExiting,
@@ -799,7 +795,6 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
           title: config.name,
           subtitle: subtitle,
           onBack: _handleExit,
-          isOnline: isOnline,
         ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
@@ -815,7 +810,6 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
                     : 'Thu thập thị trường',
                 requiredTag:
                     config.isRequired ? 'Bắt buộc trước khi Check-out' : null,
-                codeTag: formTag,
                 title: config.name,
                 description: config.descriptionText,
                 footerText: widget.args.dealerName,

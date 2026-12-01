@@ -1150,7 +1150,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isOnline = ref.watch(connectivityProvider).isOnline;
     final schemaAsync = ref.watch(customerFormSchemaProvider);
     final meta = ref.watch(customerMetaProvider).valueOrNull ?? kDefaultCustomerMeta;
 
@@ -1168,7 +1167,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
         appBar: FormTemplateAppBar(
           title: 'Thêm mới điểm bán',
           subtitle: 'Khởi tạo hồ sơ điểm bán mới',
-          isOnline: isOnline,
           onBack: () async {
             final canLeave = await _onWillExit();
             if (canLeave && context.mounted) {
