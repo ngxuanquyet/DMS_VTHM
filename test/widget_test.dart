@@ -722,10 +722,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Thêm mới điểm bán'), findsOneWidget);
-      expect(find.text('HỦY BỎ'), findsOneWidget);
-
-      // Tap HỦY BỎ when nothing typed
-      await tester.tap(find.text('HỦY BỎ'));
+      // Nút HỦY BỎ đã bỏ (01/12/2026) — thoát bằng nút back.
+      expect(find.text('HỦY BỎ'), findsNothing);
+      await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
@@ -736,7 +735,7 @@ void main() {
     }
   });
 
-  testWidgets('AddCustomerScreen shows warning dialog when data is entered and user taps HỦY BỎ', (tester) async {
+  testWidgets('AddCustomerScreen shows warning dialog when data is entered and user taps back', (tester) async {
     // Màn đọc kho máy để khôi phục nháp; chưa có tài khoản ⇒ không nháp, hỏi khi thoát như cũ.
     SharedPreferences.setMockInitialValues({});
     final container = ProviderContainer(
@@ -782,8 +781,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Tap HỦY BỎ
-      await tester.tap(find.text('HỦY BỎ'));
+      await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 

@@ -17,7 +17,7 @@ import 'package:vthm_dms/features/route/domain/entities/route_entity.dart';
 import '../helpers/fake_inter_fonts.dart';
 
 /// Chốt 24/11/2026: màn "Thêm mới điểm bán" tự lưu nháp như biểu mẫu — MỘT nháp mỗi tài khoản, giữ 20 giờ; mở lại màn thì
-/// khôi phục + dải "Đã khôi phục nháp"; thoát khi đã có nháp không hỏi; "Xoá nháp, làm lại" bỏ nháp, màn trống.
+/// khôi phục + dải "Đã khôi phục nháp"; thoát khi đã có nháp hỏi «Lưu nháp?»; "Xoá nháp, làm lại" bỏ nháp, màn trống.
 class _Paths extends Fake with MockPlatformInterfaceMixin implements PathProviderPlatform {
   final Directory dir;
   _Paths(this.dir);
@@ -83,7 +83,7 @@ void main() {
   }
 
   // MỘT ca: kho nháp ghi nối tiếp qua chuỗi TĨNH — chuỗi mở trong vùng thời gian giả của ca trước không xong ở ca sau.
-  testWidgets('gõ ⇒ tự lưu nháp; mở lại ⇒ khôi phục + dải nháp; thoát không hỏi; «Xoá nháp, làm lại» ⇒ màn trống, hết nháp; '
+  testWidgets('gõ ⇒ tự lưu nháp; thoát hỏi «Lưu nháp?»; mở lại ⇒ khôi phục + dải nháp; «Xoá nháp, làm lại» ⇒ màn trống, hết nháp; '
       'rời ngay sau khi gõ vẫn lưu',
       (tester) async {
     final c = khoi();
@@ -97,10 +97,21 @@ void main() {
     await choGhi(tester);
     expect((await tester.runAsync(nhap))?['form'], containsPair('name', 'Tạp hoá Bình Minh'));
 
-    // Có nháp ⇒ bấm HỦY BỎ rời màn luôn, không hỏi «Rời khỏi màn hình?».
-    await tester.tap(find.text('HỦY BỎ'));
+    // Có dữ liệu điền dở ⇒ bấm back hỏi «Lưu nháp?» (chốt 01/12/2026); chạm ra ngoài = ở lại; «Lưu nháp» ⇒ giữ nháp.
+    expect(find.text('HỦY BỎ'), findsNothing);
+    await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
+    expect(find.text('Lưu nháp?'), findsOneWidget);
     expect(find.text('Rời khỏi màn hình?'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Lưu nháp?'), findsNothing);
+    expect(find.text('Tạp hoá Bình Minh'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu nháp'));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(nhap))?['form'], containsPair('name', 'Tạp hoá Bình Minh'));
 
     // Mở lại màn (app bị đóng rồi mở lại) ⇒ khôi phục.
     await tester.pumpWidget(const SizedBox());

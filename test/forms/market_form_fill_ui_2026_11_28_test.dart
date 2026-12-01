@@ -6,6 +6,9 @@ import 'package:vthm_dms/core/dynamic_form/dynamic_form_builder.dart';
 import 'package:vthm_dms/core/dynamic_form/models/dynamic_form_field.dart';
 import 'package:vthm_dms/core/widgets/form_fields/form_template_parts.dart';
 import 'package:vthm_dms/features/forms/domain/entities/market_form_entity.dart';
+import 'package:vthm_dms/features/forms/data/models/market_form_model.dart';
+import 'package:vthm_dms/features/forms/data/services/forms_api_service.dart';
+import 'package:vthm_dms/features/forms/presentation/viewmodels/forms_view_model.dart';
 import 'package:vthm_dms/features/forms/presentation/screens/market_form_fill_screen.dart';
 import 'package:vthm_dms/features/forms/presentation/widgets/dynamic_renderer/market_form_renderer.dart';
 import 'package:vthm_dms/features/profile/domain/entities/user_profile_detail_entity.dart';
@@ -39,6 +42,18 @@ class _FakeProfileRepository implements ProfileRepository {
 
   @override
   Future<void> updateDarkMode(bool isDark) async {}
+}
+
+/// Server trả danh sách biểu mẫu khi kéo xuống làm mới.
+class _FakeFormsApi implements FormsApiService {
+  final List<MarketFormConfigModel> forms;
+  _FakeFormsApi(this.forms);
+
+  @override
+  Future<List<MarketFormConfigModel>> getAvailableForms({required String kind, int? customerId}) async => forms;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
 void main() {
@@ -191,14 +206,59 @@ void main() {
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
     expect(find.text('Khảo sát NPP Mới VTHM'), findsNWidgets(2));
     expect(find.text('NPP Minh Phát'), findsNWidgets(2));
-    expect(find.text('Online'), findsOneWidget);
+    // Bỏ huy hiệu Online và nhãn «Form #…» (chủ hệ thống chốt 01/12/2026).
+    expect(find.text('Online'), findsNothing);
     expect(find.text('THU THẬP THỊ TRƯỜNG'), findsOneWidget);
-    expect(find.text('Form #VTHM-2025'), findsOneWidget);
+    expect(find.text('Form #VTHM-2025'), findsNothing);
     expect(
       find.text('Dành cho nhân sự Sales đi khảo sát mở mới Nhà phân phối.'),
       findsOneWidget,
     );
     expect(find.text('NỘP BIỂU MẪU'), findsOneWidget);
+  });
+
+  testWidgets('kéo xuống ở đầu trang ⇒ nạp lại biểu mẫu từ server, phần đang nhập giữ nguyên', (tester) async {
+    final fresh = MarketFormConfigModel.fromJson({
+      'config_id': sampleConfig.configId,
+      'form_id': sampleConfig.formId,
+      'code': sampleConfig.code,
+      'name': 'Khảo sát NPP — bản mới',
+      'kind': 'collect',
+      'sort_order': 1,
+      'schema_token': 'tok-moi',
+      'schema': {
+        'blocks': [
+          {
+            'ref': 'phone',
+            'type': 'field',
+            'required': true,
+            'resolved': {'code': 'phone', 'label': 'Số điện thoại liên hệ', 'input_type': 'phone'},
+          },
+        ],
+      },
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileRepositoryProvider.overrideWithValue(_FakeProfileRepository()),
+          formsApiServiceProvider.overrideWithValue(_FakeFormsApi([fresh])),
+        ],
+        child: const MaterialApp(
+          home: MarketFormFillScreen(
+            args: MarketFormFillArgs(config: sampleConfig, kind: 'collect'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '0912345678');
+    await tester.pump();
+
+    await tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Khảo sát NPP — bản mới'), findsWidgets);
+    expect(find.text('0912345678'), findsOneWidget);
   });
 
   testWidgets(

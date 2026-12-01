@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/form_fields/form_template_parts.dart';
 import '../../../../core/widgets/geo_select_field_widget.dart';
@@ -30,6 +31,7 @@ import '../../data/utils/customer_payload_helper.dart';
 import '../../../../core/utils/offline_photo_store.dart';
 import '../../../../core/utils/account_key.dart';
 import '../../../../core/widgets/draft_restored_banner.dart';
+import '../../../../core/widgets/save_draft_dialog.dart';
 import '../../../forms/data/services/form_draft_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -685,6 +687,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       if (gen == _draftGen) _lastDraftSaveOk = false;
       return;
     }
+    if (gen != _draftGen) return; // nháp đã bị bỏ trong lúc chờ
     FormDraftStore.save(
       visitId: _draftVisitId,
       clientUuid: FormDraftStore.customerUuid,
@@ -745,6 +748,23 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
   static Set<int> _setKenh(Object? raw) =>
       (raw is List ? raw : [raw]).map((e) => int.tryParse('$e')).whereType<int>().toSet();
 
+  /// Kéo xuống ở đầu trang ⇒ tải lại cấu hình biểu mẫu + danh mục + tuyến từ server; phần đang nhập giữ nguyên.
+  Future<void> _refreshForm() async {
+    if (_isSubmitting) return;
+    final repo = ref.read(customerRepositoryProvider);
+    try {
+      await Future.wait([
+        repo.getCustomerFormSchema(forceRefresh: true),
+        repo.getCustomerMeta(forceRefresh: true),
+      ]);
+    } catch (_) {}
+    // Đang lưu (bắt đầu trong lúc chờ mạng) ⇒ không dựng lại biểu mẫu giữa lượt lưu.
+    if (!mounted || _isSubmitting) return;
+    ref.invalidate(customerFormSchemaProvider);
+    ref.invalidate(customerMetaProvider);
+    ref.invalidate(userAssignedRoutesProvider);
+  }
+
   bool _hasUserInput() => _coDuLieu([
         if (_formKey.currentState != null) _formKey.currentState!.getFormData(),
         _savedFormData,
@@ -781,8 +801,14 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
       _discardDraft();
       return true;
     }
-    // Có nháp tự lưu ⇒ rời màn không mất gì, khỏi hỏi (phần còn chờ ghi nốt ở dispose) — trừ khi lần ghi gần nhất hỏng.
-    if (_draftSlot != null && _lastDraftSaveOk) return true;
+    // Có nháp tự lưu ⇒ hỏi giữ nháp hay bỏ (Lưu: phần còn chờ ghi nốt ở dispose) — trừ khi lần ghi gần nhất hỏng: khi đó
+    // không giữ được nháp ⇒ hỏi rời màn như chưa có nháp.
+    if (_draftSlot != null && _lastDraftSaveOk) {
+      final choice = await showSaveDraftDialog(context);
+      if (choice == null) return false;
+      if (choice == SaveDraftChoice.discard) _discardDraft();
+      return true;
+    }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shouldLeave = await showDialog<bool>(
@@ -1173,80 +1199,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
               Navigator.of(context).pop();
             }
           },
-          extraActions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.darkSurfaceContainer
-                        : FormTemplateTokens.pageBg(isDark),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: FormTemplateTokens.cardBorder(isDark),
-                    ),
-                  ),
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.refresh_rounded,
-                      size: 19,
-                      color: isDark
-                          ? AppColors.primaryFixedDim
-                          : FormTemplateTokens.accentGreen,
-                    ),
-                    padding: EdgeInsets.zero,
-                    splashRadius: 20,
-                    tooltip: 'Tải lại cấu hình form',
-                    onPressed: () async {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Row(
-                            children: [
-                              AppLoading(size: 24),
-                              SizedBox(width: 8),
-                              Text('Đang đồng bộ...'),
-                            ],
-                          ),
-                          duration: Duration(seconds: 1),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                      try {
-                        final repo = ref.read(customerRepositoryProvider);
-                        await Future.wait([
-                          repo.getCustomerFormSchema(forceRefresh: true),
-                          repo.getCustomerMeta(forceRefresh: true),
-                        ]);
-                      } catch (_) {}
-                      ref.invalidate(customerFormSchemaProvider);
-                      ref.invalidate(customerMetaProvider);
-                      ref.invalidate(userAssignedRoutesProvider);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Row(
-                              children: [
-                                Icon(Icons.check_circle_rounded, color: Colors.white),
-                                SizedBox(width: 8),
-                                Text('Đồng bộ thành công!'),
-                              ],
-                            ),
-                            backgroundColor: Color(0xFF10B981),
-                            duration: Duration(seconds: 2),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
         ),
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -1290,18 +1242,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
                 AppButton(
                   text: 'Thử lại',
                   icon: Icons.refresh_rounded,
-                  onPressed: () async {
-                    try {
-                      final repo = ref.read(customerRepositoryProvider);
-                      await Future.wait([
-                        repo.getCustomerFormSchema(forceRefresh: true),
-                        repo.getCustomerMeta(forceRefresh: true),
-                      ]);
-                    } catch (_) {}
-                    ref.invalidate(customerFormSchemaProvider);
-                    ref.invalidate(customerMetaProvider);
-                    ref.invalidate(userAssignedRoutesProvider);
-                  },
+                  onPressed: _refreshForm,
                 ),
               ],
             ),
@@ -1357,52 +1298,56 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
               children: [
                 // Main Form Content
                 Expanded(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FormHeroCard(
-                          categoryIcon: Icons.storefront_outlined,
-                          categoryLabel: 'Điểm bán mới',
-                          title: 'Hồ sơ điểm bán mới',
-                          description:
-                              'Điền đầy đủ thông tin định danh, địa chỉ, toạ độ GPS và hình ảnh điểm bán.',
-                          footerIcon: Icons.route_outlined,
-                          footerText: selectedRoute.isNotEmpty &&
-                                  selectedRoute != 'Tất cả tuyến'
-                              ? 'Tuyến: $selectedRoute'
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
-                        if (_draftSavedAt != null) ...[
-                          DraftRestoredBanner(
-                            savedAt: _draftSavedAt!,
-                            onRestart: _isSubmitting ? null : _restartWithoutDraft,
+                  child: AppRefreshIndicator(
+                    onRefresh: _refreshForm,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FormHeroCard(
+                            categoryIcon: Icons.storefront_outlined,
+                            categoryLabel: 'Điểm bán mới',
+                            title: 'Hồ sơ điểm bán mới',
+                            description:
+                                'Điền đầy đủ thông tin định danh, địa chỉ, toạ độ GPS và hình ảnh điểm bán.',
+                            footerIcon: Icons.route_outlined,
+                            footerText: selectedRoute.isNotEmpty &&
+                                    selectedRoute != 'Tất cả tuyến'
+                                ? 'Tuyến: $selectedRoute'
+                                : null,
                           ),
                           const SizedBox(height: 16),
+                          if (_draftSavedAt != null) ...[
+                            DraftRestoredBanner(
+                              savedAt: _draftSavedAt!,
+                              onRestart: _isSubmitting ? null : _restartWithoutDraft,
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          // Form fields
+                          DynamicFormBuilder(
+                            key: _formKey,
+                            fields: fields,
+                            keepFieldOrder: true,
+                            initialData: {
+                              'route_ids': defaultRouteId,
+                              ..._savedFormData,
+                            },
+                            onChanged: (data) {
+                              _savedFormData.addAll(data);
+                              _markDraftDirty();
+                            },
+                            onSubmit: _handleSubmit,
+                            customFieldBuilders: {'erp_links': erpLinksFieldBuilder},
+                            customValidators: {'erp_links': erpLinksCreateValidator},
+                            hiddenFieldsOf: (data) => customerHiddenFieldCodes(fields, data),
+                            requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data),
+                          ),
                         ],
-                        // Form fields
-                        DynamicFormBuilder(
-                          key: _formKey,
-                          fields: fields,
-                          keepFieldOrder: true,
-                          initialData: {
-                            'route_ids': defaultRouteId,
-                            ..._savedFormData,
-                          },
-                          onChanged: (data) {
-                            _savedFormData.addAll(data);
-                            _markDraftDirty();
-                          },
-                          onSubmit: _handleSubmit,
-                          customFieldBuilders: {'erp_links': erpLinksFieldBuilder},
-                          customValidators: {'erp_links': erpLinksCreateValidator},
-                          hiddenFieldsOf: (data) => customerHiddenFieldCodes(fields, data),
-                          requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1412,29 +1357,6 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
                   child: Row(
                     children: [
                       Expanded(
-                        flex: 1,
-                        child: SizedBox(
-                          height: 46,
-                          child: OutlinedButton(
-                            onPressed: _isSubmitting
-                                ? null
-                                : () async {
-                                    final canLeave = await _onWillExit();
-                                    if (canLeave && context.mounted) {
-                                      Navigator.of(context).pop();
-                                    }
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: FormTemplateTokens.cardBorder(isDark)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text('HỦY BỎ'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
                         child: AppButton(
                           text: 'LƯU ĐIỂM BÁN',
                           isLoading: _isSubmitting,

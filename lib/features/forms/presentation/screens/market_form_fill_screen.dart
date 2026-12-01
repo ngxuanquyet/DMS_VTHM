@@ -13,8 +13,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/account_key.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/draft_restored_banner.dart';
+import '../../../../core/widgets/save_draft_dialog.dart';
 import '../../../../core/widgets/form_fields/form_template_parts.dart';
 import '../../../../core/dynamic_form/repeat_group.dart' show RepeatGroupSpec;
 import '../../../../core/dynamic_form/widgets/display_matrix_field_widget.dart'
@@ -103,6 +105,9 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   bool _isSubmitting = false;
   bool _isExiting = false;
 
+  /// Biểu mẫu đang điền — kéo xuống làm mới ([_refreshForm]) thay bằng bản mới từ server.
+  late MarketFormConfigEntity _config = widget.args.config;
+
   /// Nháp phiếu THU THẬP (chủ hệ thống chốt 20/11/2026): mỗi biểu mẫu một nháp, ngăn riêng theo tài khoản
   /// ([FormDraftStore.collectSlot]) — chưa rõ tài khoản thì tắt nháp ở [initState].
   late final bool _isCollectDraft =
@@ -122,8 +127,8 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
 
   /// Gợi ý từ các phiếu đã nộp cho ô chữ bật `suggest_from_history` ([FormSuggestStore]).
   Map<String, List<String>> _suggestions = const {};
-  late final Set<String> _suggestCodes = FormSuggestStore.enabledCodes(
-    widget.args.config.schema.blocks,
+  late Set<String> _suggestCodes = FormSuggestStore.enabledCodes(
+    _config.schema.blocks,
   );
   Map<String, dynamic>? _draftAnswers;
 
@@ -150,7 +155,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   String get _visitUuid => _isCollectDraft
       ? FormDraftStore.collectUuid
       : widget.args.visitClientUuid ?? '';
-  int get _configId => widget.args.config.configId;
+  int get _configId => _config.configId;
 
   @override
   void initState() {
@@ -165,7 +170,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   Future<void> _loadSuggestions() async {
     try {
       final store = ref.read(formSuggestStoreProvider);
-      final formId = widget.args.config.formId;
+      final formId = _config.formId;
       final cached = await store.cached(formId);
       if (mounted && cached.isNotEmpty) setState(() => _suggestions = cached);
       final fresh = await store.load(formId);
@@ -272,6 +277,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       if (gen == _draftGen) _lastDraftSaveOk = false;
       return;
     }
+    if (gen != _draftGen) return; // nháp đã bị bỏ trong lúc chờ
     FormDraftStore.save(
       visitId: _visitId,
       clientUuid: _visitUuid,
@@ -288,6 +294,8 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   void _discardDraft() {
     _draftTimer?.cancel();
     _pendingDraft = null;
+    // Lần ghi đang chờ đọc tài khoản ([_saveDraft]) không được ghi lại nháp vừa bỏ.
+    _draftGen++;
     final slot = _slot;
     if (slot != null)
       FormDraftStore.remove(
@@ -331,7 +339,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       return;
     final fill = await ref
         .read(formSuggestStoreProvider)
-        .fillFor(widget.args.config.formId, code, value);
+        .fillFor(_config.formId, code, value);
     final renderer = _rendererKey.currentState;
     if (!mounted || fill == null || fill.isEmpty || renderer == null) return;
     if (renderer.hasUploadingPhotos) {
@@ -357,7 +365,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
 
     final seed = <String, dynamic>{...fill, ...kept, code: value};
     // Dòng bảng lặp chép từ phiếu cũ mang `line_id` của phiếu đó — khoá dòng phải riêng từng phiếu ⇒ cấp mới.
-    for (final b in widget.args.config.schema.blocks) {
+    for (final b in _config.schema.blocks) {
       final c = b.resolved.code;
       final rows = seed[c];
       if (!b.resolved.isRepeatGroup || kept.containsKey(c) || rows is! List)
@@ -390,7 +398,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     bool laAnh(Object? t) =>
         const {'image', 'file'}.contains('$t'.toLowerCase());
     final out = <String, dynamic>{};
-    for (final b in widget.args.config.schema.blocks) {
+    for (final b in _config.schema.blocks) {
       final c = b.resolved.code;
       final cur = current[c];
       if (cur == null) continue;
@@ -475,6 +483,53 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     );
   }
 
+  /// Kéo xuống ở đầu trang ⇒ tải lại biểu mẫu từ server (danh sách được giao cùng loại / điểm bán). Biểu mẫu đổi
+  /// (`schemaToken` khác) ⇒ dựng lại, phần người dùng đã nhập giữ nguyên (ô tự điền để renderer mới tự điền lại theo bản
+  /// mới). Không đổi / không còn trong danh sách / không tải được ⇒ giữ nguyên màn đang điền.
+  Future<void> _refreshForm() async {
+    if (_isSubmitting || _isExiting) return;
+    // Gọi THẲNG server — kho biểu mẫu rơi về bản lưu trong máy khi mạng yếu, bản đó có thể CŨ hơn bản đang mở.
+    final List<MarketFormConfigEntity> forms;
+    try {
+      forms = (await ref.read(formsApiServiceProvider).getAvailableForms(
+        kind: widget.args.kind,
+        customerId: widget.args.kind == 'survey' ? widget.args.customerId : null,
+      )).map((m) => m.toEntity()).toList();
+    } catch (e) {
+      debugPrint('[MarketFormFill] Không tải lại được biểu mẫu: $e');
+      return;
+    }
+    final fresh = forms.where((f) => f.configId == _configId).firstOrNull;
+    // Đang nộp / đang rời màn (bắt đầu trong lúc chờ mạng) ⇒ không dựng lại giữa chừng.
+    if (!mounted || fresh == null || _isSubmitting || _isExiting) return;
+    if (fresh.schemaToken != null && fresh.schemaToken == _config.schemaToken) {
+      setState(() => _config = fresh);
+      return;
+    }
+    final renderer = _rendererKey.currentState;
+    if (renderer == null) return;
+    // Ảnh đang đóng dấu / tải lên chưa vào câu trả lời — dựng lại lúc này là mất ảnh.
+    if (renderer.hasUploadingPhotos) {
+      AppSnackBar.showInvalid(context, 'Biểu mẫu có bản mới — chờ ảnh xử lý xong rồi kéo xuống làm mới lại.');
+      return;
+    }
+    final answers = _userAnswers(renderer);
+    // Tệp gốc của ảnh đã tải lên — renderer mới chỉ nhận token, nháp cần tệp này ([FormDraftStore] `token_files`).
+    _draftTokenFiles = {..._draftTokenFiles, ...renderer.uploadedPhotoFiles};
+    setState(() {
+      _config = fresh;
+      _suggestCodes = FormSuggestStore.enabledCodes(fresh.schema.blocks);
+      _seedAnswers = answers;
+      _rendererKey = GlobalKey();
+    });
+  }
+
+  /// Câu trả lời người dùng NHẬP — bỏ ô còn đúng giá trị renderer tự điền ([MarketFormRendererState.isAutoDefault]).
+  static Map<String, dynamic> _userAnswers(MarketFormRendererState renderer) => {
+        for (final e in renderer.currentAnswers.entries)
+          if (!renderer.isAutoDefault(e.key)) e.key: e.value,
+      };
+
   void _safePop([bool result = false]) {
     if (!mounted) return;
     setState(() => _isExiting = true);
@@ -488,7 +543,8 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   }
 
   bool _hasEnteredData([Map<String, dynamic>? answers]) {
-    final ans = answers ?? _rendererKey.currentState?.currentAnswers ?? {};
+    final renderer = _rendererKey.currentState;
+    final ans = answers ?? (renderer == null ? const {} : _userAnswers(renderer));
     if (ans.isEmpty) return false;
     for (final val in ans.values) {
       if (val == null) continue;
@@ -515,14 +571,18 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     }
 
     if (!_hasEnteredData()) {
-      // Biểu mẫu trống (kể cả người dùng xoá trắng nháp) ⇒ không giữ nháp nào.
-      if (_draftEnabled) _discardDraft();
+      // Biểu mẫu trống (kể cả người dùng xoá trắng nháp) ⇒ không giữ nháp nào. Nháp chưa đọc xong (màn còn vòng chờ) thì
+      // biểu mẫu trống vì CHƯA dựng — giữ nháp.
+      if (_draftEnabled && _draftLoaded) _discardDraft();
       _safePop(false);
       return;
     }
-    // Có nháp tự lưu ⇒ rời màn không mất gì, khỏi hỏi (phần còn chờ ghi nốt ở dispose) — trừ khi lần ghi gần nhất hỏng:
-    // khi đó hỏi như chưa có nháp.
+    // Có nháp tự lưu ⇒ hỏi giữ nháp hay bỏ (Lưu: phần còn chờ ghi nốt ở dispose) — trừ khi lần ghi gần nhất hỏng: khi đó
+    // không giữ được nháp ⇒ hỏi rời màn như chưa có nháp.
     if (_draftEnabled && _lastDraftSaveOk) {
+      final choice = await showSaveDraftDialog(context);
+      if (choice == null || !mounted) return;
+      if (choice == SaveDraftChoice.discard) _discardDraft();
       _safePop(false);
       return;
     }
@@ -712,7 +772,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       // 2. Tạo submission DTO
       final localPhotos = _rendererKey.currentState?.getLocalPhotoPaths();
       final submission = MarketFormSubmissionModel(
-        configId: widget.args.config.configId,
+        configId: _config.configId,
         visitId: widget.args.kind == 'survey' ? widget.args.visitId : null,
         customerId: widget.args.customerId,
         answers: answers,
@@ -724,7 +784,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
         parentUuid: widget.args.kind == 'survey'
             ? widget.args.visitClientUuid
             : null,
-        schemaToken: widget.args.config.schemaToken,
+        schemaToken: _config.schemaToken,
         outletFieldCodes: _rendererKey.currentState
             ?.outletFieldCodes()
             .toList(),
@@ -747,7 +807,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
           unawaited(
             ref
                 .read(formSuggestStoreProvider)
-                .remember(widget.args.config.formId, answers, _suggestCodes),
+                .remember(_config.formId, answers, _suggestCodes),
           );
         }
 
@@ -774,7 +834,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final config = widget.args.config;
+    final config = _config;
     final subtitle =
         (widget.args.dealerName != null &&
             widget.args.dealerName!.trim().isNotEmpty)
@@ -796,65 +856,69 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
           subtitle: subtitle,
           onBack: _handleExit,
         ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FormHeroCard(
-                categoryIcon: widget.args.kind == 'survey'
-                    ? Icons.storefront_outlined
-                    : Icons.assignment_outlined,
-                categoryLabel: widget.args.kind == 'survey'
-                    ? 'Khảo sát điểm bán'
-                    : 'Thu thập thị trường',
-                requiredTag:
-                    config.isRequired ? 'Bắt buộc trước khi Check-out' : null,
-                title: config.name,
-                description: config.descriptionText,
-                footerText: widget.args.dealerName,
-              ),
-              const SizedBox(height: 16),
-
-              if (_draftSavedAt != null) ...[
-                DraftRestoredBanner(
-                  savedAt: _draftSavedAt!,
-                  onRestart: _isSubmitting ? null : _restartWithoutDraft,
+        body: AppRefreshIndicator(
+          onRefresh: _refreshForm,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FormHeroCard(
+                  categoryIcon: widget.args.kind == 'survey'
+                      ? Icons.storefront_outlined
+                      : Icons.assignment_outlined,
+                  categoryLabel: widget.args.kind == 'survey'
+                      ? 'Khảo sát điểm bán'
+                      : 'Thu thập thị trường',
+                  requiredTag:
+                      config.isRequired ? 'Bắt buộc trước khi Check-out' : null,
+                  title: config.name,
+                  description: config.descriptionText,
+                  footerText: widget.args.dealerName,
                 ),
                 const SizedBox(height: 16),
-              ],
 
-              // Form Renderer
-              if (!_draftLoaded)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: AppLoading()),
-                )
-              else
-                MarketFormRenderer(
-                  key: _rendererKey,
-                  blocks: config.schema.blocks,
-                  initialAnswers:
-                      widget.args.initialAnswers ??
-                      _seedAnswers ??
-                      _draftAnswers ??
-                      const {},
-                  onChanged: _draftEnabled ? _onAnswersChanged : null,
-                  customerContext: widget.args.customerContext ?? const {},
-                  defaultCustomerId: widget.args.customerId,
-                  defaultCustomerName: widget.args.dealerName,
-                  defaultCustomerCode: widget.args.customerCode,
-                  defaultCustomerAddress: widget.args.customerAddress,
-                  lockCustomer: widget.args.isCustomerLocked,
-                  defaultRouteIds: widget.args.routeIds,
-                  customerData: widget.args.customerData,
-                  onUploadPhoto: (file) =>
-                      ref.read(formsApiServiceProvider).uploadPhoto(file),
-                  suggestions: _suggestions,
-                  onSuggestionSelected: _fillFromSuggestion,
-                ),
-              const SizedBox(height: 80),
-            ],
+                if (_draftSavedAt != null) ...[
+                  DraftRestoredBanner(
+                    savedAt: _draftSavedAt!,
+                    onRestart: _isSubmitting ? null : _restartWithoutDraft,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                // Form Renderer
+                if (!_draftLoaded)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: AppLoading()),
+                  )
+                else
+                  MarketFormRenderer(
+                    key: _rendererKey,
+                    blocks: config.schema.blocks,
+                    initialAnswers:
+                        _seedAnswers ??
+                        widget.args.initialAnswers ??
+                        _draftAnswers ??
+                        const {},
+                    onChanged: _draftEnabled ? _onAnswersChanged : null,
+                    customerContext: widget.args.customerContext ?? const {},
+                    defaultCustomerId: widget.args.customerId,
+                    defaultCustomerName: widget.args.dealerName,
+                    defaultCustomerCode: widget.args.customerCode,
+                    defaultCustomerAddress: widget.args.customerAddress,
+                    lockCustomer: widget.args.isCustomerLocked,
+                    defaultRouteIds: widget.args.routeIds,
+                    customerData: widget.args.customerData,
+                    onUploadPhoto: (file) =>
+                        ref.read(formsApiServiceProvider).uploadPhoto(file),
+                    suggestions: _suggestions,
+                    onSuggestionSelected: _fillFromSuggestion,
+                  ),
+                const SizedBox(height: 80),
+              ],
+            ),
           ),
         ),
         bottomNavigationBar: FormBottomDock(
