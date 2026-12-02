@@ -614,13 +614,17 @@ class DisplayMatrixFieldWidget extends StatefulWidget {
     return null;
   }
 
-  /// Lỗi SỐ THƯƠNG HIỆU tối thiểu (cùng luật server): thương hiệu có ít nhất một ô > 0, tính cả "của ta" + gõ tay. [counts] là
+  /// Lỗi SỐ THƯƠNG HIỆU tối thiểu (cùng luật server): thương hiệu ĐỐI THỦ có ít nhất một ô > 0 (kể cả gõ tay) — "của ta" không
+  /// tính (02/12/2026: điểm bán chưa bày hàng VTHM có dòng "của ta" toàn 0). [counts] là
   /// số HIỆU LỰC — phiếu cập nhật hồ sơ truyền số đã ghép số hiện trạng ([withHints]). Ô hoàn toàn rỗng không bị đòi. Hợp lệ ⇒ `null`.
   static String? brandsError(DisplayMatrixCounts counts, Map photos, DisplayMatrixConfig cfg) {
     if (cfg.minBrands <= 0) return null;
     if (counts.isEmpty && photos.values.every((l) => l is! List || l.isEmpty)) return null;
-    final n = counts.values.where((r) => r.values.any((v) => v > 0)).length;
-    return n < cfg.minBrands ? 'cần khai số cho ít nhất ${cfg.minBrands} thương hiệu (đang có $n).' : null;
+    final own = {for (final b in cfg.brands) if (b.isOwn) b.code};
+    final n = counts.entries.where((e) => !own.contains(e.key) && e.value.values.any((v) => v > 0)).length;
+    return n < cfg.minBrands
+        ? 'cần khai số cho ít nhất ${cfg.minBrands} thương hiệu đối thủ (đang có $n; không tính thương hiệu của ta).'
+        : null;
   }
 
   /// Lỗi của MỘT ô đếm; hợp lệ ⇒ `null`.

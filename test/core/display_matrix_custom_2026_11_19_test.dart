@@ -409,7 +409,7 @@ void main() {
   });
 
   group('số thương hiệu tối thiểu (min_brands, 19/11/2026)', () {
-    test('config + brandsError: đếm thương hiệu có ô > 0 (kể cả gõ tay), ô rỗng không đòi', () {
+    test('config + brandsError: đếm thương hiệu ĐỐI THỦ có ô > 0 (kể cả gõ tay), "của ta" không tính, ô rỗng không đòi', () {
       final cfg = DisplayMatrixConfig.fromConfig(matrix(minBrands: 2));
       expect(cfg.minBrands, 2);
       expect(cfg.withCustom(const DisplayMatrixCustom()).minBrands, 2);
@@ -417,9 +417,17 @@ void main() {
       expect(DisplayMatrixFieldWidget.brandsError(const {}, const {}, cfg), isNull);
       expect(
         DisplayMatrixFieldWidget.brandsError({'vthm': {'ke_lat': 3}, 'kova': {'ke_lat': 0}}, const {}, cfg),
-        'cần khai số cho ít nhất 2 thương hiệu (đang có 1).',
+        'cần khai số cho ít nhất 2 thương hiệu đối thủ (đang có 0; không tính thương hiệu của ta).',
       );
-      expect(DisplayMatrixFieldWidget.brandsError({'vthm': {'ke_lat': 3}, 'x_toa': {'ke_lat': 1}}, const {}, cfg), isNull);
+      expect(
+        DisplayMatrixFieldWidget.brandsError({'vthm': {'ke_lat': 3}, 'x_toa': {'ke_lat': 1}}, const {}, cfg),
+        'cần khai số cho ít nhất 2 thương hiệu đối thủ (đang có 1; không tính thương hiệu của ta).',
+      );
+      // Điểm bán chưa bày hàng của ta (02/12/2026): "của ta" toàn 0, đủ hai đối thủ (danh mục + gõ tay) ⇒ qua.
+      expect(
+        DisplayMatrixFieldWidget.brandsError({'vthm': {'ke_lat': 0}, 'kova': {'ke_lat': 2}, 'x_toa': {'ke_lat': 1}}, const {}, cfg),
+        isNull,
+      );
     });
 
     testWidgets('phiếu thường: một thương hiệu ⇒ chặn nộp', (tester) async {
@@ -428,11 +436,11 @@ void main() {
       await tester.pump();
       expect(key.currentState!.validateAndGetAnswers(), isNull);
       await tester.pump();
-      expect(find.textContaining('cần khai số cho ít nhất 2 thương hiệu (đang có 1)'), findsOneWidget);
+      expect(find.textContaining('cần khai số cho ít nhất 2 thương hiệu đối thủ (đang có 0'), findsOneWidget);
     });
   });
 
-  testWidgets('min_brands — phiếu cập nhật hồ sơ: đếm cả số hiện trạng (vthm + TOA của hồ sơ)', (tester) async {
+  testWidgets('min_brands — phiếu cập nhật hồ sơ: đếm cả số hiện trạng (KOVA + TOA của hồ sơ)', (tester) async {
     final key = GlobalKey<MarketFormRendererState>();
     final cfg = matrix(minBrands: 2)..['update_customer_field'] = 'sos_ho_so';
     await tester.pumpWidget(MaterialApp(
@@ -450,7 +458,7 @@ void main() {
             ],
             customerData: {
               'sos_ho_so': {
-                'counts': {'vthm': {'op_mau': 2}, 'x_toa': {'op_mau': 3}},
+                'counts': {'vthm': {'op_mau': 2}, 'kova': {'op_mau': 1}, 'x_toa': {'op_mau': 3}},
                 'snapshot': {
                   'brands': [{'code': 'x_toa', 'name': 'TOA', 'custom': true}],
                   'types': <Map>[],
