@@ -72,10 +72,7 @@ enum SearchTarget {
     switch (this) {
       case SearchTarget.name:
         return StringUtils.toUnaccentedLower(c.name).contains(query) ||
-            (c.contactPerson.isNotEmpty &&
-                StringUtils.toUnaccentedLower(c.contactPerson).contains(query)) ||
-            (c.contactTitle != null &&
-                StringUtils.toUnaccentedLower(c.contactTitle!).contains(query));
+            c.contactTextMatches(query);
 
       case SearchTarget.code:
         return c.code.toLowerCase().contains(query);
@@ -92,19 +89,16 @@ enum SearchTarget {
                 StringUtils.toUnaccentedLower(c.wardName!).contains(query));
 
       case SearchTarget.phone:
-        return c.phone.replaceAll(' ', '').contains(query);
+        return c.contactPhoneMatches(query);
 
       case SearchTarget.all:
         return StringUtils.toUnaccentedLower(c.name).contains(query) ||
             c.code.toLowerCase().contains(query) ||
-            c.phone.replaceAll(' ', '').contains(query) ||
+            c.contactPhoneMatches(query) ||
             StringUtils.toUnaccentedLower(c.address).contains(query) ||
             StringUtils.toUnaccentedLower(c.route).contains(query) ||
             c.routes.any((r) => StringUtils.toUnaccentedLower(r).contains(query)) ||
-            (c.contactPerson.isNotEmpty &&
-                StringUtils.toUnaccentedLower(c.contactPerson).contains(query)) ||
-            (c.contactTitle != null &&
-                StringUtils.toUnaccentedLower(c.contactTitle!).contains(query)) ||
+            c.contactTextMatches(query) ||
             (c.provinceName != null &&
                 StringUtils.toUnaccentedLower(c.provinceName!).contains(query)) ||
             (c.wardName != null &&

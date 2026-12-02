@@ -508,7 +508,7 @@ class _CompoundRejectedDealerCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          '${customer.contactPerson.isNotEmpty ? customer.contactPerson : 'Chưa có tên'} • ${customer.phone.isNotEmpty ? customer.phone : 'Chưa có SĐT'}',
+                          '${customer.primaryContactLabel} • ${customer.primaryPhone.isNotEmpty ? customer.primaryPhone : 'Chưa có SĐT'}',
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark ? Colors.white70 : const Color(0xFF6B7280),
@@ -605,7 +605,7 @@ class _CompoundRejectedDealerCard extends StatelessWidget {
                     ),
 
                     // Nút Gọi điện thoại
-                    if (customer.phone.isNotEmpty) ...[
+                    if (customer.primaryPhone.isNotEmpty) ...[
                       const SizedBox(width: 6),
                       IconButton.outlined(
                         style: IconButton.styleFrom(
@@ -616,7 +616,7 @@ class _CompoundRejectedDealerCard extends StatelessWidget {
                         ),
                         icon: const Icon(Icons.phone_rounded, size: 16, color: Color(0xFF006E15)),
                         tooltip: 'Gọi điện thoại',
-                        onPressed: () => CustomerCard.defaultMakePhoneCall(context, customer.phone),
+                        onPressed: () => CustomerCard.defaultMakePhoneCall(context, customer.primaryPhone),
                       ),
                     ],
 

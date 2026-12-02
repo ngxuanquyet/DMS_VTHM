@@ -260,10 +260,8 @@ class CustomerCard extends StatelessWidget {
       code: item.customer.code.isNotEmpty ? item.customer.code : 'KH${item.customer.id}',
       name: item.customer.name,
       address: item.customer.address,
-      phone: item.customer.phone,
-      contactPerson: item.customer.contactTitle != null && item.customer.contactTitle!.isNotEmpty
-          ? '${item.customer.contactPerson} (${item.customer.contactTitle})'
-          : item.customer.contactPerson,
+      phone: item.customer.primaryPhone,
+      contactPerson: item.customer.primaryContactLabel,
       type: item.customer.type,
       lat: item.customer.lat,
       lng: item.customer.lng,
@@ -318,10 +316,8 @@ class CustomerCard extends StatelessWidget {
       code: customer.code.isNotEmpty ? customer.code : 'KH${customer.id}',
       name: customer.name,
       address: customer.address,
-      phone: customer.phone,
-      contactPerson: customer.contactTitle != null && customer.contactTitle!.isNotEmpty
-          ? '${customer.contactPerson} (${customer.contactTitle})'
-          : customer.contactPerson,
+      phone: customer.primaryPhone,
+      contactPerson: customer.primaryContactLabel,
       type: customer.type,
       lat: customer.lat,
       lng: customer.lng,
@@ -746,13 +742,8 @@ class CustomerCard extends StatelessWidget {
     final effectiveCode = code.isNotEmpty ? code : (effectiveCustomer?.code ?? '');
     final effectiveName = name.isNotEmpty ? name : (effectiveCustomer?.name ?? '');
     final effectiveAddress = address.isNotEmpty ? address : (effectiveCustomer?.address ?? '');
-    final effectivePhone = phone ?? effectiveCustomer?.phone;
-    final effectiveContact = contactPerson ??
-        (effectiveCustomer != null
-            ? (effectiveCustomer.contactTitle != null && effectiveCustomer.contactTitle!.isNotEmpty
-                ? '${effectiveCustomer.contactPerson} (${effectiveCustomer.contactTitle})'
-                : effectiveCustomer.contactPerson)
-            : null);
+    final effectivePhone = phone ?? effectiveCustomer?.primaryPhone;
+    final effectiveContact = contactPerson ?? effectiveCustomer?.primaryContactLabel;
     final effectiveLat = lat ?? effectiveCustomer?.lat;
     final effectiveLng = lng ?? effectiveCustomer?.lng;
     final effectiveDistance = distance ?? item?.distanceMeters;

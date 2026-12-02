@@ -1051,7 +1051,8 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
   // ===========================================================================
 
   Widget _buildContactCard(bool isDark) {
-    final hasPhone = _customer.phone.isNotEmpty && _customer.phone != 'Chưa có SĐT';
+    // Nhóm lặp «Thông tin người liên hệ» của form điểm bán — mỗi người một khối, SĐT kèm nút chép/gọi.
+    final contacts = _customer.contacts;
     final hasEmail = _customer.email != null && _customer.email!.isNotEmpty;
 
     return _buildSectionCard(
@@ -1059,39 +1060,47 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
       icon: Icons.person_outline_rounded,
       isDark: isDark,
       children: [
-        _buildInfoRow(
-          label: 'Người liên hệ',
-          value: _customer.contactPerson,
-          subValue: _customer.contactTitle != null && _customer.contactTitle!.isNotEmpty
-              ? 'Chức vụ: ${_customer.contactTitle}'
-              : null,
-          icon: Icons.badge_outlined,
-          isDark: isDark,
-        ),
-        const SizedBox(height: 12),
-        _buildInfoRow(
-          label: 'Số điện thoại',
-          value: _customer.phone,
-          icon: Icons.phone_outlined,
-          isDark: isDark,
-          trailing: hasPhone
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      tooltip: 'Sao chép SĐT',
-                      onPressed: () => _copyToClipboard(_customer.phone, 'Số điện thoại'),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.phone_forwarded_rounded, size: 18, color: AppColors.primary),
-                      tooltip: 'Gọi ngay',
-                      onPressed: () => CustomerCard.defaultMakePhoneCall(context, _customer.phone),
-                    ),
-                  ],
-                )
-              : null,
-        ),
+        if (contacts.isEmpty)
+          _buildInfoRow(
+            label: 'Người liên hệ',
+            value: 'Chưa cập nhật',
+            icon: Icons.badge_outlined,
+            isDark: isDark,
+          ),
+        for (final (i, c) in contacts.indexed) ...[
+          if (i > 0) const Divider(height: 24),
+          _buildInfoRow(
+            label: 'Người liên hệ',
+            value: c.name.isNotEmpty ? c.name : 'Chưa cập nhật',
+            subValue: c.title.isNotEmpty ? 'Chức vụ: ${c.title}' : null,
+            icon: Icons.badge_outlined,
+            isDark: isDark,
+          ),
+          const SizedBox(height: 12),
+          _buildInfoRow(
+            label: 'Số điện thoại',
+            value: c.phone.isNotEmpty ? c.phone : 'Chưa có SĐT',
+            icon: Icons.phone_outlined,
+            isDark: isDark,
+            trailing: c.phone.isNotEmpty
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        tooltip: 'Sao chép SĐT',
+                        onPressed: () => _copyToClipboard(c.phone, 'Số điện thoại'),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.phone_forwarded_rounded, size: 18, color: AppColors.primary),
+                        tooltip: 'Gọi ngay',
+                        onPressed: () => CustomerCard.defaultMakePhoneCall(context, c.phone),
+                      ),
+                    ],
+                  )
+                : null,
+          ),
+        ],
         if (hasEmail) ...[
           const SizedBox(height: 12),
           _buildInfoRow(
@@ -1567,6 +1576,8 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
     'province_id', 'ward_id', 'geo_source',
     // Ngày sinh người liên hệ là trường cố định (giữ trong dynamicFields cho màn sửa), không phải cột động.
     'birthday',
+    // Nhóm người liên hệ đã vẽ ở thẻ «Thông tin người liên hệ».
+    OutletContact.groupCode,
   };
 
   bool _hasDynamicFields() {
@@ -1979,7 +1990,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
   // ===========================================================================
 
   Widget _buildBottomActionBar(bool isDark) {
-    final hasPhone = _customer.phone.isNotEmpty && _customer.phone != 'Chưa có SĐT';
+    // SĐT người liên hệ chính của nhóm «Thông tin người liên hệ» — cùng số với card (cột `phone` cũ đã retired).
+    final phone = _customer.primaryPhone;
+    final hasPhone = phone.isNotEmpty;
 
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -2009,7 +2022,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
           Expanded(
             child: ElevatedButton.icon(
               onPressed: hasPhone
-                  ? () => CustomerCard.defaultMakePhoneCall(context, _customer.phone)
+                  ? () => CustomerCard.defaultMakePhoneCall(context, phone)
                   : null,
               icon: const Icon(Icons.phone_rounded, size: 18),
               label: const Text('Gọi điện'),

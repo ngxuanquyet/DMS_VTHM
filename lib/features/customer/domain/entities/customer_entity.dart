@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/map/goong_models.dart';
+import '../../../../core/utils/string_utils.dart';
 
 enum CustomerVisitStatus {
   visited,
@@ -298,6 +299,48 @@ class CustomerEntity {
       return '${AppConstants.baseUrl}/$u';
     }).toList();
   }
+
+  /// Người liên hệ của điểm bán — đọc từ nhóm lặp «Thông tin người liên hệ» của form điểm bán (`data.thong_tin_nguoi_lien_he`,
+  /// ô con `ten` / `chuc_vu` / `so_dien_thoai`). Bốn cột cố định `contact_name`/`contact_title`/`phone`/`email` đã «retired»
+  /// phía server (One #26262, DROP ở #26265) ⇒ CHỈ dùng làm dự phòng khi hồ sơ chưa có khoá nhóm (bản lưu máy cũ). Khoá nhóm
+  /// có mà rỗng = người dùng đã xoá hết dòng ⇒ không dựng lại từ cột cũ.
+  List<OutletContact> get contacts {
+    final raw = dynamicFields[OutletContact.groupCode];
+    if (raw is List) {
+      return [
+        for (final r in raw.whereType<Map>())
+          if (OutletContact._fromRow(r) case final c?) c,
+      ];
+    }
+    if (dynamicFields.containsKey(OutletContact.groupCode)) return const [];
+    final ten = contactPerson == 'Chưa cập nhật' ? '' : contactPerson.trim();
+    final sdt = phone == 'Chưa có SĐT' ? '' : phone.trim();
+    final cv = contactTitle?.trim() ?? '';
+    if (ten.isEmpty && sdt.isEmpty && cv.isEmpty) return const [];
+    return [OutletContact(name: ten, title: cv, phone: sdt)];
+  }
+
+  /// Người liên hệ CHÍNH để hiện trên card — dòng đầu có đủ tên + SĐT, rồi dòng đầu có SĐT, rồi dòng đầu tiên. Tên và SĐT
+  /// luôn lấy CÙNG một dòng (ghép tên dòng này với số dòng khác là gọi nhầm người).
+  OutletContact? get primaryContact {
+    final list = contacts;
+    if (list.isEmpty) return null;
+    return list.firstWhere((c) => c.name.isNotEmpty && c.phone.isNotEmpty,
+        orElse: () => list.firstWhere((c) => c.phone.isNotEmpty, orElse: () => list.first));
+  }
+
+  /// Nhãn người liên hệ chính cho card: «Tên (Chức vụ)»; chưa có ⇒ «Chưa cập nhật».
+  String get primaryContactLabel => primaryContact?.label ?? 'Chưa cập nhật';
+
+  /// SĐT người liên hệ chính; chưa có ⇒ chuỗi RỖNG (không phải chữ thay thế — card/nút gọi coi chuỗi khác rỗng là số để gọi).
+  String get primaryPhone => primaryContact?.phone ?? '';
+
+  /// Từ khoá [query] (đã bỏ dấu, chữ thường) khớp tên / chức vụ của MỘT người liên hệ bất kỳ — ô tìm kiếm.
+  bool contactTextMatches(String query) => contacts.any((c) =>
+      StringUtils.toUnaccentedLower(c.name).contains(query) || StringUtils.toUnaccentedLower(c.title).contains(query));
+
+  /// [query] nằm trong SĐT của MỘT người liên hệ bất kỳ — ô tìm kiếm.
+  bool contactPhoneMatches(String query) => contacts.any((c) => c.phone.replaceAll(' ', '').contains(query));
 
   bool get hasCoordinates => lat != null && lng != null;
 
@@ -620,4 +663,27 @@ class CustomerEntity {
   }
 }
 
+/// Một dòng của nhóm lặp «Thông tin người liên hệ» ([CustomerEntity.contacts]).
+class OutletContact {
+  /// Mã nhóm lặp trên form điểm bán (`fld_field_group.code`, server dùng cùng mã ở migration đổ liên hệ #26262/#26275).
+  static const groupCode = 'thong_tin_nguoi_lien_he';
 
+  final String name;
+  final String title;
+  final String phone;
+
+  const OutletContact({this.name = '', this.title = '', this.phone = ''});
+
+  /// Dòng không có tên, chức vụ lẫn SĐT ⇒ `null` (chỉ còn `line_id`).
+  static OutletContact? _fromRow(Map r) {
+    String v(String k) => r[k]?.toString().trim() ?? '';
+    final c = OutletContact(name: v('ten'), title: v('chuc_vu'), phone: v('so_dien_thoai'));
+    return c.name.isEmpty && c.title.isEmpty && c.phone.isEmpty ? null : c;
+  }
+
+  /// «Tên (Chức vụ)» — thiếu tên ⇒ «Chưa cập nhật».
+  String get label {
+    final ten = name.isNotEmpty ? name : 'Chưa cập nhật';
+    return title.isNotEmpty ? '$ten ($title)' : ten;
+  }
+}
