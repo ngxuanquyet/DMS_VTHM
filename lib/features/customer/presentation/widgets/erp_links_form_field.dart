@@ -88,15 +88,15 @@ class ErpLinksValue {
   /// `erp_link_changes` gửi kèm khi SỬA — mỗi mục một đề xuất.
   List<Map<String, dynamic>> editChanges() => [
         for (final p in add) {'action': ErpLinkAction.add, ...p.toPayload()},
-        for (final c in remove) {'code': c, 'action': ErpLinkAction.remove},
+        for (final c in remove) {...erpLinkCodeKey(c), 'action': ErpLinkAction.remove},
       ];
 }
 
 /// Ô "Khách hàng ERP" (#24331, spec DIEM-BAN-KHACH-ERP §12) — form tạo = form sửa = màn chi tiết.
 ///
 /// Tạo: danh sách khách thêm mới + nút "+ Thêm khách hàng" (khung chọn: gợi ý theo tên/SĐT/địa chỉ đang nhập + tìm trên danh mục
-/// lưu máy) + ô tick "Chưa xác định NPP". Sửa / chi tiết: thêm mối nối hiện có (Đã duyệt), đề xuất chờ duyệt, đề xuất bị từ chối
-/// kèm lý do; mối nối đã duyệt có "Gỡ nối". Mọi thay đổi là ĐỀ XUẤT chờ quản lý duyệt — NV không huỷ được đề xuất.
+/// lưu máy) + ô tick "Chưa xác định NPP". Sửa / chi tiết: mối nối hiện có ("Đang nối", có "Gỡ nối"). Thay đổi áp NGAY khi lưu (bỏ
+/// duyệt 30/11/2026); từ #26264 nối theo KHÁCH HÀNG One (mã `KH…`, kể cả khách tiềm năng — `sales_customer_links`).
 class ErpLinksFormField extends ConsumerStatefulWidget {
   final String label;
   final bool isRequired;
@@ -244,10 +244,10 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
               ma: l.code,
               kenh: l.channelName,
               nhan: (state?.pending.any((p) => p.code == l.code) ?? false)
-                  ? 'Đã duyệt · đang có đề xuất chờ duyệt'
+                  ? 'Đang nối · có thay đổi đang xử lý'
                   : v.remove.contains(l.code)
-                  ? 'Sẽ xin gỡ nối'
-                  : 'Đã duyệt',
+                  ? 'Sẽ gỡ nối'
+                  : 'Đang nối',
               mau: v.remove.contains(l.code) ? AppColors.error : AppColors.success,
               // Đang có đề xuất chờ cho khách này ⇒ khoá sửa tới khi quản lý quyết (một cặp chỉ một đề xuất chờ).
               onSua: (state?.pending.any((p) => p.code == l.code) ?? false) ? null : () => _sua(l),
@@ -258,8 +258,8 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
               ma: p.code,
               kenh: p.channelName,
               nhan: switch (p.action) {
-                ErpLinkAction.remove => 'Chờ duyệt · gỡ nối',
-                _ => 'Chờ duyệt · thêm khách hàng',
+                ErpLinkAction.remove => 'Đang xử lý · gỡ nối',
+                _ => 'Đang xử lý · thêm khách hàng',
               },
               mau: AppColors.warning,
             ),
@@ -278,7 +278,7 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
               ma: p.code,
               kenh: p.channelName,
               // Form TẠO: không gắn nhãn (chủ hệ thống bỏ chữ "Sẽ đề xuất khi lưu" 28/10/2026); form sửa vẫn báo sẽ đề xuất thêm.
-              nhan: _id == null ? null : 'Sẽ đề xuất thêm',
+              nhan: _id == null ? null : 'Sẽ thêm',
               // Thay đổi CHƯA gửi: màu phụ (xanh dương), tách khỏi "Đã duyệt" (xanh lá).
               mau: AppColors.secondary,
               onBo: () => _doi(v.copyWith(add: v.add.where((x) => x.code != p.code).toList())),
@@ -343,7 +343,7 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
 }
 
 /// Mục "Khách hàng ERP" trên MÀN CHI TIẾT điểm bán (#24331): mối nối đã duyệt / chờ duyệt / bị từ chối + sửa ngay tại chỗ (xin
-/// gỡ, thêm khách) — nút "Gửi đề xuất" gửi `erp_link_changes` (mỗi thay đổi một đề xuất chờ duyệt). Cần mạng.
+/// gỡ, thêm khách) — nút "Lưu thay đổi" gửi `erp_link_changes` (áp ngay). Cần mạng.
 class ErpLinksDetailCard extends ConsumerStatefulWidget {
   /// `crm_customer.id` trên server (> 0).
   final int customerId;
@@ -363,7 +363,7 @@ class _ErpLinksDetailCardState extends ConsumerState<ErpLinksDetailCard> {
 
   Future<void> _gui() async {
     if (!ref.read(connectivityProvider).isOnline) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cần kết nối mạng để gửi đề xuất.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cần kết nối mạng để lưu thay đổi.')));
       return;
     }
     setState(() => _dangGui = true);
@@ -375,7 +375,7 @@ class _ErpLinksDetailCardState extends ConsumerState<ErpLinksDetailCard> {
         _lan++;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã gửi $n đề xuất nối khách hàng, chờ quản lý duyệt.'), behavior: SnackBarBehavior.floating),
+        SnackBar(content: Text('Đã lưu $n thay đổi mối nối khách hàng.'), behavior: SnackBarBehavior.floating),
       );
     } catch (e) {
       if (!mounted) return;
@@ -411,7 +411,7 @@ class _ErpLinksDetailCardState extends ConsumerState<ErpLinksDetailCard> {
                     icon: _dangGui
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.send_rounded),
-                    label: Text('Gửi ${_v.editChanges().length} đề xuất'),
+                    label: Text('Lưu ${_v.editChanges().length} thay đổi'),
                   ),
                 ],
               ),

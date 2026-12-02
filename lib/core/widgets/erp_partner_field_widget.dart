@@ -31,6 +31,9 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
   final String? errorText;
   final ValueChanged<List<String>> onChanged;
 
+  /// Endpoint danh sách: khách ERP (ô `ref_erp_partner`, mặc định) hoặc khách hàng One (ô `ref_sales_customer`, #26264)
+  final String optionsEndpoint;
+
   const ErpPartnerFieldWidget({
     super.key,
     required this.fieldCode,
@@ -42,6 +45,7 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
     this.isReadOnly = false,
     this.multiple = false,
     this.errorText,
+    this.optionsEndpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
   });
 
   /// Quy giá trị đang lưu (chuỗi / mảng / null) về danh sách mã CHUỖI
@@ -100,7 +104,7 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
     try {
       final items = await ref
           .read(erpPartnerOptionsServiceProvider)
-          .lookup(field: widget.fieldCode, codes: missing);
+          .lookup(field: widget.fieldCode, codes: missing, endpoint: widget.optionsEndpoint);
       if (!mounted) return;
       setState(() {
         for (final item in items) {
@@ -145,6 +149,7 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
       builder: (ctx) => _ErpPartnerPickerSheet(
         title: widget.label.isNotEmpty ? widget.label : 'Chọn khách hàng',
         fieldCode: widget.fieldCode,
+        optionsEndpoint: widget.optionsEndpoint,
         multiple: widget.multiple,
         initialSelected: initialSelected,
         onDone: (items) {
@@ -429,6 +434,7 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
 class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
   final String title;
   final String fieldCode;
+  final String optionsEndpoint;
   final bool multiple;
   final List<ErpPartnerOption> initialSelected;
   final ValueChanged<List<ErpPartnerOption>> onDone;
@@ -436,6 +442,7 @@ class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
   const _ErpPartnerPickerSheet({
     required this.title,
     required this.fieldCode,
+    required this.optionsEndpoint,
     required this.multiple,
     required this.initialSelected,
     required this.onDone,
@@ -526,6 +533,7 @@ class _ErpPartnerPickerSheetState extends ConsumerState<_ErpPartnerPickerSheet> 
             field: widget.fieldCode,
             query: _searchController.text,
             page: nextPage,
+            endpoint: widget.optionsEndpoint,
           );
       if (!mounted || seq != _requestSeq) return;
       setState(() {

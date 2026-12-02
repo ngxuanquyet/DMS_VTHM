@@ -26,6 +26,7 @@ import 'ref_customer_field_widget.dart';
 import 'route_field_widget.dart';
 import '../../../../../core/widgets/location_field_widget.dart';
 import '../../../../../core/widgets/erp_partner_field_widget.dart';
+import '../../../../../core/services/erp_partner_options_service.dart';
 import '../../../../../core/widgets/geo_select_field_widget.dart';
 import '../../../../../core/dynamic_form/choice_other.dart';
 import '../../../../../core/dynamic_form/formula_evaluator.dart';
@@ -1306,12 +1307,16 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               : (val) => _updateValue(block.resolved.code, val),
         );
       case 'ref_erp_partner':
-        // Khách hàng pháp nhân (khách ERP Bravo): tìm trên server; giá trị là MÃ chuỗi (giữ số 0 đầu) —
+      case 'ref_sales_customer':
+        // Khách hàng pháp nhân (khách ERP Bravo) / Khách hàng One (#26264): tìm trên server; giá trị là MÃ chuỗi (giữ số 0 đầu) —
         // ô chọn một lưu một chuỗi, ô chọn nhiều (`config.multiple`) lưu mảng chuỗi.
         final cfg = block.resolved.config;
         final multiple = cfg is Map && cfg['multiple'] == true;
         return ErpPartnerFieldWidget(
           fieldCode: block.resolved.code,
+          optionsEndpoint: block.resolved.inputType == 'ref_sales_customer'
+              ? ErpPartnerOptionsService.salesCustomerEndpoint
+              : ErpPartnerOptionsService.erpPartnerEndpoint,
           label: block.resolved.label.isNotEmpty
               ? block.resolved.label
               : block.resolved.code,

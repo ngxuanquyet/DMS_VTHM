@@ -37,7 +37,7 @@ class ErpLinkPick {
       );
 
   /// Một mục của `erp_links` gửi kèm khi tạo điểm bán — không có vai (bỏ 05/11/2026).
-  Map<String, dynamic> toPayload() => {'code': code, 'match_reason': matchReason};
+  Map<String, dynamic> toPayload() => {...erpLinkCodeKey(code), 'match_reason': matchReason};
 }
 
 /// Kết quả khung chọn: các khách ERP đã chọn (có thể rỗng — NV bỏ hết khách đã chọn).
@@ -143,7 +143,7 @@ class _ErpLinkPickerSheetState extends State<ErpLinkPickerSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
-                  'Chọn các nhà phân phối điểm bán lấy hàng (chọn được nhiều) — quản lý sẽ duyệt mối nối.',
+                  'Chọn các khách hàng (nhà phân phối) điểm bán lấy hàng — chọn được nhiều, lưu là nối ngay.',
                   style: AppTypography.bodySmall(color: chuPhu),
                 ),
               ),
@@ -196,7 +196,7 @@ class _ErpLinkPickerSheetState extends State<ErpLinkPickerSheet> {
                       if (ketQua.isEmpty)
                         _GhiChu(
                           text: trungDaChon > 0
-                              ? 'Khách hàng khớp "$_daTim" đã nằm trong danh sách đã chọn / đã đề xuất.'
+                              ? 'Khách hàng khớp "$_daTim" đã nằm trong danh sách đã chọn / đang nối.'
                               : 'Không có khách hàng nào khớp "$_daTim".',
                           color: chuPhu,
                         )

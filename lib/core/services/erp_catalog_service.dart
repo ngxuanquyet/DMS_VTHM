@@ -12,8 +12,12 @@ import '../utils/string_utils.dart';
 
 /// Một khách ERP trong danh mục tải về máy (`GET /crm/customer-erp-link-requests/catalog`, #24327). Không có SĐT/MST.
 class ErpCatalogItem {
-  /// Mã khách ERP — CHUỖI, có thể có số 0 đầu.
+  /// Mã để NỐI: mã khách hàng One `KH…` (#26264 — server mới trả `sales_customer_code`); bản lưu máy / server đời cũ: mã khách
+  /// ERP (CHUỖI, có thể có số 0 đầu). Gửi lên qua `ErpLinkPick.toPayload()` — tự chọn khoá theo dạng mã.
   final String code;
+
+  /// Mã ERP của khách (chỉ khi [code] là mã khách One và khách có mã) — để tìm + hiển thị.
+  final String? erpCode;
   final String name;
   final String? shortName;
   final String? address;
@@ -32,19 +36,29 @@ class ErpCatalogItem {
     this.address,
     this.channelId,
     this.channelName,
-  }) : _haystack = StringUtils.toUnaccentedLower([name, code, shortName ?? '', address ?? ''].join(' '));
+    this.erpCode,
+  }) : _haystack = StringUtils.toUnaccentedLower([name, code, erpCode ?? '', shortName ?? '', address ?? ''].join(' '));
 
-  factory ErpCatalogItem.fromJson(Map<String, dynamic> json) => ErpCatalogItem(
-        code: json['code']?.toString() ?? '',
+  /// Đọc cả HAI dạng: dạng server (`code` = mã ERP, `sales_customer_code` = mã khách One — #26264; khách tiềm năng chỉ có
+  /// `sales_customer_code`) và dạng lưu máy ([toJson]: `code` = mã để nối, `erp_code`).
+  factory ErpCatalogItem.fromJson(Map<String, dynamic> json) {
+    final kh = json['sales_customer_code']?.toString();
+    final coMaKhach = kh != null && kh.isNotEmpty;
+    final erp = coMaKhach ? json['code']?.toString() : json['erp_code']?.toString();
+    return ErpCatalogItem(
+        code: coMaKhach ? kh : (json['code']?.toString() ?? ''),
+        erpCode: (erp != null && erp.isNotEmpty) ? erp : null,
         name: json['name']?.toString() ?? '',
         shortName: json['short_name']?.toString(),
         address: json['address']?.toString(),
         channelId: (json['channel_id'] as num?)?.toInt(),
         channelName: json['channel_name']?.toString(),
       );
+  }
 
   Map<String, dynamic> toJson() => {
         'code': code,
+        'erp_code': erpCode,
         'name': name,
         'short_name': shortName,
         'address': address,
@@ -66,13 +80,14 @@ class ErpCatalog {
         channels: data['channels'] is List
             ? (data['channels'] as List).map((e) => int.tryParse(e.toString())).whereType<int>().toList()
             : const [],
-        items: data['items'] is List
-            ? (data['items'] as List)
-                .whereType<Map>()
-                .map((e) => ErpCatalogItem.fromJson(Map<String, dynamic>.from(e)))
-                .where((i) => i.code.isNotEmpty)
-                .toList()
-            : const [],
+        items: [
+          for (final key in const ['items', 'prospects'])
+            if (data[key] is List)
+              ...(data[key] as List)
+                  .whereType<Map>()
+                  .map((e) => ErpCatalogItem.fromJson(Map<String, dynamic>.from(e)))
+                  .where((i) => i.code.isNotEmpty),
+        ],
       );
 
   ErpCatalogItem? byCode(String code) => _byCode[code];

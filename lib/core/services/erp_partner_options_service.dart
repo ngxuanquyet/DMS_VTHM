@@ -16,6 +16,9 @@ class ErpPartnerOption {
   final String? address;
   final String? channelName;
 
+  /// Mã ERP của khách — CHỈ ô Khách hàng One (`ref_sales_customer`, #26264; [code] khi đó là mã khách `KH…`)
+  final String? erpCode;
+
   /// Giá trị ngoại lệ (không phải khách ERP)
   final bool isExtra;
 
@@ -24,6 +27,7 @@ class ErpPartnerOption {
     required this.name,
     this.address,
     this.channelName,
+    this.erpCode,
     this.isExtra = false,
   });
 
@@ -40,21 +44,24 @@ class ErpPartnerOption {
     return ErpPartnerOption(code: code, name: extra ? fallbackLabel(code) : '', isExtra: extra);
   }
 
-  /// Nhãn hiển thị chuẩn: `"<tên> (<mã>)"`; giá trị ngoại lệ chỉ hiện tên
+  /// Nhãn hiển thị chuẩn: `"<tên> (<mã>)"` — khách One có mã ERP thì `"<tên> (<mã khách> · ERP <mã ERP>)"`; giá trị ngoại lệ chỉ hiện tên
   String get displayLabel {
     if (isExtra) return name.isNotEmpty ? name : fallbackLabel(code);
-    return name.isNotEmpty ? '$name ($code)' : code;
+    final ma = (erpCode != null && erpCode!.isNotEmpty) ? '$code · ERP $erpCode' : code;
+    return name.isNotEmpty ? '$name ($ma)' : code;
   }
 
   factory ErpPartnerOption.fromJson(Map<String, dynamic> json) {
     final code = json['code']?.toString() ?? '';
     final address = json['address']?.toString();
     final channelName = json['channel_name']?.toString();
+    final erpCode = json['erp_code']?.toString();
     return ErpPartnerOption(
       code: code,
       name: json['name']?.toString() ?? '',
       address: (address != null && address.trim().isNotEmpty) ? address : null,
       channelName: (channelName != null && channelName.trim().isNotEmpty) ? channelName : null,
+      erpCode: (erpCode != null && erpCode.trim().isNotEmpty) ? erpCode : null,
       isExtra: json['is_extra'] == true || isExtraCode(code),
     );
   }
@@ -102,6 +109,12 @@ final erpPartnerOptionsServiceProvider = Provider<ErpPartnerOptionsService>((ref
 /// Danh sách có hàng nghìn khách nên LUÔN tìm trên server (mỗi trang 50 dòng), không cache offline.
 /// Server tự lọc theo kênh admin cấu hình cho ô [field] — app không tự lọc.
 class ErpPartnerOptionsService {
+  /// Danh sách khách ERP của ô `ref_erp_partner`
+  static const String erpPartnerEndpoint = '/dms/erp-partner-options';
+
+  /// Danh sách khách hàng One của ô `ref_sales_customer` (#26264) — cùng khuôn trả, mã là `KH…`
+  static const String salesCustomerEndpoint = '/dms/sales-customer-options';
+
   final ApiClient _apiClient;
 
   ErpPartnerOptionsService(this._apiClient);
@@ -112,10 +125,11 @@ class ErpPartnerOptionsService {
     required String field,
     String query = '',
     int page = 1,
+    String endpoint = erpPartnerEndpoint,
   }) async {
     final q = query.trim();
     final response = await _apiClient.get(
-      '/dms/erp-partner-options',
+      endpoint,
       queryParameters: {
         'field': field,
         if (q.isNotEmpty) 'q': q,
@@ -129,10 +143,11 @@ class ErpPartnerOptionsService {
   Future<List<ErpPartnerOption>> lookup({
     required String field,
     required List<String> codes,
+    String endpoint = erpPartnerEndpoint,
   }) async {
     if (codes.isEmpty) return const [];
     final response = await _apiClient.get(
-      '/dms/erp-partner-options',
+      endpoint,
       queryParameters: {
         'field': field,
         'ids': codes.join(','),

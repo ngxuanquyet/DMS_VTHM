@@ -50,6 +50,10 @@ enum DynamicFormFieldType {
   /// Khách hàng pháp nhân (khách ERP Bravo) — tìm trên server, giá trị là MÃ chuỗi
   erpPartner,
 
+  /// Khách hàng One (`ref_sales_customer`, #26264) — cùng ô chọn với [erpPartner], danh sách ở `/dms/sales-customer-options`, giá trị là
+  /// MÃ khách `KH…`
+  salesCustomer,
+
   /// Tỉnh/thành theo danh mục đơn vị hành chính (`ref_province`, #24072) — giá trị là ID, danh sách ở danh mục đã lưu máy
   geoProvince,
 
@@ -195,6 +199,9 @@ enum DynamicFormFieldType {
       case 'ref_erp_partner':
         return DynamicFormFieldType.erpPartner;
 
+      case 'ref_sales_customer':
+        return DynamicFormFieldType.salesCustomer;
+
       case 'ref_province':
         return DynamicFormFieldType.geoProvince;
 
@@ -323,7 +330,8 @@ class DynamicFormField {
   /// đã có. Ô chọn nhiều: server gửi MẢNG.
   final dynamic defaultValue;
 
-  /// Ô Khách hàng pháp nhân (`ref_erp_partner`) cho chọn nhiều khách — đọc từ `erp_partner.multiple` của schema
+  /// Ô Khách hàng pháp nhân (`ref_erp_partner`) / Khách hàng One (`ref_sales_customer`) cho chọn nhiều khách — đọc từ
+  /// `erp_partner.multiple` / `sales_customer.multiple` của schema
   final bool erpPartnerMultiple;
 
   /// Kiểu chọn admin đặt cho ô cứng chọn từ danh mục (ô Kênh — khoá `choice.multiple` của schema, chốt 21/10/2026);
@@ -572,7 +580,8 @@ class DynamicFormField {
       source: json['source']?.toString(),
       catalog: json['catalog'] == null ? null : fixedName(json['catalog'].toString()),
       defaultValue: json['default'],
-      erpPartnerMultiple: json['erp_partner'] is Map && (json['erp_partner'] as Map)['multiple'] == true,
+      erpPartnerMultiple: (json['erp_partner'] is Map && (json['erp_partner'] as Map)['multiple'] == true) ||
+          (json['sales_customer'] is Map && (json['sales_customer'] as Map)['multiple'] == true),
       choiceMultiple: json['choice'] is Map && (json['choice'] as Map)['multiple'] is bool
           ? (json['choice'] as Map)['multiple'] as bool
           : null,

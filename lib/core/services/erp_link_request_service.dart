@@ -4,7 +4,7 @@ import '../network/api_client.dart';
 /// Một khách ERP trùng/gần trùng với điểm bán đang tạo (`GET /crm/customer-erp-link-requests/suggest`).
 /// Server KHÔNG trả SĐT/MST của khách ERP — chỉ mã, tên, địa chỉ, kênh và lý do khớp.
 class ErpLinkSuggestion {
-  /// Mã khách ERP — CHUỖI, có thể có số 0 đầu.
+  /// Mã để nối: mã khách hàng One `KH…` (server mới, #26264) hoặc mã khách ERP (server cũ) — CHUỖI, có thể có số 0 đầu.
   final String code;
   final String name;
   final String? address;
@@ -35,7 +35,9 @@ class ErpLinkSuggestion {
   });
 
   factory ErpLinkSuggestion.fromJson(Map<String, dynamic> json) => ErpLinkSuggestion(
-        code: json['code']?.toString() ?? '',
+        code: (json['sales_customer_code']?.toString().isNotEmpty ?? false)
+            ? json['sales_customer_code'].toString()
+            : json['code']?.toString() ?? '',
         name: json['name']?.toString() ?? '',
         address: json['address']?.toString(),
         channelId: (json['channel_id'] as num?)?.toInt(),
@@ -43,6 +45,11 @@ class ErpLinkSuggestion {
         matchReason: json['match_reason']?.toString() ?? '',
       );
 }
+
+/// Khoá gửi lên cho một mã nối (#26264): mã khách One (`KH` + ≥6 số — dãy số tự tăng, không cắt) ⇒ `sales_customer_code`; còn lại (mã ERP — danh mục / nháp lưu
+/// máy đời cũ) ⇒ `code`. Server nhận cả hai.
+Map<String, dynamic> erpLinkCodeKey(String code) =>
+    RegExp(r'^KH\d{6,}$').hasMatch(code) ? {'sales_customer_code': code} : {'code': code};
 
 /// Loại đề xuất nối — khớp `ErpLinkRequestAction` phía server (#24331). Không còn "đổi vai": mối nối chỉ ghi điểm bán thuộc
 /// NPP nào (chủ hệ thống bỏ vai 05/11/2026).
@@ -147,20 +154,32 @@ class ErpLinkRequestService {
     List<ErpLinkState> list(dynamic raw) => raw is List
         ? raw.whereType<Map>().map((e) => ErpLinkState.fromJson(Map<String, dynamic>.from(e))).toList()
         : const [];
+    // Server mới (#26264): `sales_customer_links` = MỌI mối nối theo khách One (kể cả khách tiềm năng), mã nối là mã khách `KH…`.
+    final theoKhach = data['sales_customer_links'];
     return ErpLinkStateOfStore(
-      links: list(data['erp_links']),
+      links: theoKhach is List
+          ? theoKhach
+              .whereType<Map>()
+              .map((e) => ErpLinkState(
+                    code: e['sales_customer_code']?.toString() ?? '',
+                    name: e['sales_customer_name']?.toString(),
+                    channelName: e['channel_name']?.toString(),
+                  ))
+              .where((l) => l.code.isNotEmpty)
+              .toList()
+          : list(data['erp_links']),
       pending: list(data['erp_link_pending']),
       rejected: list(data['erp_link_rejected']),
       unknown: data['erp_link_unknown'] == true,
     );
   }
 
-  /// Gửi thay đổi mối nối của một điểm bán đã có (màn chi tiết, #24331) — `PATCH /crm/customers/{id}` chỉ kèm
-  /// `erp_link_changes`; mỗi mục thành một đề xuất chờ duyệt. Cần mạng.
-  /// @return Số đề xuất server đã ghi.
+  /// Gửi thay đổi mối nối của một điểm bán đã có (màn chi tiết, #24331) — `PATCH /dms/outlets/{id}` chỉ kèm
+  /// `erp_link_changes`; áp NGAY (bỏ duyệt 30/11/2026). Cần mạng.
+  /// @return Số thay đổi server đã áp.
   Future<int> sendChanges(int customerId, List<Map<String, dynamic>> changes) async {
     final response = await _apiClient.patch('/dms/outlets/$customerId', data: {'erp_link_changes': changes});
     final data = response is Map ? response['data'] : null;
-    return data is Map ? (data['erp_link_requests'] as num?)?.toInt() ?? 0 : 0;
+    return data is Map ? ((data['erp_link_changes'] ?? data['erp_link_requests']) as num?)?.toInt() ?? 0 : 0;
   }
 }

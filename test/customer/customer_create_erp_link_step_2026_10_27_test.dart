@@ -100,10 +100,11 @@ void main() {
     expect(c.suggestByName(null), isEmpty);
   });
 
-  test('thông báo sau khi tạo nói số đề xuất đã gửi', () {
+  test('thông báo sau khi tạo nói số khách đã nối (áp ngay, không chờ duyệt)', () {
     expect(addCustomerSuccessMessage(hasPending: false), 'Đã tạo điểm bán và ghi nhận lượt viếng thăm.');
-    expect(addCustomerSuccessMessage(hasPending: false, linkProposals: 2), contains('Đã chọn 2 khách hàng để đề xuất nối'));
-    expect(addCustomerSuccessMessage(hasPending: true, linkProposals: 2), contains('sẽ được đề xuất nối khi đồng bộ'),
+    expect(addCustomerSuccessMessage(hasPending: false, linkProposals: 2), contains('Đã nối 2 khách hàng'));
+    expect(addCustomerSuccessMessage(hasPending: false, linkProposals: 2), isNot(contains('duyệt')));
+    expect(addCustomerSuccessMessage(hasPending: true, linkProposals: 2), contains('sẽ được nối khi đồng bộ'),
         reason: 'ngoại tuyến chưa gửi gì');
   });
 

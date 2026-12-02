@@ -17,6 +17,9 @@ class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
   final List<Map<String, dynamic>> searchCalls = [];
   final List<Map<String, dynamic>> lookupCalls = [];
 
+  /// Endpoint mỗi lượt gọi (search + lookup) — ô `ref_sales_customer` phải gọi `/dms/sales-customer-options` (#26264)
+  final List<String> endpoints = [];
+
   FakeErpPartnerOptionsService(this.all, {this.failSearch = false, this.failLookup = false});
 
   @override
@@ -24,7 +27,9 @@ class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
     required String field,
     String query = '',
     int page = 1,
+    String endpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
   }) async {
+    endpoints.add(endpoint);
     searchCalls.add({'field': field, 'q': query, 'page': page});
     if (failSearch) {
       throw const NetworkException('Không có kết nối mạng. Vui lòng kiểm tra lại.');
@@ -40,7 +45,9 @@ class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
   Future<List<ErpPartnerOption>> lookup({
     required String field,
     required List<String> codes,
+    String endpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
   }) async {
+    endpoints.add(endpoint);
     lookupCalls.add({'field': field, 'codes': codes});
     if (failLookup) {
       throw const NetworkException('Không có kết nối mạng. Vui lòng kiểm tra lại.');
@@ -59,14 +66,14 @@ const _partners = [
 const _extra = ErpPartnerOption(code: '_:Khách lẻ', name: 'Khách lẻ', isExtra: true);
 const _partnersWithExtra = [_extra, ..._partners];
 
-MarketFormBlockEntity _block({bool multiple = false}) => MarketFormBlockEntity(
+MarketFormBlockEntity _block({bool multiple = false, String inputType = 'ref_erp_partner'}) => MarketFormBlockEntity(
       ref: 'npp_cap_hang',
       type: 'field',
       required: true,
       resolved: MarketFormResolvedEntity(
         code: 'npp_cap_hang',
         label: 'NPP cấp hàng',
-        inputType: 'ref_erp_partner',
+        inputType: inputType,
         config: {
           'channel_ids': [1, 3],
           'multiple': multiple,
@@ -79,6 +86,7 @@ Widget _wrapMarketForm(
   GlobalKey<MarketFormRendererState> key, {
   bool multiple = false,
   Map<String, dynamic> initialAnswers = const {},
+  String inputType = 'ref_erp_partner',
 }) {
   return ProviderScope(
     overrides: [erpPartnerOptionsServiceProvider.overrideWithValue(fake)],
@@ -86,7 +94,7 @@ Widget _wrapMarketForm(
       home: Scaffold(
         body: MarketFormRenderer(
           key: key,
-          blocks: [_block(multiple: multiple)],
+          blocks: [_block(multiple: multiple, inputType: inputType)],
           initialAnswers: initialAnswers,
         ),
       ),
@@ -358,6 +366,45 @@ void main() {
       expect(key.currentState?.validateAndGetAnswers(), isNull);
       await tester.pump();
       expect(find.text('NPP cấp hàng không được để trống.'), findsOneWidget);
+    });
+  });
+
+  group('Ô ref_sales_customer (Khách hàng One, #26264)', () {
+    test('Schema: input_type ref_sales_customer + sales_customer.multiple; nhãn kèm mã ERP', () {
+      final f = DynamicFormField.fromJson({
+        'code': 'kh',
+        'input_type': 'ref_sales_customer',
+        'sales_customer': {'statuses': ['active'], 'multiple': true},
+      });
+      expect(f.type, DynamicFormFieldType.salesCustomer);
+      expect(f.erpPartnerMultiple, isTrue);
+      final o = ErpPartnerOption.fromJson({'code': 'KH000450', 'name': 'CN Cần Thơ', 'erp_code': 'A13'});
+      expect(o.displayLabel, 'CN Cần Thơ (KH000450 · ERP A13)');
+      expect(ErpPartnerOption.fromJson({'code': 'KH004748', 'name': 'Tiềm năng', 'erp_code': null}).displayLabel, 'Tiềm năng (KH004748)');
+    });
+
+    testWidgets('Phiếu: tra nhãn + tìm đi đúng endpoint khách hàng One', (tester) async {
+      final fake = FakeErpPartnerOptionsService(const [ErpPartnerOption(code: 'KH000450', name: 'CN Cần Thơ', erpCode: 'A13')]);
+      final key = GlobalKey<MarketFormRendererState>();
+      await tester.pumpWidget(_wrapMarketForm(
+        fake,
+        key,
+        inputType: 'ref_sales_customer',
+        initialAnswers: const {'npp_cap_hang': 'KH000450'},
+      ));
+      await tester.pumpAndSettle();
+
+      expect(fake.lookupCalls.single, {'field': 'npp_cap_hang', 'codes': ['KH000450']});
+      expect(fake.endpoints, isNotEmpty);
+      expect(fake.endpoints.toSet(), {ErpPartnerOptionsService.salesCustomerEndpoint});
+    });
+
+    testWidgets('Ô ref_erp_partner cũ vẫn gọi endpoint khách ERP', (tester) async {
+      final fake = FakeErpPartnerOptionsService(_partners);
+      final key = GlobalKey<MarketFormRendererState>();
+      await tester.pumpWidget(_wrapMarketForm(fake, key, initialAnswers: const {'npp_cap_hang': '01200001'}));
+      await tester.pumpAndSettle();
+      expect(fake.endpoints.toSet(), {ErpPartnerOptionsService.erpPartnerEndpoint});
     });
   });
 

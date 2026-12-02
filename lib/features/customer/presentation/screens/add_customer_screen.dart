@@ -238,7 +238,7 @@ Map<String, bool> _customerVisibility(List<DynamicFormField> fields, Map<String,
 /// gộp `checkbox` vào chọn nhiều cả khi không có lựa chọn (server coi là ô tích đúng/sai) ⇒ chọn nhiều phải có lựa chọn.
 bool _customerListField(DynamicFormField f) =>
     (f.type == DynamicFormFieldType.multipleChoice && (f.options.isNotEmpty || (f.catalog ?? '').isNotEmpty)) ||
-    (f.type == DynamicFormFieldType.erpPartner && f.erpPartnerMultiple);
+    ((f.type == DynamicFormFieldType.erpPartner || f.type == DynamicFormFieldType.salesCustomer) && f.erpPartnerMultiple);
 
 /// Mã các ô ĐỘNG đang BẮT BUỘC THEO ĐIỀU KIỆN (`required_if`, #25067 — server `FormValidator::conditionallyRequiredCodes()`)
 /// — truyền vào `DynamicFormBuilder.requiredFieldsOf` ở màn Thêm mới và Sửa. Cùng ngữ cảnh + cùng luật ô ẩn (đọc rỗng, không
@@ -1417,10 +1417,10 @@ String addCustomerSuccessMessage({required bool hasPending, int linkProposals = 
       ? 'Đã lưu điểm bán ngoại tuyến — lượt viếng thăm sẽ được ghi nhận khi đồng bộ.'
       : 'Đã tạo điểm bán và ghi nhận lượt viếng thăm.';
   if (linkProposals == 0) return base;
-  // Đề xuất đi KÈM lượt tạo (#24327) — ngoại tuyến thì chưa gửi gì.
+  // Mối nối đi KÈM lượt tạo (#24327) và áp NGAY (bỏ duyệt 30/11/2026) — ngoại tuyến thì chưa gửi gì.
   return hasPending
-      ? '$base $linkProposals khách hàng sẽ được đề xuất nối khi đồng bộ.'
-      : '$base Đã chọn $linkProposals khách hàng để đề xuất nối, chờ quản lý duyệt.';
+      ? '$base $linkProposals khách hàng sẽ được nối khi đồng bộ.'
+      : '$base Đã nối $linkProposals khách hàng.';
 }
 
 /// Vẽ ô "Khách hàng ERP" (`erp_links`, #24331) trong form động — dùng chung form tạo / form sửa.
