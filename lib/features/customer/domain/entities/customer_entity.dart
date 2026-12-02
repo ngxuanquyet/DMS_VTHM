@@ -606,61 +606,6 @@ class CustomerEntity {
     if ((dayA == 7 && dayB == 0) || (dayA == 0 && dayB == 7)) return true;
     return false;
   }
-
-  /// Kiểm tra khách hàng có thuộc tuyến của ngày trong tuần chỉ định không
-  bool matchesDayOfWeek(int targetDay, {List<dynamic> userRoutes = const []}) {
-    // 1. Kiểm tra qua routeIds với danh sách tuyến userRoutes
-    for (final id in routeIds) {
-      for (final ur in userRoutes) {
-        final urId = ur.id is int ? ur.id as int : int.tryParse(ur.id.toString());
-        if (urId == id) {
-          final visitDay = ur.visitDayOfWeek as int?;
-          if (isSameDayOfWeek(visitDay, targetDay)) return true;
-          if (extractDayOfWeekFromName(ur.name?.toString()) == targetDay) return true;
-          if (extractDayOfWeekFromName(ur.code?.toString()) == targetDay) return true;
-        }
-      }
-    }
-
-    // 2. Kiểm tra qua danh sách routes của khách hàng
-    for (final rName in routes) {
-      if (extractDayOfWeekFromName(rName) == targetDay) return true;
-      for (final ur in userRoutes) {
-        if (ur.name?.toString().trim() == rName.trim()) {
-          final visitDay = ur.visitDayOfWeek as int?;
-          if (isSameDayOfWeek(visitDay, targetDay)) return true;
-          if (extractDayOfWeekFromName(ur.name?.toString()) == targetDay) return true;
-        }
-      }
-    }
-
-    // 3. Kiểm tra qua chuỗi route
-    if (route.isNotEmpty) {
-      final parts = route.split(',').map((e) => e.trim());
-      for (final p in parts) {
-        if (extractDayOfWeekFromName(p) == targetDay) return true;
-        for (final ur in userRoutes) {
-          if (ur.name?.toString().trim() == p) {
-            final visitDay = ur.visitDayOfWeek as int?;
-            if (isSameDayOfWeek(visitDay, targetDay)) return true;
-            if (extractDayOfWeekFromName(ur.name?.toString()) == targetDay) return true;
-          }
-        }
-      }
-    }
-
-    // 4. Kiểm tra dynamicFields
-    final dynDay = dynamicFields['visit_day_of_week'] ??
-        dynamicFields['thu'] ??
-        dynamicFields['ngay_tuan'];
-    if (dynDay != null) {
-      final parsedDay = int.tryParse(dynDay.toString());
-      if (parsedDay != null && isSameDayOfWeek(parsedDay, targetDay)) return true;
-      if (extractDayOfWeekFromName(dynDay.toString()) == targetDay) return true;
-    }
-
-    return false;
-  }
 }
 
 /// Một dòng của nhóm lặp «Thông tin người liên hệ» ([CustomerEntity.contacts]).

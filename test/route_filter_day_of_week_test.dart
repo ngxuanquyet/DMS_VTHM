@@ -5,7 +5,6 @@ import 'package:vthm_dms/features/customer/domain/entities/customer_meta_entity.
 import 'package:vthm_dms/features/customer/domain/repositories/customer_repository.dart';
 import 'package:vthm_dms/features/route/domain/entities/route_entity.dart';
 import 'package:vthm_dms/features/route/domain/usecases/route_usecases.dart';
-import 'package:vthm_dms/features/route/presentation/viewmodels/route_view_model.dart';
 import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 import 'package:vthm_dms/features/visit/domain/usecases/visit_usecases.dart';
 
@@ -82,108 +81,9 @@ class FakeGetTodayVisitsUseCase implements GetTodayVisitsUseCase {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  late MockCustomerRepository mockCustomerRepo;
-  late FakeGetRouteDetailUseCase fakeGetRouteDetail;
-  late FakeGetTodayVisitsUseCase fakeGetTodayVisits;
-
-  final mondayCustomer = CustomerEntity(
-    id: 1,
-    code: 'KH-T2',
-    name: 'Đại lý Thứ 2',
-    contactPerson: 'Nguyễn Văn Hai',
-    phone: '0901111111',
-    address: '123 Đường T2',
-    route: 'Tuyến Thứ 2',
-    routes: ['Tuyến Thứ 2'],
-    routeIds: [20],
-    type: 'Đại lý',
-    status: 'active',
-  );
-
-  final saturdayCustomer = CustomerEntity(
-    id: 2,
-    code: 'KH-T7',
-    name: 'Điểm bán Thứ 7 Vừa Tạo',
-    contactPerson: 'Trần Văn Bảy',
-    phone: '0907777777',
-    address: '789 Đường T7',
-    route: 'Tuyến Thứ 7',
-    routes: ['Tuyến Thứ 7'],
-    routeIds: [70],
-    type: 'Tạp hóa',
-    status: 'active',
-  );
-
-  setUp(() {
-    mockCustomerRepo = MockCustomerRepository()
-      ..customers = [mondayCustomer, saturdayCustomer];
-    fakeGetRouteDetail = FakeGetRouteDetailUseCase();
-    fakeGetTodayVisits = FakeGetTodayVisitsUseCase();
-  });
-
-  group('Route Day of Week Filtering Tests', () {
-    test('Filtering Monday (day: 1) only shows Monday customer, NOT Saturday customer', () async {
-      final vm = RouteViewModel(
-        customerRepository: mockCustomerRepo,
-        getRouteDetailUseCase: fakeGetRouteDetail,
-        getTodayVisitsUseCase: fakeGetTodayVisits,
-      );
-
-      await vm.loadRouteDetail();
-
-      // Trước khi lọc ngày: Cả 2 điểm bán đều xuất hiện
-      expect(vm.state.routeDetail?.dealers.length, 2);
-
-      // Lọc tuyến Thứ 2 (day = 1)
-      vm.applyFilters(dayOfWeek: 1);
-
-      expect(vm.state.selectedDayOfWeek, 1);
-      final dealers = vm.state.routeDetail?.dealers ?? [];
-      expect(dealers.length, 1);
-      expect(dealers.first.name, 'Đại lý Thứ 2');
-      expect(dealers.any((d) => d.name == 'Điểm bán Thứ 7 Vừa Tạo'), isFalse);
-    });
-
-    test('Filtering Saturday (day: 6) only shows Saturday customer', () async {
-      final vm = RouteViewModel(
-        customerRepository: mockCustomerRepo,
-        getRouteDetailUseCase: fakeGetRouteDetail,
-        getTodayVisitsUseCase: fakeGetTodayVisits,
-      );
-
-      await vm.loadRouteDetail();
-
-      // Lọc tuyến Thứ 7 (day = 6)
-      vm.applyFilters(dayOfWeek: 6);
-
-      expect(vm.state.selectedDayOfWeek, 6);
-      final dealers = vm.state.routeDetail?.dealers ?? [];
-      expect(dealers.length, 1);
-      expect(dealers.first.name, 'Điểm bán Thứ 7 Vừa Tạo');
-      expect(dealers.any((d) => d.name == 'Đại lý Thứ 2'), isFalse);
-    });
-
-    test('getDealerCountForDay counts accurately per day of week', () async {
-      final vm = RouteViewModel(
-        customerRepository: mockCustomerRepo,
-        getRouteDetailUseCase: fakeGetRouteDetail,
-        getTodayVisitsUseCase: fakeGetTodayVisits,
-      );
-
-      await vm.loadRouteDetail();
-
-      expect(vm.getDealerCountForDay(null), 2); // Tất cả
-      expect(vm.getDealerCountForDay(1), 1);    // Thứ 2
-      expect(vm.getDealerCountForDay(2), 0);    // Thứ 3
-      expect(vm.getDealerCountForDay(3), 0);    // Thứ 4
-      expect(vm.getDealerCountForDay(4), 0);    // Thứ 5
-      expect(vm.getDealerCountForDay(5), 0);    // Thứ 6
-      expect(vm.getDealerCountForDay(6), 1);    // Thứ 7
-      expect(vm.getDealerCountForDay(7), 0);    // Chủ nhật
-    });
-
+  // Lọc màn Tuyến theo thứ đã gỡ (02/12/2026); file giữ lớp giả dùng chung cho test route/* và ca đọc thứ từ tên tuyến
+  // (vẫn dùng cho cờ «hôm nay» của điểm bán).
+  group('Route Day of Week Tests', () {
     test('CustomerEntity.extractDayOfWeekFromName parses various Vietnamese formats', () {
       expect(CustomerEntity.extractDayOfWeekFromName('Tuyến Thứ 2'), 1);
       expect(CustomerEntity.extractDayOfWeekFromName('T2'), 1);
@@ -210,18 +110,6 @@ void main() {
 
       expect(CustomerEntity.extractDayOfWeekFromName('Chủ Nhật'), 7);
       expect(CustomerEntity.extractDayOfWeekFromName('CN'), 7);
-    });
-
-    test('CustomerEntity.matchesDayOfWeek works with UserRouteEntity visitDayOfWeek', () {
-      const saturdayUserRoute = UserRouteEntity(
-        id: 70,
-        name: 'Vũ Tùng Dương - Thứ 7',
-        code: 'VTD-T7',
-        visitDayOfWeek: 6,
-      );
-
-      expect(saturdayCustomer.matchesDayOfWeek(1, userRoutes: [saturdayUserRoute]), isFalse);
-      expect(saturdayCustomer.matchesDayOfWeek(6, userRoutes: [saturdayUserRoute]), isTrue);
     });
   });
 }

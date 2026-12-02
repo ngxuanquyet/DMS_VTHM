@@ -18,7 +18,6 @@ class RouteState {
   final String? selectedCustomerType; // 'all' | 'Tất cả loại' | specific type
   final List<String> availableCustomerTypes;
   final List<String> availableCustomerStatuses;
-  final int? selectedDayOfWeek;
   final String searchQuery;
   final SearchTarget searchTarget;
   final int selectedTab; // 0: Danh sách, 1: Bản đồ
@@ -41,7 +40,6 @@ class RouteState {
     this.selectedCustomerType,
     this.availableCustomerTypes = const [],
     this.availableCustomerStatuses = const [],
-    this.selectedDayOfWeek,
     this.searchQuery = '',
     this.searchTarget = SearchTarget.all,
     this.selectedTab = 0,
@@ -76,9 +74,6 @@ class RouteState {
         selectedCustomerType != 'Tất cả loại') {
       count++;
     }
-    if (selectedDayOfWeek != null) {
-      count++;
-    }
     return count;
   }
 
@@ -99,8 +94,6 @@ class RouteState {
     bool clearCustomerType = false,
     List<String>? availableCustomerTypes,
     List<String>? availableCustomerStatuses,
-    int? selectedDayOfWeek,
-    bool clearSelectedDayOfWeek = false,
     String? searchQuery,
     SearchTarget? searchTarget,
     int? selectedTab,
@@ -132,9 +125,6 @@ class RouteState {
           availableCustomerTypes ?? this.availableCustomerTypes,
       availableCustomerStatuses:
           availableCustomerStatuses ?? this.availableCustomerStatuses,
-      selectedDayOfWeek: clearSelectedDayOfWeek
-          ? null
-          : (selectedDayOfWeek ?? this.selectedDayOfWeek),
       searchQuery: searchQuery ?? this.searchQuery,
       searchTarget: searchTarget ?? this.searchTarget,
       selectedTab: selectedTab ?? this.selectedTab,

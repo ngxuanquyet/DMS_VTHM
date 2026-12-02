@@ -69,7 +69,14 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
       final delegate = GoRouter.maybeOf(context)?.routerDelegate;
       if (delegate != null) {
         _returnWatcher = RouteReturnWatcher(delegate, path: '/routes', onReturn: () {
-          if (mounted) _refreshDistanceOrigin();
+          if (!mounted) return;
+          // Mọi lần quay lại màn Tuyến (từ tab khác hoặc đóng check-in / chi tiết…) ⇒ bỏ lọc + chữ tìm kiếm, về danh
+          // sách đầy đủ (chủ hệ thống chốt 02/12/2026) — màn nằm trong StatefulShellRoute nên lọc cũ không tự mất.
+          // Hoãn sang sau khung hình: router có thể báo giữa lúc Navigator đang dựng (pop) ⇒ ghi state ngay là lỗi.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _resetFilters();
+          });
+          _refreshDistanceOrigin();
         });
       }
     }
@@ -970,7 +977,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     state.selectedVisitStatus,
                                     state.selectedCustomerStatus,
                                     state.selectedCustomerType,
-                                    state.selectedDayOfWeek,
                                     state.isSortedByDistance,
                                   ),
                                   padding: const EdgeInsets.fromLTRB(

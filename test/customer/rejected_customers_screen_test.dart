@@ -369,8 +369,6 @@ void main() {
       expect(routeState.routeDetail?.dealers.first.code, normalCustomer.code);
       expect(routeState.routeDetail?.dealers.any((d) => d.code == rejectedCustomer.code), isFalse);
 
-      // getDealerCountForDay should exclude rejectedCustomer
-      expect(routeVm.getDealerCountForDay(null), 1);
     });
 
     testWidgets('7. RouteCircularMenu displays rejected item and triggers onOpenRejected', (WidgetTester tester) async {

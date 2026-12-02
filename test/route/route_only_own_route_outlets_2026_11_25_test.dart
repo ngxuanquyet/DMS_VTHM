@@ -51,14 +51,14 @@ void main() {
       [c(1, [10]), c(2, [11]), c(3, const []), c(4, const [])],
     );
 
-    expect(vm.getDealerCountForDay(null), 2);
+    expect(vm.state.routeDetail!.dealers.length, 2);
     vm.dispose();
   });
 
   test('NV không có tuyến riêng: giữ cả danh sách (điểm bán theo phòng, #25830)', () async {
     final vm = await build(const [], [c(1, const []), c(2, const []), c(3, const [])]);
 
-    expect(vm.getDealerCountForDay(null), 3);
+    expect(vm.state.routeDetail!.dealers.length, 3);
     vm.dispose();
   });
 
@@ -69,7 +69,7 @@ void main() {
       [c(1, [10]), c(2, [10], area: true), c(3, const [], area: true), c(4, const [], area: true), c(5, const [])],
     );
 
-    expect(vm.getDealerCountForDay(null), 4);
+    expect(vm.state.routeDetail!.dealers.length, 4);
     expect(vm.state.routeDetail!.dealers.map((d) => d.name).toSet(), {'Điểm 1', 'Điểm 2', 'Điểm 3', 'Điểm 4'});
     vm.dispose();
   });
@@ -77,7 +77,7 @@ void main() {
   test('NV không có tuyến riêng: điểm khu vực + điểm bán khác đều trong danh sách', () async {
     final vm = await build(const [], [c(1, const []), c(2, const [], area: true), c(3, const [], area: true)]);
 
-    expect(vm.getDealerCountForDay(null), 3);
+    expect(vm.state.routeDetail!.dealers.length, 3);
     vm.dispose();
   });
 
@@ -88,7 +88,7 @@ void main() {
       [c(1, [10]), c(2, const [], dept: true), c(3, const [], dept: true, area: true), c(4, const [])],
     );
 
-    expect(vm.getDealerCountForDay(null), 3);
+    expect(vm.state.routeDetail!.dealers.length, 3);
     vm.dispose();
   });
 
