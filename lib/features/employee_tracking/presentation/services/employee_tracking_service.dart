@@ -38,14 +38,22 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
   int _lastHandledRequestId = -1;
   Position? _lastKnownPosition;
 
+  /// Đã qua [startService] (người dùng đã đồng ý điều khoản) — trước mốc này KHÔNG được tự bật gửi vị trí.
+  bool _serviceStarted = false;
+
+  /// Đọc quyền vị trí của hệ điều hành — tách ra để test thay được (mặc định Geolocator).
+  final Future<LocationPermission> Function() _checkPermission;
+
   EmployeeTrackingNotifier({
     required EmployeeTrackingApiService apiService,
     required EmployeeTrackingLocalStorage storage,
+    Future<LocationPermission> Function()? checkPermission,
   })  : // ignore: prefer_initializing_formals
         // ignore: prefer_initializing_formals
         _apiService = apiService,
         // ignore: prefer_initializing_formals
         _storage = storage,
+        _checkPermission = checkPermission ?? Geolocator.checkPermission,
         super(const EmployeeTrackingState()) {
     WidgetsBinding.instance.addObserver(this);
   }
@@ -53,6 +61,7 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
   /// Khởi động dịch vụ theo dõi vị trí khi người dùng đăng nhập / mở app
   Future<void> startService() async {
     if (_isDisposed) return;
+    _serviceStarted = true;
 
     // 1. Kiểm tra quyền vị trí (§0: Không có quyền thì tắt tính năng, không chặn app)
     await _checkPermissionStatus();
@@ -75,11 +84,8 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
 
     switch (lifecycleState) {
       case AppLifecycleState.resumed:
-        // App mở lại foreground -> đảm bảo tracking vẫn chạy và kiểm tra lệnh chờ
-        if (_periodicTimer == null || _positionStreamSubscription == null) {
-          _startOrRestartTracking();
-        }
-        refreshPendingRequest();
+        // App mở lại foreground -> đọc lại quyền, đảm bảo tracking vẫn chạy và kiểm tra lệnh chờ
+        _onResumed();
         break;
 
       case AppLifecycleState.inactive:
@@ -99,6 +105,27 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
         _stopTracking();
         break;
     }
+  }
+
+  /// App quay lại foreground — kể cả ngay sau hộp thoại xin quyền của hệ điều hành (iOS/Android đều đưa app
+  /// qua inactive/paused rồi resumed).
+  ///
+  /// 🔴 Đọc LẠI quyền vị trí ở đây: quyền chỉ đọc một lần lúc [startService] thì máy mở app khi chưa có quyền
+  /// (iOS "Hỏi lần sau" / "Cho phép một lần") sẽ không gửi GPS định kỳ suốt phiên, dù sau đó luồng check-in
+  /// xin được quyền — đo prod 02/12/2026: 6/32 máy iPhone check-in có toạ độ mà 0 điểm `dms_location_ping`.
+  Future<void> _onResumed() async {
+    if (_serviceStarted) {
+      final wasSharing = state.isSharing;
+      await _checkPermissionStatus();
+      if (_isDisposed) return;
+      // Vừa được cấp quyền ⇒ bật; vừa bị thu quyền ⇒ [_startOrRestartTracking] tự dừng vì không còn isSharing.
+      if (state.isSharing != wasSharing ||
+          _periodicTimer == null ||
+          _positionStreamSubscription == null) {
+        _startOrRestartTracking();
+      }
+    }
+    refreshPendingRequest();
   }
 
   /// Cấu hình cài đặt vị trí nền cho Android (Foreground Service) và iOS
@@ -441,7 +468,8 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
   /// Kiểm tra trạng thái quyền vị trí
   Future<void> _checkPermissionStatus() async {
     try {
-      final perm = await Geolocator.checkPermission();
+      final perm = await _checkPermission();
+      if (_isDisposed) return;
       final isGranted = perm == LocationPermission.always ||
           perm == LocationPermission.whileInUse;
       state = state.copyWith(isPermissionGranted: isGranted);
