@@ -61,19 +61,76 @@ void main() {
     return vm;
   }
 
-  test('check-in 3 phút trước, luật 5 phút ⇒ còn ~120 giây, không phải 300', () async {
-    final vm = vmWith(DateTime.now().subtract(const Duration(minutes: 3)));
+  test('máy chạy NHANH 8 phút so với server (checkinAt server trông như 8 phút trước), chưa biết lúc nhận phản hồi '
+      '⇒ KHÔNG cho check-out sớm: còn đủ thời gian tối thiểu', () async {
+    final vm = vmWith(DateTime.now().subtract(const Duration(minutes: 8)));
     expect(vm.state.requirements, isNull);
     await vm.refreshRequirements(rules: const MobileRules());
-    expect(vm.state.requirements!.secondsRemaining, inInclusiveRange(110, 120));
+    expect(vm.state.requirements!.secondsRemaining, inInclusiveRange(295, 300));
     vm.dispose();
   });
 
-  test('check-in đã quá thời gian tối thiểu ⇒ 0, không chặn vì thời gian', () async {
-    final vm = vmWith(DateTime.now().subtract(const Duration(minutes: 30)));
-    await vm.refreshRequirements(rules: const MobileRules());
-    expect(vm.state.requirements!.secondsRemaining, 0);
-    expect(vm.state.requirements!.blockers.where((b) => b.contains('ở lại thêm')), isEmpty);
-    vm.dispose();
+  group('hàm thuần minDurationSecondsWithoutRequirements', () {
+    final now = DateTime(2026, 12, 3, 10);
+
+    test('nhận phản hồi check-in 3 phút trước, luật 5 phút ⇒ còn 120 giây (tính từ lúc nhận, không đếm lại từ đầu)', () {
+      expect(
+        CheckInViewModel.minDurationSecondsWithoutRequirements(
+          receivedAt: now.subtract(const Duration(minutes: 3)),
+          checkinAt: now.subtract(const Duration(minutes: 3, seconds: 2)),
+          minDurationMinutes: 5,
+          now: now,
+        ),
+        120,
+      );
+    });
+
+    test('đồng hồ máy NHANH 8 phút (checkinAt server lùi 8 phút) ⇒ không ngắn hơn min tính từ lúc nhận phản hồi', () {
+      expect(
+        CheckInViewModel.minDurationSecondsWithoutRequirements(
+          receivedAt: now.subtract(const Duration(seconds: 1)),
+          checkinAt: now.subtract(const Duration(minutes: 8)),
+          minDurationMinutes: 5,
+          now: now,
+        ),
+        299,
+      );
+    });
+
+    test('đồng hồ máy CHẬM (checkinAt server muộn hơn lúc nhận) ⇒ lấy mốc muộn hơn', () {
+      expect(
+        CheckInViewModel.minDurationSecondsWithoutRequirements(
+          receivedAt: now.subtract(const Duration(minutes: 3)),
+          checkinAt: now.add(const Duration(minutes: 1)),
+          minDurationMinutes: 5,
+          now: now,
+        ),
+        360,
+      );
+    });
+
+    test('chưa biết lúc nhận phản hồi ⇒ đủ thời gian tối thiểu (bảo thủ như trước)', () {
+      expect(
+        CheckInViewModel.minDurationSecondsWithoutRequirements(
+          receivedAt: null,
+          checkinAt: now.subtract(const Duration(minutes: 30)),
+          minDurationMinutes: 5,
+          now: now,
+        ),
+        300,
+      );
+    });
+
+    test('đã quá thời gian tối thiểu ⇒ 0', () {
+      expect(
+        CheckInViewModel.minDurationSecondsWithoutRequirements(
+          receivedAt: now.subtract(const Duration(minutes: 30)),
+          checkinAt: now.subtract(const Duration(minutes: 30)),
+          minDurationMinutes: 5,
+          now: now,
+        ),
+        0,
+      );
+    });
   });
 }

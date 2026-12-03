@@ -333,24 +333,9 @@ class RouteViewModel extends StateNotifier<RouteState> {
     _recomputeRouteDetail();
   }
 
-  void toggleSortByDistance({double? userLat, double? userLng}) {
-    if (state.isSortedByDistance) {
-      state = state.copyWith(isSortedByDistance: false);
-    } else {
-      state = state.copyWith(
-        isSortedByDistance: true,
-        userLat: userLat ?? state.userLat,
-        userLng: userLng ?? state.userLng,
-      );
-    }
-    _recomputeRouteDetail();
-  }
-
   void updateUserLocation({required double lat, required double lng}) {
     state = state.copyWith(userLat: lat, userLng: lng);
-    if (state.isSortedByDistance) {
-      _recomputeRouteDetail();
-    }
+    _recomputeRouteDetail(); // danh sách luôn xếp theo khoảng cách ⇒ có vị trí mới là xếp lại
     checkProximitySuggestion(userLat: lat, userLng: lng);
   }
 
@@ -858,10 +843,9 @@ class RouteViewModel extends StateNotifier<RouteState> {
           .toList();
     }
 
-    // Sort by distance if enabled
-    if (state.isSortedByDistance &&
-        state.userLat != null &&
-        state.userLng != null) {
+    // LUÔN xếp theo khoảng cách khi đã có vị trí (yêu cầu 03/12/2026 — bỏ nút bật/tắt ở menu tròn); chưa có vị trí thì giữ
+    // thứ tự tuyến. Điểm bán không toạ độ xuống cuối.
+    if (state.userLat != null && state.userLng != null) {
       // Tính khoảng cách MỘT lần mỗi điểm rồi mới sắp — tính trong hàm so sánh là ~n·log n lượt (2.000 điểm ≈ 44.000).
       final withDist = [
         for (final c in filtered)
@@ -1094,6 +1078,10 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
   StreamSubscription<Position>? _geofenceStreamSubscription;
   int _elapsedSeconds = 0;
   DateTime? _targetDoneTime;
+
+  /// Giờ MÁY lúc nhận phản hồi check-in trực tuyến của lượt đang làm — mốc tính thời gian tối thiểu khi chưa có điều kiện
+  /// check-out của server ([minDurationSecondsWithoutRequirements]).
+  DateTime? _checkinReceivedAt;
   // Điểm bán của lần tải biểu mẫu khảo sát thành công gần nhất — tải lại hỏng cho CÙNG điểm bán thì danh sách đang có
   // vẫn đúng; khác điểm bán thì danh sách đang có không phải của lượt này ([CheckInState.surveyFormsLoaded]).
   int? _surveyFormsCustomerId;
@@ -1276,7 +1264,12 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     // Giữ số giây CẢ khi đóng cửa (đóng cửa được miễn qua isClosed ở dưới, không qua con số): ghi 0 lúc đóng cửa thì đổi
     // lại "mở cửa" lúc ngoại tuyến đọc lại số 0 đó ⇒ mất hẳn thời gian tối thiểu, check-out bị server 422.
     var currentReq = state.requirements;
-    final currentSec = currentReq?.secondsRemaining ?? _minDurationSecondsByCheckin(rules);
+    final currentSec = currentReq?.secondsRemaining ??
+        minDurationSecondsWithoutRequirements(
+          receivedAt: _checkinReceivedAt,
+          checkinAt: state.visitEntity?.checkinAt,
+          minDurationMinutes: rules.visit.minDurationMinutes,
+        );
     // Lượt tạo NGOẠI TUYẾN (id âm) chưa có danh sách của server ⇒ tự dựng từ biểu mẫu khảo sát đã lưu trong máy.
     final missingForms = isClosed
         ? <MissingFormEntity>[]
@@ -1362,6 +1355,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     stopGeofenceWatcher();
     _elapsedSeconds = 0;
     _targetDoneTime = null;
+    _checkinReceivedAt = null;
     _surveyFormsCustomerId = null;
     // Nháp phiếu khớp theo uuid CŨ của lượt (lượt ngoại tuyến chưa có id server) ⇒ xoá trước khi sinh uuid mới.
     FormDraftStore.clearVisit(visitId: state.visitId, clientUuid: _sessionClientUuid);
@@ -2114,6 +2108,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         throw const NetworkException('Lượt trước còn chờ gửi — lượt này lưu ngoại tuyến, gửi sau lượt trước.');
       }
       var visit = await checkinUseCase(request);
+      _checkinReceivedAt = DateTime.now();
       if (visit.customerId <= 0) {
         visit = visit.copyWith(customerId: customerId);
       }
@@ -2376,17 +2371,23 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     return req.copyWith(secondsRemaining: diff > 0 ? diff : 0);
   }
 
-  /// Số giây tối thiểu còn lại khi CHƯA có điều kiện check-out nào (lượt trực tuyến mất mạng ngay sau check-in, chưa nhận
-  /// `seconds_remaining` của server): tính theo giờ check-in như server, không rơi về nguyên thời gian tối thiểu (#25195).
-  /// Đặt luôn [_targetDoneTime] để đồng hồ đếm ngược theo mốc đó.
-  int _minDurationSecondsByCheckin(MobileRules rules) {
-    final minMinutes = rules.visit.minDurationMinutes;
-    _targetDoneTime = restoredMinDurationTarget(
-      checkinAt: state.visitEntity?.checkinAt,
-      savedSecondsRemaining: minMinutes * 60,
-      minDurationMinutes: minMinutes,
-    );
-    final diff = _targetDoneTime == null ? 0 : _targetDoneTime!.difference(DateTime.now()).inSeconds;
+  /// Số giây tối thiểu còn lại khi CHƯA có điều kiện check-out của server (lượt trực tuyến mất mạng ngay sau check-in): tính
+  /// từ [receivedAt] — giờ MÁY lúc nhận phản hồi check-in, không đếm lại từ đầu mỗi lần tính (#25195). [checkinAt] là giờ
+  /// SERVER: máy chạy nhanh thì "checkinAt + min" đến sớm trên đồng hồ máy ⇒ cho check-out sớm, server 422, lượt kẹt — nên
+  /// lấy mốc MUỘN hơn của hai mốc, KHÔNG BAO GIỜ sớm hơn mốc theo [receivedAt]. Chưa biết [receivedAt] (lượt khôi phục) ⇒
+  /// đủ thời gian tối thiểu (bảo thủ, như trước).
+  @visibleForTesting
+  static int minDurationSecondsWithoutRequirements({
+    required DateTime? receivedAt,
+    required DateTime? checkinAt,
+    required int minDurationMinutes,
+    DateTime? now,
+  }) {
+    final min = Duration(minutes: math.max(0, minDurationMinutes));
+    if (receivedAt == null) return min.inSeconds;
+    var target = receivedAt.add(min);
+    if (checkinAt != null && checkinAt.add(min).isAfter(target)) target = checkinAt.add(min);
+    final diff = target.difference(now ?? DateTime.now()).inSeconds;
     return diff > 0 ? diff : 0;
   }
 
