@@ -1284,6 +1284,11 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
           checkinAt: state.visitEntity?.checkinAt,
           minDurationMinutes: rules.visit.minDurationMinutes,
         );
+    // Lần đầu tự tính (chưa có điều kiện server): đặt mốc đếm ngược theo đồng hồ để Timer bị hệ điều hành ngưng (khoá màn hình)
+    // vẫn tính đúng khi chạy lại — không chỉ trừ 1 mỗi nhịp (review #25195 vòng 2).
+    if (currentReq == null && _targetDoneTime == null && currentSec > 0) {
+      _targetDoneTime = DateTime.now().add(Duration(seconds: currentSec));
+    }
     // Lượt tạo NGOẠI TUYẾN (id âm) chưa có danh sách của server ⇒ tự dựng từ biểu mẫu khảo sát đã lưu trong máy.
     final missingForms = isClosed
         ? <MissingFormEntity>[]
