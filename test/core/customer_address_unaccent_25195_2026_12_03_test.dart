@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,5 +81,19 @@ void main() {
     final db = AppDatabase(executor, 1);
     addTearDown(db.close);
     expect((await db.searchLocalCustomers('dong da')).map((c) => c.clientUuid), ['u10']);
+  });
+
+  test('dòng chưa có address_unaccent (đường ghi lạ / sau khi rút bản) vẫn tìm được theo địa chỉ gõ đúng', () async {
+    final db = AppDatabase(NativeDatabase.memory(), 1);
+    addTearDown(db.close);
+    await db.insertOrUpdateCustomer(const LocalCustomersCompanion(
+      clientUuid: Value('u1'),
+      name: Value('Khách 1'),
+      nameUnaccent: Value('khach 1'),
+      address: Value('12 Tran Phu'),
+      contactPerson: Value(''),
+      phone: Value(''),
+    ));
+    expect((await db.searchLocalCustomers('tran phu')).map((c) => c.clientUuid), ['u1']);
   });
 }

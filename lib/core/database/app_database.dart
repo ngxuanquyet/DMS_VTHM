@@ -1250,7 +1250,12 @@ class AppDatabase extends _$AppDatabase {
     return (select(localCustomers)
           ..where((tbl) =>
               isMyCustomer(tbl) &
-              (tbl.nameUnaccent.like(q) | tbl.code.like(q) | tbl.phone.like(q) | tbl.addressUnaccent.like(q)))
+              (tbl.nameUnaccent.like(q) |
+                  tbl.code.like(q) |
+                  tbl.phone.like(q) |
+                  tbl.addressUnaccent.like(q) |
+                  // Dòng chưa có cột không dấu (ghi ngoài CustomerLocalDataSource, máy rút bản vá) vẫn khớp địa chỉ gõ đúng.
+                  tbl.address.like(q)))
           ..orderBy([
             (tbl) => OrderingTerm(
                   expression: tbl.syncStatus.equals('synced'),
