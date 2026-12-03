@@ -1368,21 +1368,33 @@ class SyncService {
       // Chỉ câu lỗi NGHIỆP VỤ (422) mới được dò chữ — 403/5xx mà câu lỗi lỡ chứa "đã huỷ" thì không (cùng luật
       // [_handleErrorByStatus]): đánh nhầm là lượt hiện "đã huỷ" trong máy trong khi vẫn mở trên server.
       final rule = e is AppException && e.statusCode == 422;
-      // Server idempotent (§3.4): Nếu server báo "đã bị huỷ" / "đã huỷ" hoặc "đã check out rồi", coi là thành công
+      // Server đã CHECK-OUT lượt (VisitService::cancel: "đã check-out rồi, không huỷ được nữa"): lệnh huỷ xong việc nhưng
+      // lượt KHÔNG bị huỷ — không ghi "đã huỷ"; gỡ dấu huỷ máy ghi lúc bấm huỷ ngoại tuyến để lần tải tuyến (sau lượt gửi
+      // thành công) ghi được bản đã check-out của server (bản huỷ trong máy không bị bản server đè — saveVisits) (#25195).
+      if (rule &&
+          (raw.contains('đã check out') ||
+              raw.contains('đã checkout') ||
+              raw.contains('đã check-out') ||
+              raw.contains('không hủy được nữa') ||
+              raw.contains('không huỷ được nữa') ||
+              raw.contains('không hủy được') ||
+              raw.contains('không huỷ được') ||
+              raw.contains('already checked out') ||
+              raw.contains('cannot be cancelled'))) {
+        try {
+          await _visitStoreOf(entry).clearCancelled(visitId, clientUuid: entry.parentUuid);
+        } catch (_) {}
+        await _db.markDone(entry.id);
+        debugPrint('[SyncService] Lượt #$visitId đã check-out trên server, không huỷ được — bỏ lệnh huỷ, giữ lượt đã check-out.');
+        return;
+      }
+      // Server idempotent (§3.4): Nếu server báo "đã bị huỷ" / "đã huỷ" / "đã đóng", coi là thành công
       if ((rule &&
               (raw.contains('đã bị huỷ') ||
                   raw.contains('đã huỷ') ||
                   raw.contains('đã bị hủy') ||
                   raw.contains('đã hủy') ||
                   raw.contains('already cancelled') ||
-                  raw.contains('đã check out') ||
-                  raw.contains('đã checkout') ||
-                  raw.contains('đã check-out') ||
-                  raw.contains('không hủy được nữa') ||
-                  raw.contains('không huỷ được nữa') ||
-                  raw.contains('không hủy được') ||
-                  raw.contains('không huỷ được') ||
-                  raw.contains('already checked out') ||
                   raw.contains('already closed'))) ||
           // Mã HTTP, KHÔNG dò chuỗi '404': câu lỗi mạng mang mã tra cứu hex ngẫu nhiên có thể chứa '404' (#24698 vòng 4).
           // 404 trang của proxy (Traefik lúc nạp lại ingress) KHÔNG phải "lượt không còn" (rà soát 24/11/2026).

@@ -13,6 +13,8 @@ import 'package:vthm_dms/core/network/api_client.dart';
 import 'package:vthm_dms/core/network/connectivity_provider.dart';
 import 'package:vthm_dms/core/sync/sync_service.dart';
 import 'package:vthm_dms/core/utils/system_clock.dart';
+import 'package:vthm_dms/features/visit/data/datasources/visit_local_store.dart';
+import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 
 /// Các lỗi mức Thấp của lõi đồng bộ (#25195, 03/12/2026).
 class _Adapter implements HttpClientAdapter {
@@ -128,5 +130,36 @@ void main() {
     expect((await db.getEntryById(second))!.state, 'done', reason: 'lời bấm force không được bị nuốt');
     expect(result.successCount, 1);
     expect(maxInFlight, 1, reason: 'không hai lượt gửi song song');
+  });
+
+  group('5. lệnh huỷ ngoại tuyến tới lượt server ĐÃ check-out', () {
+    Future<VisitEntity> run(int status, String message) async {
+      await setUpSync((o) async => _json({'success': false, 'message': message}, status));
+      final now = DateTime.now();
+      // Lúc bấm huỷ ngoại tuyến máy đã ghi "đã huỷ" (RouteViewModel.cancelVisit).
+      await const VisitLocalStore(1).saveVisit(VisitEntity(
+        id: 901,
+        customerId: 101,
+        customerName: 'Đại lý A',
+        checkinAt: now.subtract(const Duration(minutes: 20)),
+        cancelledAt: now,
+        cancelledAtRaw: now.toIso8601String(),
+        clientUuid: 'v-uuid',
+      ));
+      final id = await enqueue('visit', 'cancel', 'c1', {'visit_id': 901}, parent: 'v-uuid');
+      await sync();
+      expect((await db.getEntryById(id))!.state, 'done');
+      return (await const VisitLocalStore(1).getAll()).singleWhere((v) => v.id == 901);
+    }
+
+    test('422 "đã check-out rồi, không huỷ được nữa" ⇒ KHÔNG ghi huỷ, gỡ dấu huỷ trong máy', () async {
+      final v = await run(422, 'Lượt viếng thăm này đã check-out rồi, không huỷ được nữa.');
+      expect(v.isCancelled, isFalse, reason: 'server đã check-out — bản server phải đè được bản trong máy');
+    });
+
+    test('404 (lượt không còn) ⇒ vẫn coi là đã huỷ như cũ', () async {
+      final v = await run(404, 'Không tìm thấy lượt viếng thăm.');
+      expect(v.isCancelled, isTrue);
+    });
   });
 }
