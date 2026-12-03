@@ -13,6 +13,8 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/rules/mobile_rules_model.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/utils/string_utils.dart';
+import '../../../../core/utils/offline_photo_store.dart';
+import '../../../../core/utils/photo_temp_files.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
 import '../../../../core/utils/system_clock.dart';
 import '../../../customer/data/datasources/customer_local_data_source.dart';
@@ -2491,7 +2493,9 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         file,
         'visit_photo_${DateTime.now().millisecondsSinceEpoch}_${const Uuid().v4().substring(0, 8)}.jpg',
       );
-      persistentFile = await file.copy(p.join(offlineDir.path, fileName));
+      persistentFile = await OfflinePhotoStore.copyStamped(file, p.join(offlineDir.path, fileName));
+      // Bản tạm (ảnh gắn watermark ở thư mục làm việc) đã có bản lưu lâu dài ⇒ bỏ ngay (#24407).
+      await PhotoTempFiles.deleteUnlessSame(file, persistentFile);
     } catch (_) {
       persistentFile = file;
     }

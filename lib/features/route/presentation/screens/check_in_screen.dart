@@ -29,6 +29,7 @@ import '../viewmodels/route_view_model.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/rules/geofence_rule_helper.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
+import '../../../../core/utils/photo_temp_files.dart';
 import '../widgets/active_visit_blocking_dialog.dart';
 import '../widgets/checkin_distance_warning_dialog.dart';
 import '../widgets/checkout_confirmation_dialog.dart';
@@ -897,11 +898,20 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         imageQuality: 85,
       );
 
-      if (image == null || !mounted) return;
+      if (image == null) return;
+      if (!mounted) {
+        // Màn đã đóng trong lúc chụp ⇒ không ai giữ ảnh này (#24407).
+        await PhotoTempFiles.delete(File(image.path));
+        return;
+      }
 
       // Chọn loại ảnh theo quy ước (§4.1)
       final photoType = await _showPhotoTypeSelectionSheet();
-      if (photoType == null || !mounted) return;
+      if (photoType == null || !mounted) {
+        // Huỷ chọn loại ảnh ⇒ ảnh vừa chụp bỏ đi, không để lại ảnh gốc cỡ lớn trong thư mục tạm (#24407).
+        await PhotoTempFiles.delete(File(image.path));
+        return;
+      }
 
       final pos = await ref.read(locationServiceProvider).checkAndGetLocation(context);
 
@@ -913,13 +923,15 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         accuracy: pos?.accuracy,
         locationName: widget.dealer?.name,
       );
-
       final (success, message) = await vm.uploadPhoto(
         watermarkedFile,
         photoType: photoType,
         lat: pos?.latitude,
         lng: pos?.longitude,
       );
+      // Ảnh gốc máy ảnh bỏ SAU khi uploadPhoto xử lý xong bản gắn watermark (#24407), dù nhận hay từ chối — mọi đường đi
+      // tiếp đều dùng bản gắn watermark. uploadPhoto ném lỗi thì ảnh gốc còn đó cho lượt quét.
+      await PhotoTempFiles.deleteUnlessSame(File(image.path), watermarkedFile);
 
       if (!mounted) return;
 
@@ -967,7 +979,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       if (!lostFile.existsSync()) return;
 
       final photoType = await _showPhotoTypeSelectionSheet();
-      if (photoType == null || !mounted) return;
+      if (photoType == null || !mounted) {
+        // retrieveLostData chỉ trả một lần — huỷ là không ai giữ ảnh này nữa (#24407).
+        await PhotoTempFiles.delete(lostFile);
+        return;
+      }
 
       final vm = ref.read(checkInViewModelProvider.notifier);
       final pos = await ref.read(locationServiceProvider).checkAndGetLocation(context);
@@ -980,13 +996,13 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         accuracy: pos?.accuracy,
         locationName: widget.dealer?.name,
       );
-
       final (success, message) = await vm.uploadPhoto(
         watermarkedFile,
         photoType: photoType,
         lat: pos?.latitude,
         lng: pos?.longitude,
       );
+      await PhotoTempFiles.deleteUnlessSame(lostFile, watermarkedFile);
 
       if (!mounted) return;
       if (success) {

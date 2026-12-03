@@ -53,6 +53,27 @@ class OfflinePhotoStore {
     }
   }
 
+  /// Chép [src] sang [destPath] với mốc sửa BÂY GIỜ (#24407). `File.copy` trên iOS giữ mốc sửa của bản gốc ⇒ bản chép
+  /// từ ảnh cũ (chọn từ thư viện, nháp lâu ngày) trông "quá hạn" với lượt quét [LocalHistoryRetention.sweepPhotoFiles] và
+  /// có thể bị xoá trước khi bản ghi trỏ tới nó kịp lưu. Đặt mốc cho bản NGUỒN trước khi chép ⇒ bản chép sinh ra đã mang
+  /// mốc mới, không có khe giữa "chép" và "đặt mốc" — CHỈ iOS (Android `File.copy` đã cho mốc mới; đặt mốc nguồn là kéo
+  /// dài tuổi tệp mồ côi); đặt thêm cho bản chép. Giữ `File.copy`
+  /// (không chép theo luồng): iOS sao bằng clone APFS — tức thì, không tốn thêm chỗ. Lỗi chép ném như `File.copy`.
+  static Future<File> copyStamped(File src, String destPath) async {
+    if (Platform.isIOS) await _stampNow(src);
+    final copied = await src.copy(destPath);
+    await _stampNow(copied);
+    return copied;
+  }
+
+  static Future<void> _stampNow(File f) async {
+    try {
+      await f.setLastModified(DateTime.now());
+    } catch (e) {
+      debugPrint('[OfflinePhotoStore] Không đặt được mốc sửa ${f.path}: $e');
+    }
+  }
+
   /// Như [persist] cho MỘT ảnh, nhớ bản chép trong [memo] (ảnh gốc → bản chép): form lưu lại sau lỗi không chép thêm bản
   /// mới; chép hỏng (trả nguyên) không nhớ để lần sau thử lại.
   static int _dem = 0;
@@ -101,7 +122,7 @@ class OfflinePhotoStore {
         final ext = p.extension(path).isNotEmpty ? p.extension(path) : '.jpg';
         final name = PhotoWatermarkHelper.keepMarkerName(src, '${prefix}_${stamp}_$i$ext');
         try {
-          out.add((await src.copy(p.join(dir.path, name))).path);
+          out.add((await copyStamped(src, p.join(dir.path, name))).path);
         } on FileSystemException {
           // Tệp CÓ mà chép hỏng — thường là đầy bộ nhớ.
           if (throwOnError) rethrow;

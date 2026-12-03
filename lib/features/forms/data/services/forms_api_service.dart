@@ -72,7 +72,7 @@ class FormsApiService {
     final response = await _apiClient.postMultipart(
       '/dms/form-photos',
       formData: formData,
-    );
+    ).whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     if (response is Map<String, dynamic>) {
       final data = response['data'];

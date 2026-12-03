@@ -176,7 +176,7 @@ class CustomerApiService {
     final response = await _apiClient.postMultipart(
       '/dms/outlet-photos',
       formData: formData,
-    );
+    ).whenComplete(() => ImageUploadHelper.discardPrepared(source: originalFile, prepared: preparedFile));
 
     if (response is Map<String, dynamic>) {
       if (response['data'] is Map<String, dynamic>) {

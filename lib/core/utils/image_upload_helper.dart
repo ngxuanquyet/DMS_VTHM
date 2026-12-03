@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:path/path.dart' as p;
 import 'package:flutter/material.dart';
 import 'photo_watermark_helper.dart';
 import 'jpeg_isolate.dart';
+import 'photo_temp_files.dart';
 
 /// Helper chuẩn hoá và kiểm soát ảnh trước khi tải lên máy chủ
 /// Tuân thủ quy chuẩn §1.1 & §3 API-THAY-DOI-CHO-MOBILE-2026-10-01.md:
@@ -121,11 +123,8 @@ class ImageUploadHelper {
 
           final isWm = PhotoWatermarkHelper.isWatermarked(file);
           final prefix = isWm ? 'wm_compressed_' : 'compressed_';
-          final dir = file.parent;
-          final timestamp = DateTime.now().millisecondsSinceEpoch;
-          final compressedFile =
-              File('${dir.path}${Platform.pathSeparator}$prefix$timestamp.jpg');
-          await compressedFile.writeAsBytes(jpgBytes);
+          final compressedFile = await PhotoTempFiles.newFile(prefix, '.jpg', fallback: file.parent);
+          await PhotoTempFiles.write(compressedFile, jpgBytes);
           return compressedFile;
         }
       } catch (e) {
@@ -138,11 +137,8 @@ class ImageUploadHelper {
         if (jpgBytes != null) {
           final isWm = PhotoWatermarkHelper.isWatermarked(file);
           final prefix = isWm ? 'wm_compressed_' : 'compressed_';
-          final dir = file.parent;
-          final timestamp = DateTime.now().millisecondsSinceEpoch;
-          final compressedFile =
-              File('${dir.path}${Platform.pathSeparator}$prefix$timestamp.jpg');
-          await compressedFile.writeAsBytes(jpgBytes);
+          final compressedFile = await PhotoTempFiles.newFile(prefix, '.jpg', fallback: file.parent);
+          await PhotoTempFiles.write(compressedFile, jpgBytes);
           return compressedFile;
         }
       } catch (e) {
@@ -195,11 +191,15 @@ class ImageUploadHelper {
 
     // 2. Tự động nén và chuẩn hoá dung lượng đảm bảo <= 1.5MB (và tuyệt đối < 10MB)
     try {
-      targetFile = await compressImage(
+      targetFile = await _replaceIntermediate(
+        file,
         targetFile,
-        maxDimension: 1600,
-        quality: 78,
-        maxBytes: targetFileSizeBytes,
+        await compressImage(
+          targetFile,
+          maxDimension: 1600,
+          quality: 78,
+          maxBytes: targetFileSizeBytes,
+        ),
       );
     } catch (e) {
       debugPrint('[ImageUploadHelper] Lỗi khi nén ảnh: $e');
@@ -210,11 +210,15 @@ class ImageUploadHelper {
       final finalSize = await targetFile.length();
       if (finalSize > maxFileSizeBytes) {
         debugPrint('[ImageUploadHelper] CẢNH BÁO: Tệp ảnh ($finalSize bytes) vượt trần 10MB! Tiến hành nén khẩn cấp.');
-        targetFile = await compressImage(
+        targetFile = await _replaceIntermediate(
+          file,
           targetFile,
-          maxDimension: 1280,
-          quality: 50,
-          maxBytes: 1024 * 1024, // Ép về <= 1MB
+          await compressImage(
+            targetFile,
+            maxDimension: 1280,
+            quality: 50,
+            maxBytes: 1024 * 1024, // Ép về <= 1MB
+          ),
         );
       }
     } catch (e) {
@@ -223,4 +227,17 @@ class ImageUploadHelper {
 
     return targetFile;
   }
+
+  /// Bước sau ra tệp mới [next] thì bỏ bản trung gian [current] của bước trước (#24407) — trừ khi [current] chính là ảnh
+  /// nguồn [source] (ảnh nguồn thuộc nơi gọi, không bao giờ xoá ở đây).
+  static Future<File> _replaceIntermediate(File source, File current, File next) async {
+    if (!p.equals(current.path, source.path)) await PhotoTempFiles.deleteUnlessSame(current, next);
+    return next;
+  }
+
+  /// Bỏ bản [prepared] do [prepareImageForUpload] sinh ra từ [source] — gắn `whenComplete` vào lời gửi (xong hay hỏng:
+  /// lần thử sau chuẩn bị lại từ ảnh nguồn). Trùng ảnh nguồn thì không làm gì. Tham số CÓ TÊN: truyền ngược là xoá ảnh
+  /// nguồn mà mục hàng đợi còn trỏ tới.
+  static Future<void> discardPrepared({required File source, required File prepared}) =>
+      PhotoTempFiles.deleteUnlessSame(prepared, source);
 }

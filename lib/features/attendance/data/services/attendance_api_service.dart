@@ -78,7 +78,7 @@ class AttendanceApiService {
     final response = await _apiClient.postMultipart(
       '/attendance/mobile/punches/$punchId/photos',
       formData: formData,
-    );
+    ).whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     if (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>) {
       return AttendancePhotoItemModel.fromJson(response['data'] as Map<String, dynamic>);

@@ -10,6 +10,7 @@ import '../constants/app_assets.dart';
 import '../constants/app_constants.dart';
 import '../services/location_service.dart';
 import 'jpeg_isolate.dart';
+import 'photo_temp_files.dart';
 
 /// Tiện ích đóng dấu toạ độ GPS, thời gian và thông tin điểm bán lên ảnh chụp thực địa
 /// Đảm bảo tính minh bạch, chuyên nghiệp và chống gian lận ảnh cho đội ngũ thị trường
@@ -266,15 +267,14 @@ class PhotoWatermarkHelper {
       // 8. Xuất ảnh đã đóng dấu và nén sang JPEG (dung lượng ~250KB - 500KB)
       final picture = recorder.endRecording();
       final watermarkedImage = await picture.toImage(width.toInt(), height.toInt());
+      // Bản gắn watermark ghi vào thư mục làm việc riêng (#24407), không cạnh ảnh nguồn.
       final parentDir = imageFile.parent;
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
 
       // Cách 1: Nén trực tiếp từ rawRgba sang JPEG cực nhanh và không tốn bộ nhớ đệm
       try {
         final rawRgbaData = await watermarkedImage.toByteData(format: ui.ImageByteFormat.rawRgba);
         if (rawRgbaData != null) {
-          final fileName = 'wm_$nowMs.jpg';
-          final outputFile = File('${parentDir.path}${Platform.pathSeparator}$fileName');
+          final outputFile = await PhotoTempFiles.newFile('wm_', '.jpg', fallback: parentDir);
           // Mã hoá trong isolate riêng — không đứng hình luồng giao diện.
           final compressedBytes = await JpegIsolate.fromRgba(
             rawRgbaData.buffer.asUint8List(),
@@ -282,7 +282,7 @@ class PhotoWatermarkHelper {
             height: height.toInt(),
             quality: 78,
           );
-          await outputFile.writeAsBytes(compressedBytes);
+          await PhotoTempFiles.write(outputFile, compressedBytes);
           return outputFile;
         }
       } catch (e) {
@@ -296,16 +296,14 @@ class PhotoWatermarkHelper {
           final rawPngBytes = pngData.buffer.asUint8List();
           final compressedBytes = await JpegIsolate.fromEncoded(rawPngBytes, quality: 78);
           if (compressedBytes != null) {
-            final fileName = 'wm_$nowMs.jpg';
-            final outputFile = File('${parentDir.path}${Platform.pathSeparator}$fileName');
-            await outputFile.writeAsBytes(compressedBytes);
+            final outputFile = await PhotoTempFiles.newFile('wm_', '.jpg', fallback: parentDir);
+            await PhotoTempFiles.write(outputFile, compressedBytes);
             return outputFile;
           }
 
           // Fallback cuối cùng nếu decodeImage không thành công
-          final fileName = 'wm_$nowMs.png';
-          final outputFile = File('${parentDir.path}${Platform.pathSeparator}$fileName');
-          await outputFile.writeAsBytes(rawPngBytes);
+          final outputFile = await PhotoTempFiles.newFile('wm_', '.png', fallback: parentDir);
+          await PhotoTempFiles.write(outputFile, rawPngBytes);
           return outputFile;
         }
       } catch (e) {

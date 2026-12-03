@@ -764,7 +764,8 @@ class SyncService {
 
     // Tuyệt đối không nuốt ngoại lệ mạng (SocketException, DioException) tại đây để SyncService
     // có thể retry khi mạng ổn định, không gửi payload thiếu ảnh lên server gây lỗi 422!
-    final res = await _apiClient.postMultipart('/dms/outlet-photos', formData: formData);
+    final res = await _apiClient.postMultipart('/dms/outlet-photos', formData: formData)
+        .whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     String? token;
     if (res is Map) {
@@ -1207,7 +1208,8 @@ class SyncService {
     if (payload['taken_at'] != null) formMap['taken_at'] = payload['taken_at'];
 
     final formData = FormData.fromMap(formMap);
-    final res = await _apiClient.postMultipart('/dms/visits/$visitId/photos', formData: formData);
+    final res = await _apiClient.postMultipart('/dms/visits/$visitId/photos', formData: formData)
+        .whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     // Giữ mã ảnh server: xoá ảnh đã gửi xong (màn check-in, ảnh mang mã âm của dòng hàng đợi) phải xoá cả trên server.
     final data = res is Map ? res['data'] : null;
@@ -1409,7 +1411,8 @@ class SyncService {
     final formData = FormData.fromMap({
       'file': await MultipartFile.fromFile(preparedFile.path, filename: fileName),
     });
-    final res = await _apiClient.postMultipart(path, formData: formData);
+    final res = await _apiClient.postMultipart(path, formData: formData)
+        .whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
     if (res is Map && res['data'] is Map && res['data']['token'] != null) {
       return res['data']['token'].toString();
     }
@@ -1780,7 +1783,8 @@ class SyncService {
     if (payload['lng'] != null) formMap['lng'] = payload['lng'];
 
     final formData = FormData.fromMap(formMap);
-    await _apiClient.postMultipart('/attendance/mobile/punches/$punchId/photos', formData: formData);
+    await _apiClient.postMultipart('/attendance/mobile/punches/$punchId/photos', formData: formData)
+        .whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
     await _db.markDone(entry.id);
     debugPrint('[SyncService] Đồng bộ ảnh chấm công thành công cho lượt #$punchId!');
   }

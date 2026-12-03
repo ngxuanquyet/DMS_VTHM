@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../utils/photo_watermark_helper.dart';
+import '../../utils/photo_temp_files.dart';
 import '../../widgets/camera_permission_dialog.dart';
 import '../../widgets/app_fullscreen_image_viewer.dart';
 import '../models/dynamic_form_field.dart';
@@ -102,6 +103,8 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
             imageFile: File(image.path),
             locationName: field.label,
           );
+          // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
+          await PhotoTempFiles.deleteUnlessSame(File(image.path), watermarked);
           final updated = List<String>.from(photoPaths)..add(watermarked.path);
           onChanged(updated);
           if (context.mounted) {
@@ -125,12 +128,18 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
         if (images.isNotEmpty) {
           final remaining = field.maxPhotos - photoPaths.length;
           final selected = images.take(remaining).toList();
+          // Ảnh chọn vượt số tối đa không dùng tới — bỏ bản chép image_picker để ngay (#24407).
+          for (final extra in images.skip(remaining)) {
+            await PhotoTempFiles.delete(File(extra.path));
+          }
           final watermarkedList = <String>[];
           for (final img in selected) {
             final wm = await PhotoWatermarkHelper.addWatermark(
               imageFile: File(img.path),
               locationName: field.label,
             );
+            // Bản chép của thư viện (image_picker chép vào thư mục tạm của app) — ảnh gốc trong thư viện không bị đụng.
+            await PhotoTempFiles.deleteUnlessSame(File(img.path), wm);
             watermarkedList.add(wm.path);
           }
           final updated = List<String>.from(photoPaths)..addAll(watermarkedList);

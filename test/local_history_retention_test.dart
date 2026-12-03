@@ -7,6 +7,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vthm_dms/core/database/app_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vthm_dms/core/services/local_history_retention.dart';
+import 'package:vthm_dms/core/utils/offline_photo_store.dart';
+
+/// Giả lập lượt chép ảnh chạy SONG SONG với lượt quét (#24407): đúng lúc lượt quét tính tham chiếu, tệp (mốc cũ) vừa được
+/// chép đè bằng [OfflinePhotoStore.copyStamped] — bản ghi trỏ tới nó chưa kịp lưu.
+class _ChepGiuaLuotQuet extends AppDatabase {
+  _ChepGiuaLuotQuet(this.banChep) : super(NativeDatabase.memory(), 1);
+  final File banChep;
+  @override
+  Future<List<String>> referencedFilePaths({bool unfinishedOnly = false, int? exceptId}) async {
+    final nguon = File('${banChep.parent.path}/nguon.bin')..writeAsBytesSync([9]);
+    await OfflinePhotoStore.copyStamped(nguon, banChep.path);
+    nguon.deleteSync();
+    return const [];
+  }
+}
 
 /// Dọn lịch sử lưu trong máy quá 60 ngày (chủ hệ thống chốt 28/10/2026) — không bao giờ bỏ bản ghi chưa đồng bộ.
 void main() {
@@ -146,5 +161,23 @@ void main() {
     expect(looksLikeFilePath('D:/tmp/a.jpg'), isTrue);
     expect(looksLikeFilePath('https://x.vn/a.jpg'), isFalse);
     expect(looksLikeFilePath('Điểm bán: a.jpg'), isFalse);
+  });
+
+  test('quét ảnh tạm: bản vừa chép được đặt lại mốc trong lúc quét thì KHÔNG bị xoá (đọc lại mốc trước khi xoá, #24407)',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final root = Directory.systemTemp.createTempSync('sweep_race_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final banChep = File('${root.path}/visit_photo_1.jpg')..writeAsBytesSync([1, 2, 3]);
+    banChep.setLastModifiedSync(old); // File.copy trên iOS: bản chép mang mốc cũ của ảnh gốc ⇒ lọt danh sách ứng viên
+    final moCoi = File('${root.path}/wm_orphan.jpg')..writeAsBytesSync([1]);
+    moCoi.setLastModifiedSync(old);
+
+    final db = _ChepGiuaLuotQuet(banChep);
+    addTearDown(db.close);
+    final n = await LocalHistoryRetention.sweepPhotoFiles(db, now: now, roots: [root]);
+    expect(banChep.existsSync(), isTrue, reason: 'mốc đã được đặt lại trong lúc quét — bản ghi trỏ tới sắp được lưu');
+    expect(moCoi.existsSync(), isFalse, reason: 'ảnh mồ côi cũ vẫn bị dọn');
+    expect(n, 1);
   });
 }

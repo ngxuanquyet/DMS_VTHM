@@ -127,7 +127,7 @@ class VisitApiService {
     final response = await _apiClient.postMultipart(
       '/dms/visits/$visitId/photos',
       formData: formData,
-    );
+    ).whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     if (response is Map<String, dynamic>) {
       final data = response['data'];

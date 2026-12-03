@@ -40,6 +40,7 @@ import '../../../../../core/utils/string_utils.dart';
 import '../../../data/services/form_suggest_store.dart';
 import '../../../../../core/widgets/voice_input_mic_button.dart';
 import '../../../../../core/utils/photo_watermark_helper.dart';
+import '../../../../../core/utils/photo_temp_files.dart';
 import '../../../../../core/widgets/camera_permission_dialog.dart';
 
 /// Mục ảnh quản lý trạng thái tải lên và hiển thị cục bộ
@@ -2565,12 +2566,16 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       });
 
       // Thực hiện đóng dấu toạ độ và tải lên ngầm
+      Future<void> Function()? discardRaw;
       try {
         final watermarked = await PhotoWatermarkHelper.addWatermark(
           imageFile: File(photo.path),
           locationName: label,
         );
         entry.localPath = watermarked.path;
+        // Ảnh gốc máy ảnh bỏ SAU khi gửi xong (#24407): lúc đó ô ảnh / nháp đã trỏ sang bản gắn watermark từ lâu — xoá
+        // ngay là ô đang vẽ (hoặc nháp đang chép) ảnh gốc báo lỗi. Không chặn bước gửi (app ở nền không có khung hình).
+        discardRaw = () => PhotoTempFiles.deleteUnlessSame(File(photo.path), watermarked);
 
         if (widget.onUploadPhoto != null) {
           final result = await widget.onUploadPhoto!(watermarked);
@@ -2599,6 +2604,8 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             _updateAnswersForImageField(code);
           });
         }
+      } finally {
+        await discardRaw?.call();
       }
     } catch (e) {
       debugPrint('[MarketFormRenderer] Lỗi chụp ảnh: $e');

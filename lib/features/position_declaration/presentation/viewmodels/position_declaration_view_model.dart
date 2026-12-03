@@ -9,6 +9,7 @@ import '../../../../core/map/goong_api_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
+import '../../../../core/utils/photo_temp_files.dart';
 import '../../../../core/utils/string_utils.dart';
 import '../../domain/entities/position_declaration_entity.dart';
 import '../../domain/entities/position_reason_entity.dart';
@@ -187,6 +188,8 @@ class PositionDeclarationViewModel
               ? state.address!
               : 'Khai báo vị trí',
         );
+        // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
+        await PhotoTempFiles.deleteUnlessSame(file, watermarked);
         final updatedPhotos = List<File>.from(state.photos)..add(watermarked);
         state = state.copyWith(
           photos: updatedPhotos,

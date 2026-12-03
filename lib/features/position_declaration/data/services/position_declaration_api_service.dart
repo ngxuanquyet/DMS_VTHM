@@ -50,7 +50,7 @@ class PositionDeclarationApiService {
     final response = await _apiClient.postMultipart(
       '/dms/position-photos',
       formData: formData,
-    );
+    ).whenComplete(() => ImageUploadHelper.discardPrepared(source: file, prepared: preparedFile));
 
     if (response is Map<String, dynamic>) {
       final data = response['data'];

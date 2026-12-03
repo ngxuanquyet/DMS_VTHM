@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/app_database.dart';
 import '../utils/account_key.dart';
+import '../utils/photo_temp_files.dart';
 
 import '../../features/position_declaration/domain/entities/position_declaration_entity.dart';
 import '../../features/visit/data/datasources/visit_local_store.dart';
@@ -198,8 +199,10 @@ class LocalHistoryRetention {
 
   static bool _sweptThisLaunch = false;
 
-  /// Dọn ẢNH TẠM sửa lần cuối quá [photoKeep] — ảnh chụp gốc, `wm_*`, bản nén (ghi cạnh ảnh gốc), ảnh của mục hàng đợi
-  /// đã dọn — ở: thư mục tạm của app (Android cache, iOS Library/Caches) + thư mục tạm hệ thống (iOS tmp/ — image_picker
+  /// LƯỚI AN TOÀN (#24407: luồng chụp / gửi đã tự xoá ảnh trung gian, lượt quét chỉ bắt tệp sót khi app bị tắt giữa chừng
+  /// và ảnh của bản app cũ). Dọn ẢNH TẠM sửa lần cuối quá [photoKeep] — ảnh chụp gốc, `wm_*`, bản nén, ảnh của mục hàng
+  /// đợi đã dọn — ở: thư mục tạm của app (Android cache, iOS Library/Caches) + thư mục làm việc
+  /// [PhotoTempFiles.dirName] + thư mục tạm hệ thống (iOS tmp/ — image_picker
   /// ghi ở đây), cấp ngoài cùng và thư mục con tên UUID (ảnh chọn từ thư viện trên Android: `cache/<uuid>/`) — không quét
   /// sâu hơn (cache của thư viện khác); và ba thư mục ảnh offline. TRỪ tệp bất kỳ chỗ lưu nào của app còn trỏ tới:
   /// hàng đợi, điểm bán trong máy (SQLite) và MỌI giá trị JSON trong SharedPreferences (lịch sử khai báo, lượt viếng
@@ -258,6 +261,9 @@ class LocalHistoryRetention {
     for (final f in candidates) {
       if (referenced.contains(f.path) || referencedNames.contains(p.basename(f.path))) continue;
       try {
+        // Đọc lại mốc ngay trước khi xoá (#24407): tệp được chép / dùng lại trong lúc quét ([OfflinePhotoStore.copyStamped]
+        // đặt mốc BÂY GIỜ) mà lọt danh sách ứng viên trước đó thì giờ đã "mới" — giữ lại.
+        if (!(await f.lastModified()).isBefore(cutoff)) continue;
         await f.delete();
         deleted++;
       } catch (_) {}
@@ -307,7 +313,10 @@ class LocalHistoryRetention {
   static Future<List<Directory>> _photoRoots() async {
     final dirs = <Directory>[];
     try {
-      dirs.add(await getTemporaryDirectory());
+      final tmp = await getTemporaryDirectory();
+      // Thư mục làm việc của bản watermark / bản nén (#24407): luồng tạo ra tự xoá, quét ở đây chỉ bắt tệp sót khi app
+      // bị tắt giữa chừng.
+      dirs.addAll([tmp, Directory(p.join(tmp.path, PhotoTempFiles.dirName))]);
     } catch (_) {}
     // iOS: image_picker ghi ở NSTemporaryDirectory (tmp/), khác getTemporaryDirectory (Library/Caches).
     if (!dirs.any((d) => d.path == Directory.systemTemp.path)) dirs.add(Directory.systemTemp);

@@ -10,6 +10,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
+import '../../../../core/utils/photo_temp_files.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/camera_permission_dialog.dart';
@@ -133,6 +134,8 @@ class _AttendancePhotoCaptureDialogState
         locationName: locName,
         staffName: staffName,
       );
+      // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
+      await PhotoTempFiles.deleteUnlessSame(rawFile, file);
 
       if (isNewPunch) {
         // Luồng chấm công mới: Chỉ lưu file cục bộ, chưa gửi mạng và chưa lưu lịch sử
