@@ -1264,7 +1264,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     // Giữ số giây CẢ khi đóng cửa (đóng cửa được miễn qua isClosed ở dưới, không qua con số): ghi 0 lúc đóng cửa thì đổi
     // lại "mở cửa" lúc ngoại tuyến đọc lại số 0 đó ⇒ mất hẳn thời gian tối thiểu, check-out bị server 422.
     var currentReq = state.requirements;
-    final currentSec = currentReq?.secondsRemaining ?? rules.visit.minDurationMinutes * 60;
+    final currentSec = currentReq?.secondsRemaining ?? _minDurationSecondsByCheckin(rules);
     // Lượt tạo NGOẠI TUYẾN (id âm) chưa có danh sách của server ⇒ tự dựng từ biểu mẫu khảo sát đã lưu trong máy.
     final missingForms = isClosed
         ? <MissingFormEntity>[]
@@ -2362,6 +2362,20 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     if (req == null || req.secondsRemaining <= 0) return req;
     final diff = _targetDoneTime == null ? 0 : _targetDoneTime!.difference(DateTime.now()).inSeconds;
     return req.copyWith(secondsRemaining: diff > 0 ? diff : 0);
+  }
+
+  /// Số giây tối thiểu còn lại khi CHƯA có điều kiện check-out nào (lượt trực tuyến mất mạng ngay sau check-in, chưa nhận
+  /// `seconds_remaining` của server): tính theo giờ check-in như server, không rơi về nguyên thời gian tối thiểu (#25195).
+  /// Đặt luôn [_targetDoneTime] để đồng hồ đếm ngược theo mốc đó.
+  int _minDurationSecondsByCheckin(MobileRules rules) {
+    final minMinutes = rules.visit.minDurationMinutes;
+    _targetDoneTime = restoredMinDurationTarget(
+      checkinAt: state.visitEntity?.checkinAt,
+      savedSecondsRemaining: minMinutes * 60,
+      minDurationMinutes: minMinutes,
+    );
+    final diff = _targetDoneTime == null ? 0 : _targetDoneTime!.difference(DateTime.now()).inSeconds;
+    return diff > 0 ? diff : 0;
   }
 
   void _setupVisitTimer(DateTime? checkinTime) {
