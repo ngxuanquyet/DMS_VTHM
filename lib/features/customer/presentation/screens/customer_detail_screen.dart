@@ -1053,7 +1053,6 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
   Widget _buildContactCard(bool isDark) {
     // Nhóm lặp «Thông tin người liên hệ» của form điểm bán — mỗi người một khối, SĐT kèm nút chép/gọi.
     final contacts = _customer.contacts;
-    final hasEmail = _customer.email != null && _customer.email!.isNotEmpty;
 
     return _buildSectionCard(
       title: 'Thông tin người liên hệ',
@@ -1099,20 +1098,6 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                     ],
                   )
                 : null,
-          ),
-        ],
-        if (hasEmail) ...[
-          const SizedBox(height: 12),
-          _buildInfoRow(
-            label: 'Email',
-            value: _customer.email!,
-            icon: Icons.email_outlined,
-            isDark: isDark,
-            trailing: IconButton(
-              icon: const Icon(Icons.copy_rounded, size: 16),
-              tooltip: 'Sao chép email',
-              onPressed: () => _copyToClipboard(_customer.email!, 'Email'),
-            ),
           ),
         ],
       ],
