@@ -315,6 +315,20 @@ void main() {
       routeVm.updateUserLocation(lat: 21.0287, lng: 105.8524);
       expect(routeVm.state.routeDetail?.dealers.map((d) => d.code).toList(), ['KH-B', 'KH-A', 'KH-C']);
 
+      // Lệch < 200 m (ra vào điểm bán, GPS dao động) ⇒ KHÔNG xếp lại, gốc giữ nguyên.
+      routeVm.updateUserLocation(lat: 21.0300, lng: 105.8524); // ~140 m về phía bắc
+      expect(routeVm.state.userLat, 21.0287);
+
+      // Sang khu khác (gần A hơn B) ⇒ xếp lại.
+      routeVm.updateUserLocation(lat: 21.0379, lng: 105.7900);
+      expect(routeVm.state.routeDetail?.dealers.map((d) => d.code).toList(), ['KH-A', 'KH-B', 'KH-C']);
+
+      // Bấm «Định vị GPS» (force) ⇒ xếp lại dù chỉ lệch vài chục mét.
+      routeVm.updateUserLocation(lat: 21.0287, lng: 105.8524);
+      routeVm.updateUserLocation(lat: 21.0289, lng: 105.8524, force: true);
+      expect(routeVm.state.userLat, 21.0289);
+      expect(routeVm.state.routeDetail?.dealers.map((d) => d.code).toList(), ['KH-B', 'KH-A', 'KH-C']);
+
       // Lọc / tìm kiếm vẫn giữ thứ tự theo khoảng cách.
       routeVm.setSearchTarget(SearchTarget.code);
       routeVm.setSearchQuery('kh-');

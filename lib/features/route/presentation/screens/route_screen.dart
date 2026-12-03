@@ -371,9 +371,10 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
         (mounted ? await locationService.checkAndGetLocation(context) : null);
     if (position == null || !mounted) return;
     ref.invalidate(currentPointProvider);
+    // Người dùng chủ động bấm ⇒ xếp lại theo vị trí mới dù lệch ít (bỏ qua ngưỡng 200 m).
     ref
         .read(routeViewModelProvider.notifier)
-        .updateUserLocation(lat: position.latitude, lng: position.longitude);
+        .updateUserLocation(lat: position.latitude, lng: position.longitude, force: true);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -912,6 +913,10 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     state.selectedVisitStatus,
                                     state.selectedCustomerStatus,
                                     state.selectedCustomerType,
+                                    // Gốc khoảng cách đổi = danh sách vừa xếp lại ⇒ về đầu (không để điểm bán đổi chỗ
+                                    // dưới tay người dùng ở vị trí cuộn cũ).
+                                    state.userLat,
+                                    state.userLng,
                                   ),
                                   padding: const EdgeInsets.fromLTRB(
                                     AppSpacing.marginMobile,

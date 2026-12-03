@@ -333,9 +333,23 @@ class RouteViewModel extends StateNotifier<RouteState> {
     _recomputeRouteDetail();
   }
 
-  void updateUserLocation({required double lat, required double lng}) {
-    state = state.copyWith(userLat: lat, userLng: lng);
-    _recomputeRouteDetail(); // danh sách luôn xếp theo khoảng cách ⇒ có vị trí mới là xếp lại
+  /// Lệch dưới ngưỡng này so với gốc đang xếp thì KHÔNG xếp lại danh sách (chủ hệ thống chốt 03/12/2026, viết cứng):
+  /// ra vào một điểm bán / GPS dao động vài mét không đảo thứ tự dưới tay nhân viên; sang khu khác thì xếp lại.
+  static const double resortMinDistanceM = 200;
+
+  /// Vị trí mới của nhân viên. Danh sách luôn xếp theo khoảng cách tới [RouteState.userLat]/[RouteState.userLng] — gốc
+  /// chỉ đổi (⇒ xếp lại, màn cuộn về đầu) khi chưa có gốc, lệch từ [resortMinDistanceM] trở lên, hoặc [force] (người
+  /// dùng bấm «Định vị GPS»). Gợi ý điểm lân cận luôn dùng vị trí mới.
+  void updateUserLocation({required double lat, required double lng, bool force = false}) {
+    final oldLat = state.userLat;
+    final oldLng = state.userLng;
+    if (force ||
+        oldLat == null ||
+        oldLng == null ||
+        Geolocator.distanceBetween(oldLat, oldLng, lat, lng) >= resortMinDistanceM) {
+      state = state.copyWith(userLat: lat, userLng: lng);
+      _recomputeRouteDetail();
+    }
     checkProximitySuggestion(userLat: lat, userLng: lng);
   }
 
