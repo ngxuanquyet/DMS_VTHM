@@ -161,6 +161,9 @@ class SyncResult {
 /// [authBlocked]: máy chủ không nhận phiên đăng nhập (401 / chưa được cấp quyền app DMS) — lỗi của PHIÊN, không phải
 /// của mục: mục giữ nguyên chờ gửi và cả lô dừng (các mục sau cũng sẽ nhận đúng lỗi đó).
 /// [waitingParent]: mục con chờ cha có mã server — không phải một lần gửi, KHÔNG ăn suất [batchLimit] của lượt.
+/// Câu từ chối của lệnh huỷ lượt ([SyncService._cancelRefusalOf]).
+enum _CancelRefusal { checkedOut, alreadyCancelled }
+
 enum _SyncItemStatus { success, dead, retryable, authBlocked, skipped, waitingParent }
 
 /// Mục con chưa gửi được vì lượt cha chưa có serverId — chờ cha, KHÔNG tính là một lần gửi hỏng (không đếm vào chuỗi lỗi
@@ -1380,38 +1383,16 @@ class SyncService {
 
       debugPrint('[SyncService] Đồng bộ Huỷ lượt thành công cho lượt #$visitId');
     } catch (e) {
-      final raw = e.toString().toLowerCase();
-      // Chỉ câu lỗi NGHIỆP VỤ (422) mới được dò chữ — 403/5xx mà câu lỗi lỡ chứa "đã huỷ" thì không (cùng luật
-      // [_handleErrorByStatus]): đánh nhầm là lượt hiện "đã huỷ" trong máy trong khi vẫn mở trên server.
-      final rule = e is AppException && e.statusCode == 422;
-      // Server đã CHECK-OUT lượt (VisitService::cancel: "đã check-out rồi, không huỷ được nữa"): lệnh huỷ xong việc nhưng
-      // lượt KHÔNG bị huỷ — không ghi "đã huỷ"; gỡ dấu huỷ máy ghi lúc bấm huỷ ngoại tuyến để lần tải tuyến (sau lượt gửi
-      // thành công) ghi được bản đã check-out của server (bản huỷ trong máy không bị bản server đè — saveVisits) (#25195).
-      if (rule &&
-          (raw.contains('đã check out') ||
-              raw.contains('đã checkout') ||
-              raw.contains('đã check-out') ||
-              raw.contains('không hủy được nữa') ||
-              raw.contains('không huỷ được nữa') ||
-              raw.contains('không hủy được') ||
-              raw.contains('không huỷ được') ||
-              raw.contains('already checked out') ||
-              raw.contains('cannot be cancelled'))) {
-        try {
-          await _visitStoreOf(entry).clearCancelled(visitId, clientUuid: entry.parentUuid);
-        } catch (_) {}
+      final refusal = _cancelRefusalOf(e);
+      // Server đã ĐÓNG (check-out) lượt — lệnh huỷ xong việc nhưng lượt KHÔNG bị huỷ (#25195).
+      if (refusal == _CancelRefusal.checkedOut) {
+        await _restoreClosedVisit(entry, visitId);
         await _db.markDone(entry.id);
         debugPrint('[SyncService] Lượt #$visitId đã check-out trên server, không huỷ được — bỏ lệnh huỷ, giữ lượt đã check-out.');
         return;
       }
-      // Server idempotent (§3.4): Nếu server báo "đã bị huỷ" / "đã huỷ" / "đã đóng", coi là thành công
-      if ((rule &&
-              (raw.contains('đã bị huỷ') ||
-                  raw.contains('đã huỷ') ||
-                  raw.contains('đã bị hủy') ||
-                  raw.contains('đã hủy') ||
-                  raw.contains('already cancelled') ||
-                  raw.contains('already closed'))) ||
+      // Server idempotent (§3.4): server báo lượt đã huỷ, hoặc 404 lượt không còn ⇒ coi là thành công.
+      if (refusal == _CancelRefusal.alreadyCancelled ||
           // Mã HTTP, KHÔNG dò chuỗi '404': câu lỗi mạng mang mã tra cứu hex ngẫu nhiên có thể chứa '404' (#24698 vòng 4).
           // 404 trang của proxy (Traefik lúc nạp lại ingress) KHÔNG phải "lượt không còn" (rà soát 24/11/2026).
           (e is AppException && e.statusCode == 404 && e.code != nonApiResponseCode)) {
@@ -1429,6 +1410,71 @@ class SyncService {
         return;
       }
       rethrow;
+    }
+  }
+
+  /// Phân loại câu từ chối của lệnh huỷ lượt — MỘT nơi cho cả [_syncCancelVisit] lẫn luật chung [_handleErrorByStatus]
+  /// (hai danh sách cụm từ lệch nhau là một ca bị coi "xong" mà không xử lý trạng thái lượt, #25195). Chỉ câu lỗi NGHIỆP VỤ
+  /// (422) mới được dò chữ — 403/5xx lỡ chứa "đã huỷ" thì không: đánh nhầm là lượt hiện "đã huỷ" trong khi vẫn mở trên server.
+  /// Xét "đã check-out" TRƯỚC: câu của server là "đã check-out rồi, không huỷ được nữa" (VisitService::cancel).
+  static _CancelRefusal? _cancelRefusalOf(Object e) {
+    if (e is! AppException || e.statusCode != 422) return null;
+    final raw = e.toString().toLowerCase();
+    const checkedOut = [
+      'đã check out', 'đã checkout', 'đã check-out', 'đã đóng', 'không hủy được', 'không huỷ được',
+      'already checked out', 'cannot be cancelled',
+    ];
+    const cancelled = ['đã bị huỷ', 'đã huỷ', 'đã bị hủy', 'đã hủy', 'already cancelled', 'already closed'];
+    if (checkedOut.any(raw.contains)) return _CancelRefusal.checkedOut;
+    if (cancelled.any(raw.contains)) return _CancelRefusal.alreadyCancelled;
+    return null;
+  }
+
+  /// Lệnh huỷ tới lượt server ĐÃ check-out: ghi bản ĐÃ ĐÓNG vào máy — KHÔNG chỉ gỡ dấu huỷ (không có giờ check-out thì lượt
+  /// đọc là "đang viếng thăm"). Lấy bản server (danh sách lượt của ngày đó); không tải được ⇒ đánh dấu đã đóng bằng giờ
+  /// máy, lần tải tuyến sau ghi đè bằng bản server (không còn dấu huỷ chặn [VisitLocalStore.saveVisits]). Báo tuyến ngay —
+  /// lượt gửi có chủ đích (trước check-in) không tải lại tuyến.
+  Future<void> _restoreClosedVisit(SyncQueueEntry entry, int visitId) async {
+    try {
+      final store = _visitStoreOf(entry);
+      final uuid = (entry.parentUuid?.isNotEmpty ?? false) ? entry.parentUuid : null;
+      bool same(VisitEntity v) => v.id == visitId || (uuid != null && v.clientUuid == uuid);
+      VisitEntity? local;
+      for (final v in await store.getAll()) {
+        if (same(v)) {
+          local = v;
+          break;
+        }
+      }
+      final day = local?.visitDate ??
+          (local?.checkinAt == null ? null : local!.checkinAt!.toIso8601String().substring(0, 10));
+      VisitEntity? closed;
+      try {
+        final list = await _ref.read(visitApiServiceProvider).getMyVisits(dateFrom: day, dateTo: day);
+        for (final v in list) {
+          if (v.id == visitId && v.checkoutAt != null) {
+            closed = v.copyWith(clientUuid: v.clientUuid ?? local?.clientUuid);
+            break;
+          }
+        }
+      } catch (e) {
+        debugPrint('[SyncService] Không tải được lượt #$visitId đã check-out: $e');
+      }
+      if (closed == null && local != null) {
+        final json = {...local.toJson(), 'cancelled_at': null};
+        json['checkout_at'] ??= DateTime.now().toIso8601String();
+        closed = VisitEntity.fromJson(json);
+      }
+      if (closed == null) return;
+      await store.saveVisit(closed);
+      await store.clearActiveIf(visitId, uuid);
+      if (_isCurrentOwner(entry)) {
+        try {
+          _ref.read(routeViewModelProvider.notifier).replaceVisitLocally(closed);
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('[SyncService] Lỗi ghi lượt #$visitId đã check-out vào máy: $e');
     }
   }
 
@@ -1922,9 +1968,11 @@ class SyncService {
     // 1. §9: Nếu nhận 422 "đã check-out rồi" hoặc "đã đóng" -> Coi là THÀNH CÔNG để dọn hàng đợi
     // CHỈ cho check-out / huỷ lượt (đóng lượt hai lần là cùng kết quả). Mục khác (điểm bán, phiếu, ảnh…) mà câu
     // lỗi lỡ chứa cụm này ("Tuyến đã đóng", nhãn tự do…) thì bị nuốt thành "đã gửi" — mất dữ liệu không báo.
+    // Lệnh huỷ KHÔNG đi luật này: [_syncCancelVisit] tự phân loại 422 ([_cancelRefusalOf]) và ghi trạng thái lượt — coi là
+    // xong ở đây là bỏ qua bước đó (#25195).
     if (statusCode == 422 &&
         entry.entity == 'visit' &&
-        (entry.op == 'checkout' || entry.op == 'cancel') &&
+        entry.op == 'checkout' &&
         (errorMsg.contains('đã check-out rồi') || errorMsg.contains('đã đóng'))) {
       debugPrint('[SyncService] Mục #${entry.id} nhận 422 (đã check-out rồi) -> Coi là thành công (§9).');
       await _db.markDone(entry.id);

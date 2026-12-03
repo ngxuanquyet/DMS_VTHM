@@ -195,6 +195,18 @@ class RouteViewModel extends StateNotifier<RouteState> {
     _recomputeRouteDetail();
   }
 
+  /// Thay bản lượt [visit] trong danh sách hôm nay (vd lệnh huỷ ngoại tuyến tới lượt server ĐÃ check-out — #25195): bản trong
+  /// máy đang mang dấu "đã huỷ" của lần bấm. Là lượt đang mở mà bản mới đã đóng ⇒ bỏ lượt đang mở.
+  void replaceVisitLocally(VisitEntity visit) {
+    if (!mounted) return;
+    final clearActive = !visit.isOpen && state.activeVisit != null && isSameVisit(state.activeVisit!, visit);
+    state = state.copyWith(
+      todayVisits: state.todayVisits.map((v) => isSameVisit(v, visit) ? visit : v).toList(),
+      clearActiveVisit: clearActive,
+    );
+    _recomputeRouteDetail();
+  }
+
   void markVisitCancelledLocally(int visitId, {String? clientUuid}) {
     if (!mounted) return;
     final updatedVisits = state.todayVisits.map((v) {

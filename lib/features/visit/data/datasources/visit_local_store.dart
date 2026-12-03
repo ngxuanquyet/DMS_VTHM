@@ -274,16 +274,6 @@ class VisitLocalStore {
     } catch (_) {}
   }
 
-  /// Gỡ dấu "đã huỷ" máy tự ghi cho lượt [visitId] / [clientUuid] — server từ chối lệnh huỷ vì lượt ĐÃ check-out (#25195):
-  /// còn dấu thì bản server không bao giờ đè được ([saveVisits]), lượt hiện "đã huỷ" mãi.
-  Future<void> clearCancelled(int visitId, {String? clientUuid}) {
-    final uuid = (clientUuid?.isNotEmpty ?? false) ? clientUuid : null;
-    return updateVisit(
-      (v) => v.isCancelled && ((visitId > 0 && v.id == visitId) || (uuid != null && v.clientUuid == uuid)),
-      (v) => VisitEntity.fromJson({...v.toJson(), 'cancelled_at': null}),
-    );
-  }
-
   /// Ghi "đã huỷ" cho lượt [visitId] / [clientUuid] trong máy (+ dọn lượt đang mở nếu chính là nó) — trọn MỘT đoạn đồng bộ
   /// (đổi chủ chen giữa hai bước thì lượt đang mở đã dọn mà lịch sử vẫn "chưa huỷ").
   Future<void> markCancelled(int visitId, {String? clientUuid}) async {

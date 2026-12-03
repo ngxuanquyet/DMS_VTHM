@@ -134,14 +134,28 @@ void main() {
   });
 
   group('5. lệnh huỷ ngoại tuyến tới lượt server ĐÃ check-out', () {
-    Future<VisitEntity> run(int status, String message) async {
-      await setUpSync((o) async => _json({'success': false, 'message': message}, status));
+    const serverCheckout = '2026-12-03T10:15:00+07:00';
+    Future<VisitEntity> run(int status, String message, {bool listFails = false}) async {
+      await setUpSync((o) async {
+        if (o.method == 'GET' && o.path.startsWith('/dms/visits/mine')) {
+          if (listFails) return _json({'success': false, 'message': 'lỗi'}, 500);
+          return _json({
+            'success': true,
+            'data': [
+              {'id': 901, 'customer_id': 101, 'customer_name': 'Đại lý A', 'visit_date': '2026-12-03',
+                'checkin_at': '2026-12-03T09:55:00+07:00', 'checkout_at': serverCheckout},
+            ],
+          });
+        }
+        return _json({'success': false, 'message': message}, status);
+      });
       final now = DateTime.now();
       // Lúc bấm huỷ ngoại tuyến máy đã ghi "đã huỷ" (RouteViewModel.cancelVisit).
       await const VisitLocalStore(1).saveVisit(VisitEntity(
         id: 901,
         customerId: 101,
         customerName: 'Đại lý A',
+        visitDate: '2026-12-03',
         checkinAt: now.subtract(const Duration(minutes: 20)),
         cancelledAt: now,
         cancelledAtRaw: now.toIso8601String(),
@@ -153,9 +167,24 @@ void main() {
       return (await const VisitLocalStore(1).getAll()).singleWhere((v) => v.id == 901);
     }
 
-    test('422 "đã check-out rồi, không huỷ được nữa" ⇒ KHÔNG ghi huỷ, gỡ dấu huỷ trong máy', () async {
+    test('422 "đã check-out rồi, không huỷ được nữa" ⇒ ghi bản ĐÃ CHECK-OUT của server, không huỷ, không "đang mở"', () async {
       final v = await run(422, 'Lượt viếng thăm này đã check-out rồi, không huỷ được nữa.');
-      expect(v.isCancelled, isFalse, reason: 'server đã check-out — bản server phải đè được bản trong máy');
+      expect(v.isCancelled, isFalse);
+      expect(v.isOpen, isFalse);
+      expect(v.checkoutAtRaw, serverCheckout);
+    });
+
+    test('không tải được lượt từ server ⇒ vẫn đánh dấu đã đóng trong máy, không thành "đang mở"', () async {
+      final v = await run(422, 'This visit was already checked out, it cannot be cancelled.', listFails: true);
+      expect(v.isCancelled, isFalse);
+      expect(v.isOpen, isFalse);
+      expect(v.checkoutAt, isNotNull);
+    });
+
+    test('422 "đã đóng" (luật chung) cũng đi cùng bộ phân loại — không để dấu huỷ trong máy', () async {
+      final v = await run(422, 'Lượt viếng thăm đã đóng.');
+      expect(v.isCancelled, isFalse);
+      expect(v.isOpen, isFalse);
     });
 
     test('404 (lượt không còn) ⇒ vẫn coi là đã huỷ như cũ', () async {
