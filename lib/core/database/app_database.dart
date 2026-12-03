@@ -194,15 +194,17 @@ class AppDatabase extends _$AppDatabase {
             if (!cols.any((r) => r.read<String>('name') == 'address_unaccent')) {
               await m.addColumn(localCustomers, localCustomers.addressUnaccent);
             }
-            // Điền cho dòng cũ — SQLite không có hàm bỏ dấu ⇒ tính bằng Dart, ghi trong một giao dịch (đang ở trong
-            // giao dịch nâng cấp). customSelect: chỉ đọc đúng cột cần, không phụ thuộc định nghĩa bảng của schema sau.
+            // Điền cho dòng cũ — SQLite không có hàm bỏ dấu ⇒ tính bằng Dart, ghi MỘT lô (2.000 điểm bán, mỗi câu tự commit
+            // là hàng nghìn lần ghi đĩa lúc mở app). customSelect: chỉ đọc đúng cột cần, không phụ thuộc bảng của schema sau.
             final rows = await customSelect('SELECT client_uuid, address FROM local_customers').get();
-            for (final r in rows) {
-              await customStatement(
-                'UPDATE local_customers SET address_unaccent = ? WHERE client_uuid = ?',
-                [StringUtils.toUnaccentedLower(r.read<String>('address')), r.read<String>('client_uuid')],
-              );
-            }
+            await batch((b) {
+              for (final r in rows) {
+                b.customStatement(
+                  'UPDATE local_customers SET address_unaccent = ? WHERE client_uuid = ?',
+                  [StringUtils.toUnaccentedLower(r.read<String>('address')), r.read<String>('client_uuid')],
+                );
+              }
+            });
           }
         },
       );
