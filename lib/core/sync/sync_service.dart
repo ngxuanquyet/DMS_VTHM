@@ -2024,6 +2024,18 @@ class SyncService {
       return _SyncItemStatus.dead;
     }
 
+    // Chờ lượt / điểm bán cha có mã server: KHÔNG phải một lần gửi hỏng ⇒ không tăng attempts, không lùi lịch kiểu lỗi
+    // (lùi tới 300 giây thì cha xong rồi con vẫn nằm chờ). Tới hạn ngay — lượt kế (sau khi cha lên) gửi luôn (#25195).
+    if (parentPending) {
+      await _db.reschedule(
+        entry.id,
+        nextAttemptAt: DateTime.now().millisecondsSinceEpoch,
+        attempts: entry.attempts,
+        error: errorMsg,
+      );
+      return _SyncItemStatus.retryable;
+    }
+
     // 4. Phân loại lỗi 408 / 429 / 5xx hoặc Lỗi mạng (statusCode == null):
     // -> LỖI MẠNG / LỖI SERVER TẠM THỜI (Transient / Network Error)
     // -> RETRY: Exponential Backoff kèm Jitter ±20%

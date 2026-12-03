@@ -82,4 +82,18 @@ void main() {
     await sync();
     expect(bodies.single['queued_seconds'], inInclusiveRange(600, 610));
   });
+
+  test('2. mục con chờ lượt cha KHÔNG tăng attempts, không lùi lịch kiểu lỗi', () async {
+    await setUpSync((o) async => _json({'success': false, 'message': 'bảo trì'}, 503));
+    await enqueue('visit', 'create', 'v1', {'customer_id': 101});
+    final formId = await enqueue('form_submission', 'create', 'f1', {'config_id': 1, 'visit_id': -1, 'answers': {}}, parent: 'v1');
+    await sync();
+    final form = (await db.getEntryById(formId))!;
+    expect(form.state, 'pending');
+    expect(form.attempts, 0, reason: 'chờ cha không phải một lần gửi hỏng');
+    expect(form.nextAttemptAt ?? 0, lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch),
+        reason: 'cha xong là gửi được ngay ở lượt kế, không chờ tới 300 giây');
+    // Lượt cha vẫn lùi lịch theo lỗi thật của nó.
+    expect((await db.getEntryByClientUuid('v1'))!.attempts, 1);
+  });
 }
