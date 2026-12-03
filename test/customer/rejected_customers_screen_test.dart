@@ -381,7 +381,6 @@ void main() {
                 children: [
                   Positioned.fill(
                     child: RouteCircularMenu(
-                      onSortByDistance: () {},
                       onSync: () {},
                       onSendOfflineData: () {},
                       onAddCustomer: () {},
@@ -448,7 +447,6 @@ void main() {
                 children: [
                   Positioned.fill(
                     child: RouteCircularMenu(
-                      onSortByDistance: () {},
                       onSync: () {},
                       onSendOfflineData: () {},
                       onAddCustomer: () {},
@@ -499,7 +497,6 @@ void main() {
                 children: [
                   Positioned.fill(
                     child: RouteCircularMenu(
-                      onSortByDistance: () {},
                       onSync: () {},
                       onSendOfflineData: () {},
                       onAddCustomer: () {},

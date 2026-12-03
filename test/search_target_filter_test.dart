@@ -299,6 +299,28 @@ void main() {
         ..customers = [sampleCustomerA, sampleCustomerB, sampleCustomerC];
     });
 
+    test('Danh sách tuyến LUÔN xếp theo khoảng cách khi có vị trí — không cần bật (03/12/2026)', () async {
+      // Ở Hà Nội (Hồ Gươm). B gần nhất, A xa hơn, C không có toạ độ ⇒ xuống cuối.
+      final a = sampleCustomerA.copyWith(id: 11, code: 'KH-A', lat: 21.0379, lng: 105.7827); // ~7,5 km
+      final b = sampleCustomerA.copyWith(id: 12, code: 'KH-B', lat: 21.0245, lng: 105.8412); // ~1,1 km
+      final c = sampleCustomerA.copyWith(id: 13, code: 'KH-C'); // không toạ độ
+      repo.customers = [c, a, b];
+      final routeVm = RouteViewModel(
+        customerRepository: repo,
+        getRouteDetailUseCase: FakeGetRouteDetailUseCase(),
+        getTodayVisitsUseCase: FakeGetTodayVisitsUseCase(),
+      );
+      await routeVm.loadRouteDetail();
+
+      routeVm.updateUserLocation(lat: 21.0287, lng: 105.8524);
+      expect(routeVm.state.routeDetail?.dealers.map((d) => d.code).toList(), ['KH-B', 'KH-A', 'KH-C']);
+
+      // Lọc / tìm kiếm vẫn giữ thứ tự theo khoảng cách.
+      routeVm.setSearchTarget(SearchTarget.code);
+      routeVm.setSearchQuery('kh-');
+      expect(routeVm.state.routeDetail?.dealers.map((d) => d.code).toList(), ['KH-B', 'KH-A', 'KH-C']);
+    });
+
     test('RouteViewModel applies SearchTarget to route dealers', () async {
       final routeVm = RouteViewModel(
         customerRepository: repo,

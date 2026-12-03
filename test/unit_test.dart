@@ -523,17 +523,13 @@ void main() {
   });
 
   group('Route Circular Menu & Distance Sorting Tests', () {
-    test('RouteState copyWith toggles isSortedByDistance and coordinates accurately', () {
+    test('RouteState copyWith giữ toạ độ nhân viên (danh sách luôn xếp theo khoảng cách tới điểm này)', () {
       const state = RouteState();
-      expect(state.isSortedByDistance, isFalse);
+      expect(state.userLat, isNull);
 
-      final sorted = state.copyWith(isSortedByDistance: true, userLat: 21.3093, userLng: 105.6049);
-      expect(sorted.isSortedByDistance, isTrue);
-      expect(sorted.userLat, 21.3093);
-      expect(sorted.userLng, 105.6049);
-
-      final toggledBack = sorted.copyWith(isSortedByDistance: false);
-      expect(toggledBack.isSortedByDistance, isFalse);
+      final located = state.copyWith(userLat: 21.3093, userLng: 105.6049);
+      expect(located.userLat, 21.3093);
+      expect(located.userLng, 105.6049);
     });
   });
 }

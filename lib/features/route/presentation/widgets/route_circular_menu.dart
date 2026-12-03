@@ -27,14 +27,12 @@ class CircularMenuItem {
 
 /// Circular Radial Floating Menu cho màn Tuyến (RouteScreen)
 class RouteCircularMenu extends ConsumerStatefulWidget {
-  final VoidCallback onSortByDistance;
   final VoidCallback onSync;
   final VoidCallback onSendOfflineData;
   final VoidCallback onAddCustomer;
   final VoidCallback onRefreshGps;
   final VoidCallback? onOpenRejected;
   final VoidCallback? onToggleMapView;
-  final bool isSortedByDistance;
   final bool isMapView;
   final int pendingOfflineCount;
   final int? rejectedCount;
@@ -44,14 +42,12 @@ class RouteCircularMenu extends ConsumerStatefulWidget {
 
   const RouteCircularMenu({
     super.key,
-    required this.onSortByDistance,
     required this.onSync,
     required this.onSendOfflineData,
     required this.onAddCustomer,
     required this.onRefreshGps,
     this.onOpenRejected,
     this.onToggleMapView,
-    this.isSortedByDistance = false,
     this.isMapView = false,
     this.pendingOfflineCount = 0,
     this.rejectedCount,
@@ -209,16 +205,6 @@ class _RouteCircularMenuState extends ConsumerState<RouteCircularMenu>
         onTap: () {
           _close();
           widget.onSync();
-        },
-      ),
-      CircularMenuItem(
-        label: widget.isSortedByDistance ? 'Hủy xếp cự ly' : 'Sắp xếp cự ly',
-        icon: Icons.near_me_rounded,
-        color: widget.isSortedByDistance ? const Color(0xFF0284C7) : const Color(0xFF64748B),
-        isActive: widget.isSortedByDistance,
-        onTap: () {
-          _close();
-          widget.onSortByDistance();
         },
       ),
       if (widget.onToggleMapView != null)

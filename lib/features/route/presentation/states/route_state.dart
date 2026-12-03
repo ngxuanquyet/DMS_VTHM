@@ -23,7 +23,7 @@ class RouteState {
   final int selectedTab; // 0: Danh sách, 1: Bản đồ
   final String? selectedDealerId;
   final String? errorMessage;
-  final bool isSortedByDistance;
+  /// Vị trí nhân viên — danh sách điểm bán LUÔN xếp theo khoảng cách tới điểm này; chưa có thì giữ thứ tự tuyến.
   final double? userLat;
   final double? userLng;
   final VisitEntity? activeVisit;
@@ -45,7 +45,6 @@ class RouteState {
     this.selectedTab = 0,
     this.selectedDealerId,
     this.errorMessage,
-    this.isSortedByDistance = false,
     this.userLat,
     this.userLng,
     this.activeVisit,
@@ -99,7 +98,6 @@ class RouteState {
     int? selectedTab,
     String? selectedDealerId,
     String? errorMessage,
-    bool? isSortedByDistance,
     double? userLat,
     double? userLng,
     VisitEntity? activeVisit,
@@ -130,7 +128,6 @@ class RouteState {
       selectedTab: selectedTab ?? this.selectedTab,
       selectedDealerId: selectedDealerId ?? this.selectedDealerId,
       errorMessage: errorMessage,
-      isSortedByDistance: isSortedByDistance ?? this.isSortedByDistance,
       userLat: userLat ?? this.userLat,
       userLng: userLng ?? this.userLng,
       activeVisit: clearActiveVisit ? null : (activeVisit ?? this.activeVisit),

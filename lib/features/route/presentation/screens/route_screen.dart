@@ -18,7 +18,6 @@ import '../../../../core/widgets/sync_progress.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_dialog.dart';
 import '../../../../core/widgets/app_loading.dart';
-import '../../../../core/widgets/app_snackbar.dart';
 import '../states/route_state.dart';
 import '../viewmodels/route_view_model.dart';
 import '../widgets/route_circular_menu.dart';
@@ -168,70 +167,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
     _searchFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  Future<void> _handleSortByDistance() async {
-    final vm = ref.read(routeViewModelProvider.notifier);
-    final state = ref.read(routeViewModelProvider);
-
-    if (state.isSortedByDistance) {
-      vm.toggleSortByDistance();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã khôi phục thứ tự mặc định của tuyến.'),
-            duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      return;
-    }
-
-    // Nếu chưa có vị trí GPS -> lấy vị trí hiện tại
-    final livePoint = ref.read(currentPointProvider).value;
-    double? lat = livePoint?.lat;
-    double? lng = livePoint?.lng;
-
-    if (lat == null || lng == null) {
-      final pos = await ref
-          .read(locationServiceProvider)
-          .checkAndGetLocation(context);
-      if (pos != null) {
-        lat = pos.latitude;
-        lng = pos.longitude;
-        ref.invalidate(currentPointProvider);
-      }
-    }
-
-    if (lat != null && lng != null) {
-      vm.toggleSortByDistance(userLat: lat, userLng: lng);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text('Đã sắp xếp điểm bán theo khoảng cách gần nhất!'),
-                ),
-              ],
-            ),
-            backgroundColor: Color(0xFF0284C7),
-            duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } else {
-      if (mounted) {
-        AppSnackBar.showError(
-          context,
-          'Không thể lấy tọa độ GPS để tính khoảng cách.',
-        );
-      }
-    }
   }
 
   Future<void> _handleSync() async {
@@ -581,7 +516,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                                           ),
                                                     ),
                                                   ),
-                                                  if (state.isSortedByDistance) ...[
+                                                  if (state.userLat != null && state.userLng != null) ...[
                                                     const SizedBox(width: 6),
                                                     Container(
                                                       padding: const EdgeInsets.symmetric(
@@ -977,7 +912,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     state.selectedVisitStatus,
                                     state.selectedCustomerStatus,
                                     state.selectedCustomerType,
-                                    state.isSortedByDistance,
                                   ),
                                   padding: const EdgeInsets.fromLTRB(
                                     AppSpacing.marginMobile,
@@ -1018,7 +952,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
           // Circular Radial Menu overlay
           Positioned.fill(
             child: RouteCircularMenu(
-              onSortByDistance: _handleSortByDistance,
               onSync: _handleSync,
               onSendOfflineData: _handleSendOfflineData,
               onAddCustomer: _handleAddCustomer,
@@ -1029,7 +962,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                 if (!_isMapView) _selectedDealerOnMap = null;
                 _mapCardHeight = null;
               }),
-              isSortedByDistance: state.isSortedByDistance,
               isMapView: _isMapView,
               pendingOfflineCount: pendingOfflineCount,
               isSyncing: state.status == RouteStatus.loading,

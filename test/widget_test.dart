@@ -106,7 +106,6 @@ void main() {
               children: [
                 Positioned.fill(
                   child: RouteCircularMenu(
-                    onSortByDistance: () {},
                     onSync: () {},
                     onSendOfflineData: () {},
                     onAddCustomer: () {},
@@ -130,8 +129,9 @@ void main() {
     expect(find.text('Thêm điểm bán'), findsOneWidget);
     expect(find.text('Gửi dữ liệu'), findsOneWidget);
     expect(find.text('Đồng bộ tuyến'), findsOneWidget);
-    expect(find.text('Sắp xếp cự ly'), findsOneWidget);
     expect(find.text('Định vị GPS'), findsOneWidget);
+    // Danh sách luôn xếp theo khoảng cách ⇒ không còn nút bật/tắt (03/12/2026).
+    expect(find.textContaining('cự ly'), findsNothing);
 
     // Tap backdrop to close
     await tester.tapAt(const Offset(10, 10));
@@ -140,7 +140,7 @@ void main() {
     expect(find.byIcon(Icons.widgets_rounded), findsOneWidget);
 
     // Reopen and tap an item callback
-    bool sortClicked = false;
+    bool syncClicked = false;
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -149,8 +149,7 @@ void main() {
               children: [
                 Positioned.fill(
                   child: RouteCircularMenu(
-                    onSortByDistance: () => sortClicked = true,
-                    onSync: () {},
+                    onSync: () => syncClicked = true,
                     onSendOfflineData: () {},
                     onAddCustomer: () {},
                     onRefreshGps: () {},
@@ -165,10 +164,10 @@ void main() {
     await tester.tap(find.byIcon(Icons.widgets_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Sắp xếp cự ly'));
+    await tester.tap(find.text('Đồng bộ tuyến'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(sortClicked, isTrue);
+    expect(syncClicked, isTrue);
   });
 
   testWidgets('CustomerScreen renders floating circular menu and expands options', (WidgetTester tester) async {
@@ -499,7 +498,6 @@ void main() {
               children: [
                 Positioned.fill(
                   child: RouteCircularMenu(
-                    onSortByDistance: () {},
                     onSync: () {},
                     onSendOfflineData: () {},
                     onAddCustomer: () {},
