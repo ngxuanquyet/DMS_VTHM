@@ -3287,12 +3287,15 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       try {
         final isOnline = ref!.read(connectivityProvider).isOnline;
         if (isOnline) {
-          // Lượt gửi đang chạy thì syncQueue trả về rỗng ngay ⇒ CHỜ nó xong trước rồi mới ép gửi. Ép gửi có TRẦN thời gian:
-          // cuối ngày hàng trăm mục + sóng yếu làm nút xoay nhiều phút (#24698 vòng 4, V2) — hết trần thì lượt gửi chạy tiếp
-          // ở nền, check-out đi hàng đợi (bước 3).
+          // CHỜ lượt gửi đang chạy xong trước rồi mới ép gửi. Ép gửi có TRẦN thời gian: cuối ngày hàng trăm mục + sóng yếu
+          // làm nút xoay nhiều phút (#24698 vòng 4, V2) — hết trần thì lượt gửi chạy tiếp ở nền, check-out đi hàng đợi
+          // (bước 3). Hết trần chờ mà vẫn còn lượt chạy ⇒ KHÔNG xếp lượt force (syncQueue force chờ lượt đó — lượt force mồ
+          // côi chạy sau khi nút đã bỏ cuộc, #25195).
           final sync = ref!.read(syncServiceProvider);
           await sync.waitUntilIdle().timeout(visitChildFlushTimeout, onTimeout: () {});
-          await sync.syncQueue(force: true).timeout(visitChildFlushTimeout, onTimeout: () => const SyncResult());
+          if (!sync.isSyncing) {
+            await sync.syncQueue(force: true).timeout(visitChildFlushTimeout, onTimeout: () => const SyncResult());
+          }
           final db = ref!.read(appDatabaseProvider);
           final entry = await db.getEntryByClientUuid(_sessionClientUuid);
           if (entry != null && entry.serverId != null && entry.serverId! > 0) {

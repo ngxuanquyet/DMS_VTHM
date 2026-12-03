@@ -176,4 +176,29 @@ void main() {
     await sync();
     expect((await db.getEntryById(doc))!.state, 'done');
   });
+
+  test('3b. bấm «Gửi dữ liệu ngay» nhiều lần lúc đang chạy ⇒ GỘP thành MỘT lượt force sau lượt hiện tại', () async {
+    final gate = Completer<void>();
+    final adapter = await setUpSync((o) async {
+      if (!gate.isCompleted) await gate.future;
+      final body = Map<String, dynamic>.from(o.data as Map);
+      // f2 luôn lỗi tạm ⇒ mỗi lượt force (bỏ qua lịch thử lại) gửi lại nó một lần — đếm được số lượt force.
+      return body['client_uuid'] == 'f2'
+          ? _json({'success': false, 'message': 'bảo trì'}, 503)
+          : _json({'success': true, 'data': {'id': 1}});
+    });
+    await enqueue('form_submission', 'create', 'f1', {'config_id': 1, 'visit_id': 901, 'answers': {}});
+    final running = sync();
+    while (adapter.calls.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await enqueue('form_submission', 'create', 'f2', {'config_id': 1, 'visit_id': 901, 'answers': {}});
+    final presses = [sync(), sync(), sync()];
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    gate.complete();
+    await running;
+    await Future.wait(presses);
+    final f2Sends = adapter.calls.where((o) => (o.data as Map)['client_uuid'] == 'f2').length;
+    expect(f2Sends, 1, reason: 'ba lần bấm chỉ sinh MỘT lượt force');
+  });
 }
