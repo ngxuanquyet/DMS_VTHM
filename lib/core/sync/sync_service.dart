@@ -1454,6 +1454,7 @@ class SyncService {
       final queuedSec = SystemClock.calculateQueuedSeconds(
         createdElapsedMs: entry.createdElapsed,
         entryBootId: entry.bootId,
+        wallFallbackCreatedAtMs: _tapWallMs(payload, entry), // máy khởi động lại ⇒ theo giờ máy, như check-in (#25195)
       );
       if (queuedSec != null) body['queued_seconds'] = queuedSec;
     }
