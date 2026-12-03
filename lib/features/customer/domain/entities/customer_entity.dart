@@ -339,8 +339,12 @@ class CustomerEntity {
   bool contactTextMatches(String query) => contacts.any((c) =>
       StringUtils.toUnaccentedLower(c.name).contains(query) || StringUtils.toUnaccentedLower(c.title).contains(query));
 
-  /// [query] nằm trong SĐT của MỘT người liên hệ bất kỳ — ô tìm kiếm.
-  bool contactPhoneMatches(String query) => contacts.any((c) => c.phone.replaceAll(' ', '').contains(query));
+  /// [query] nằm trong SĐT của MỘT người liên hệ bất kỳ — ô tìm kiếm. Bỏ dấu cách ở CẢ hai phía: nhân viên hay gõ số
+  /// theo nhóm («0977 123») — từ #26289 đây là đường tìm SĐT duy nhất của màn Khách hàng / Tuyến.
+  bool contactPhoneMatches(String query) {
+    final q = query.replaceAll(' ', '');
+    return q.isNotEmpty && contacts.any((c) => c.phone.replaceAll(' ', '').contains(q));
+  }
 
   bool get hasCoordinates => lat != null && lng != null;
 

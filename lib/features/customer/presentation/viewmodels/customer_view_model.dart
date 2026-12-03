@@ -209,12 +209,10 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
       state = state.copyWith(isLoading: true, errorMessage: null);
     }
     try {
-      // Nạp ngầm luôn lấy ĐỦ: từ khoá chỉ lọc phía máy ([filteredCustomersProvider]); lấy tập con theo từ khoá thì xoá ô
-      // tìm kiếm xong danh sách vẫn cụt (setSearchQuery không nạp lại).
-      final customers = await _repository.getCustomers(
-        forceRefresh: isRefresh,
-        query: !silent && state.searchQuery.isNotEmpty ? state.searchQuery : null,
-      );
+      // LUÔN nạp ĐỦ: từ khoá chỉ lọc phía máy ([filteredCustomersProvider] — khớp cả tên/SĐT người liên hệ trong nhóm
+      // lặp, #26289). Lấy tập con theo từ khoá (lọc SQL/API) thì xoá ô tìm kiếm xong danh sách vẫn cụt (setSearchQuery
+      // không nạp lại) và trượt điểm bán chỉ có SĐT trong nhóm.
+      final customers = await _repository.getCustomers(forceRefresh: isRefresh);
       final meta = await _repository.getCustomerMeta(forceRefresh: isRefresh);
 
       List<String> assignedRouteNames = [];

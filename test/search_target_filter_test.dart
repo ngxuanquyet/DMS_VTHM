@@ -15,6 +15,7 @@ import 'package:vthm_dms/features/visit/domain/usecases/visit_usecases.dart';
 
 class MockCustomerRepository implements CustomerRepository {
   List<CustomerEntity> customers = [];
+  final List<String?> queries = [];
 
   @override
   Future<List<CustomerEntity>> getCustomers({
@@ -22,8 +23,10 @@ class MockCustomerRepository implements CustomerRepository {
     int perPage = 200,
     String? query,
     bool forceRefresh = false,
-  }) async =>
-      customers;
+  }) async {
+    queries.add(query);
+    return customers;
+  }
 
   @override
   Future<List<CustomerDynamicColumn>> getDynamicColumns({bool forceRefresh = false}) async => [];
@@ -225,6 +228,15 @@ void main() {
     setUp(() {
       repo = MockCustomerRepository()
         ..customers = [sampleCustomerA, sampleCustomerB, sampleCustomerC];
+    });
+
+    test('#26289: ô tìm kiếm đang có chữ ⇒ màn Khách hàng vẫn nạp ĐỦ (không truyền từ khoá xuống lọc SQL/API)', () async {
+      final vm = CustomerViewModel(repo);
+      vm.setSearchQuery('0977');
+      await vm.loadCustomers();
+      await vm.loadCustomers(isRefresh: true);
+      expect(repo.queries, everyElement(isNull));
+      expect(vm.state.allCustomers.length, 3);
     });
 
     test('Filtering with different SearchTarget in CustomerViewModel', () async {
