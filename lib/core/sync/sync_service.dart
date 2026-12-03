@@ -346,9 +346,19 @@ class SyncService {
   /// Tuân thủ Bất biến §3.3 Luật 4: Duy nhất MỘT tiến trình gửi chạy tại một thời điểm.
   /// Nếu [force] = true: cưỡng chế reset trạng thái stuck, bỏ qua kiểm tra nextAttemptAt (người dùng bấm đồng bộ).
   ///
+  /// Đang có lượt chạy: lời gọi thường bị bỏ qua; lời gọi [force] (người dùng bấm «Gửi dữ liệu ngay») CHỜ lượt đó xong rồi
+  /// chạy lượt của mình — bỏ qua thì lần bấm bị nuốt, mục xếp sau lúc lượt kia nạp lô nằm chờ tới nhịp 60s (#25195). Vẫn chỉ
+  /// MỘT lượt tại một thời điểm: chờ lặp vì lúc thức dậy lượt khác có thể vừa chen vào.
+  ///
   /// Không tính vào kết quả "kéo xuống làm mới" ([RefreshOutcome.untracked]): đẩy hàng đợi không phải tải dữ liệu mới.
-  Future<SyncResult> syncQueue({bool force = false}) =>
-      RefreshOutcome.untracked(() => _syncQueue(force: force));
+  Future<SyncResult> syncQueue({bool force = false}) => RefreshOutcome.untracked(() async {
+        if (force) {
+          while (_isSyncing) {
+            await waitUntilIdle();
+          }
+        }
+        return _syncQueue(force: force);
+      });
 
   /// Chờ lượt gửi đang chạy (nếu có) xong.
   Future<void> waitUntilIdle() async {

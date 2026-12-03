@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -95,5 +96,37 @@ void main() {
         reason: 'cha xong là gửi được ngay ở lượt kế, không chờ tới 300 giây');
     // Lượt cha vẫn lùi lịch theo lỗi thật của nó.
     expect((await db.getEntryByClientUuid('v1'))!.attempts, 1);
+  });
+
+  test('3. «Gửi dữ liệu ngay» lúc đang có lượt chạy: chờ lượt đó xong rồi chạy lượt force, không chạy song song', () async {
+    final gate = Completer<void>();
+    var inFlight = 0;
+    var maxInFlight = 0;
+    final adapter = await setUpSync((o) async {
+      inFlight++;
+      maxInFlight = inFlight > maxInFlight ? inFlight : maxInFlight;
+      try {
+        if (!gate.isCompleted) await gate.future;
+        return _json({'success': true, 'data': {'id': 1}});
+      } finally {
+        inFlight--;
+      }
+    });
+    final first = await enqueue('form_submission', 'create', 'f1', {'config_id': 1, 'visit_id': 901, 'answers': {}});
+    final running = sync();
+    while (adapter.calls.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    // Mục mới xếp SAU khi lượt đang chạy đã nạp lô ⇒ chỉ lượt force mới gửi nó.
+    final second = await enqueue('form_submission', 'create', 'f2', {'config_id': 1, 'visit_id': 901, 'answers': {}});
+    final forced = sync();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    gate.complete();
+    await running;
+    final result = await forced;
+    expect((await db.getEntryById(first))!.state, 'done');
+    expect((await db.getEntryById(second))!.state, 'done', reason: 'lời bấm force không được bị nuốt');
+    expect(result.successCount, 1);
+    expect(maxInFlight, 1, reason: 'không hai lượt gửi song song');
   });
 }
