@@ -7,6 +7,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../errors/app_exceptions.dart' show openVisitErrorCode, openVisitRefOf;
+import '../utils/string_utils.dart';
 
 part 'app_database.g.dart';
 
@@ -67,6 +68,9 @@ class LocalCustomers extends Table {
   IntColumn get regionId => integer().nullable()();
   TextColumn get route => text().withDefault(const Constant('Tuyến mặc định'))();
   TextColumn get address => text()();
+  // Địa chỉ không dấu, chữ thường — tìm ngoại tuyến gõ không dấu theo địa chỉ (§7.4, #25195). Schema 8; nullable để dòng
+  // ghi ngoài [CustomerLocalDataSource] (test, bản cũ) không bắt buộc cột này.
+  TextColumn get addressUnaccent => text().nullable()();
   TextColumn get provinceName => text().nullable()();
   TextColumn get wardName => text().nullable()();
   TextColumn get contactPerson => text()();
@@ -111,7 +115,7 @@ class AppDatabase extends _$AppDatabase {
         super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -182,6 +186,22 @@ class AppDatabase extends _$AppDatabase {
                 ),
                 sentAt: r.readNullable<int>('next_attempt_at') ?? createdAt,
               ));
+            }
+          }
+          if (from < 8) {
+            // Kiểm trước như schema 5: máy hạ cấp rồi nâng lại có thể đã có cột.
+            final cols = await customSelect("SELECT name FROM pragma_table_info('local_customers')").get();
+            if (!cols.any((r) => r.read<String>('name') == 'address_unaccent')) {
+              await m.addColumn(localCustomers, localCustomers.addressUnaccent);
+            }
+            // Điền cho dòng cũ — SQLite không có hàm bỏ dấu ⇒ tính bằng Dart, ghi trong một giao dịch (đang ở trong
+            // giao dịch nâng cấp). customSelect: chỉ đọc đúng cột cần, không phụ thuộc định nghĩa bảng của schema sau.
+            final rows = await customSelect('SELECT client_uuid, address FROM local_customers').get();
+            for (final r in rows) {
+              await customStatement(
+                'UPDATE local_customers SET address_unaccent = ? WHERE client_uuid = ?',
+                [StringUtils.toUnaccentedLower(r.read<String>('address')), r.read<String>('client_uuid')],
+              );
             }
           }
         },
@@ -1228,7 +1248,7 @@ class AppDatabase extends _$AppDatabase {
     return (select(localCustomers)
           ..where((tbl) =>
               isMyCustomer(tbl) &
-              (tbl.nameUnaccent.like(q) | tbl.code.like(q) | tbl.phone.like(q) | tbl.address.like(q)))
+              (tbl.nameUnaccent.like(q) | tbl.code.like(q) | tbl.phone.like(q) | tbl.addressUnaccent.like(q)))
           ..orderBy([
             (tbl) => OrderingTerm(
                   expression: tbl.syncStatus.equals('synced'),
