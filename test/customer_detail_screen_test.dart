@@ -183,7 +183,8 @@ void main() {
     // Verify Contact Info
     expect(find.text('Bà Nguyễn Thị Hương'), findsOneWidget);
     expect(find.text('0988776655'), findsOneWidget);
-    expect(find.text('huongsen@gmail.com'), findsOneWidget);
+    // Email người liên hệ đã bỏ (#26290) — có trong dữ liệu cũ cũng không hiện.
+    expect(find.text('huongsen@gmail.com'), findsNothing);
 
     // Verify Address & Goong Map (bán kính và text "Đã ghim vị trí" đã được bỏ, thay bằng Goong Map với các chế độ xem)
     expect(find.text('Số 123 Đường Cầu Diễn, Bắc Từ Liêm, Hà Nội'), findsOneWidget);
