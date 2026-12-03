@@ -49,6 +49,10 @@ final syncServiceProvider = Provider<SyncService>((ref) {
 /// hoặc lượt đổi mạng gửi ngay, không phải chờ hết khoảng này.
 const Duration authBlockedRetryDelay = Duration(minutes: 1);
 
+/// Mục con chờ lượt / điểm bán cha có mã server: lùi NGẮN cố định, không tính attempts (không phải lần gửi hỏng) — đến hạn mọi
+/// nhịp là vòng nóng, lùi kiểu lỗi (tới 300 giây) thì cha xong rồi con vẫn nằm chờ (#25195).
+const Duration parentPendingRetryDelay = Duration(seconds: 30);
+
 /// Trần số lần check-in bị server trả [openVisitErrorCode] (mỗi lần cách tối đa 5 phút ⇒ ≈ 2 giờ CÓ MẠNG). Trần kỹ thuật
 /// chống vòng lặp vĩnh viễn (mục chờ gửi chặn đăng xuất): lượt trước không được đóng trong chừng ấy thì báo lỗi ở "Lỗi
 /// đồng bộ" thay vì thử mãi. Màn tuyến đưa lượt treo lên để nhân viên check-out / huỷ trước khi tới trần. Đếm RIÊNG
@@ -156,7 +160,8 @@ class SyncResult {
 
 /// [authBlocked]: máy chủ không nhận phiên đăng nhập (401 / chưa được cấp quyền app DMS) — lỗi của PHIÊN, không phải
 /// của mục: mục giữ nguyên chờ gửi và cả lô dừng (các mục sau cũng sẽ nhận đúng lỗi đó).
-enum _SyncItemStatus { success, dead, retryable, authBlocked, skipped }
+/// [waitingParent]: mục con chờ cha có mã server — không phải một lần gửi, KHÔNG ăn suất [batchLimit] của lượt.
+enum _SyncItemStatus { success, dead, retryable, authBlocked, skipped, waitingParent }
 
 /// Mục con chưa gửi được vì lượt cha chưa có serverId — chờ cha, KHÔNG tính là một lần gửi hỏng (không đếm vào chuỗi lỗi
 /// thả check-out, [SyncService.releasesCheckout]).
@@ -534,6 +539,10 @@ class SyncService {
           } else if (status == _SyncItemStatus.dead) {
             // currentDeadErrors already populated
           } else if (status == _SyncItemStatus.retryable) {
+            retryableCount++;
+          } else if (status == _SyncItemStatus.waitingParent) {
+            // Chỉ tra trong máy, chưa gửi gì: trả suất cho mục phía sau — 50 mục con chờ cha không được chặn cả hàng đợi.
+            attempted--;
             retryableCount++;
           } else if (status == _SyncItemStatus.authBlocked) {
             retryableCount++;
@@ -2046,16 +2055,16 @@ class SyncService {
       return _SyncItemStatus.dead;
     }
 
-    // Chờ lượt / điểm bán cha có mã server: KHÔNG phải một lần gửi hỏng ⇒ không tăng attempts, không lùi lịch kiểu lỗi
-    // (lùi tới 300 giây thì cha xong rồi con vẫn nằm chờ). Tới hạn ngay — lượt kế (sau khi cha lên) gửi luôn (#25195).
+    // Chờ lượt / điểm bán cha có mã server: KHÔNG phải một lần gửi hỏng ⇒ không tăng attempts, lùi ngắn cố định
+    // ([parentPendingRetryDelay]), không ăn suất của lượt ([_SyncItemStatus.waitingParent]) (#25195).
     if (parentPending) {
       await _db.reschedule(
         entry.id,
-        nextAttemptAt: DateTime.now().millisecondsSinceEpoch,
+        nextAttemptAt: DateTime.now().millisecondsSinceEpoch + parentPendingRetryDelay.inMilliseconds,
         attempts: entry.attempts,
         error: errorMsg,
       );
-      return _SyncItemStatus.retryable;
+      return _SyncItemStatus.waitingParent;
     }
 
     // 4. Phân loại lỗi 408 / 429 / 5xx hoặc Lỗi mạng (statusCode == null):

@@ -94,8 +94,9 @@ void main() {
     final form = (await db.getEntryById(formId))!;
     expect(form.state, 'pending');
     expect(form.attempts, 0, reason: 'chờ cha không phải một lần gửi hỏng');
-    expect(form.nextAttemptAt ?? 0, lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch),
-        reason: 'cha xong là gửi được ngay ở lượt kế, không chờ tới 300 giây');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    expect(form.nextAttemptAt ?? 0, inInclusiveRange(now + 20000, now + parentPendingRetryDelay.inMilliseconds),
+        reason: 'lùi ngắn cố định — không lùi kiểu lỗi tới 300 giây, cũng không đến hạn mọi nhịp (vòng nóng)');
     // Lượt cha vẫn lùi lịch theo lỗi thật của nó.
     expect((await db.getEntryByClientUuid('v1'))!.attempts, 1);
   });
@@ -161,5 +162,18 @@ void main() {
       final v = await run(404, 'Không tìm thấy lượt viếng thăm.');
       expect(v.isCancelled, isTrue);
     });
+  });
+
+  test('2b. mục con chờ cha KHÔNG ăn suất 50 mục mỗi lượt — mục độc lập phía sau vẫn được gửi', () async {
+    await setUpSync((o) async => o.path == '/dms/visits'
+        ? _json({'success': false, 'message': 'bảo trì'}, 503)
+        : _json({'success': true, 'data': {'id': 1}}));
+    await enqueue('visit', 'create', 'v1', {'customer_id': 101});
+    for (var i = 0; i < 60; i++) {
+      await enqueue('form_submission', 'create', 'con$i', {'config_id': 1, 'visit_id': -1, 'answers': {}}, parent: 'v1');
+    }
+    final doc = await enqueue('form_submission', 'create', 'doc-lap', {'config_id': 1, 'visit_id': 901, 'answers': {}});
+    await sync();
+    expect((await db.getEntryById(doc))!.state, 'done');
   });
 }
