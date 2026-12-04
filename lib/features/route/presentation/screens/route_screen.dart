@@ -524,8 +524,8 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                                 state.hasActiveFilter
                                                     ? 'Đang lọc ${state.routeDetail?.dealers.length ?? 0} trên tổng ${state.routeDetail?.totalDealers ?? 0} điểm bán'
                                                     : (strings.isVietnamese
-                                                        ? 'Danh sách điểm bán theo tuyến được giao'
-                                                        : 'Assigned route store visit plan'),
+                                                        ? 'Danh sách điểm bán theo Kế hoạch chăm sóc được giao'
+                                                        : 'Outlets in your assigned care plans'),
                                                 style: AppTypography.bodySmall(
                                                   color: isDark
                                                       ? AppColors.darkOnSurfaceVariant
