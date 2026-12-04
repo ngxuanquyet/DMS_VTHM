@@ -249,7 +249,7 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
                   ? 'Sẽ gỡ nối'
                   : 'Đang nối',
               mau: v.remove.contains(l.code) ? AppColors.error : AppColors.success,
-              // Đang có đề xuất chờ cho khách này ⇒ khoá sửa tới khi quản lý quyết (một cặp chỉ một đề xuất chờ).
+              // Còn đề xuất cũ đang xử lý cho khách này (tạo trước khi bỏ duyệt 30/11/2026) ⇒ khoá sửa tới khi nó được xử lý xong.
               onSua: (state?.pending.any((p) => p.code == l.code) ?? false) ? null : () => _sua(l),
             ),
           for (final p in state?.pending ?? const <ErpLinkState>[])
@@ -279,7 +279,7 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
               kenh: p.channelName,
               // Form TẠO: không gắn nhãn (chủ hệ thống bỏ chữ "Sẽ đề xuất khi lưu" 28/10/2026); form sửa vẫn báo sẽ đề xuất thêm.
               nhan: _id == null ? null : 'Sẽ thêm',
-              // Thay đổi CHƯA gửi: màu phụ (xanh dương), tách khỏi "Đã duyệt" (xanh lá).
+              // Thay đổi CHƯA gửi: màu phụ (xanh dương), tách khỏi "Đang nối" (xanh lá).
               mau: AppColors.secondary,
               onBo: () => _doi(v.copyWith(add: v.add.where((x) => x.code != p.code).toList())),
             ),
@@ -342,7 +342,7 @@ class _ErpLinksFormFieldState extends ConsumerState<ErpLinksFormField> {
   }
 }
 
-/// Mục "Khách hàng ERP" trên MÀN CHI TIẾT điểm bán (#24331): mối nối đã duyệt / chờ duyệt / bị từ chối + sửa ngay tại chỗ (xin
+/// Mục "Khách hàng ERP" trên MÀN CHI TIẾT điểm bán (#24331): mối nối đang có / đề xuất cũ đang xử lý / bị từ chối (trước khi bỏ duyệt 30/11/2026, #26209) + sửa ngay tại chỗ (xin
 /// gỡ, thêm khách) — nút "Lưu thay đổi" gửi `erp_link_changes` (áp ngay). Cần mạng.
 class ErpLinksDetailCard extends ConsumerStatefulWidget {
   /// `crm_customer.id` trên server (> 0).

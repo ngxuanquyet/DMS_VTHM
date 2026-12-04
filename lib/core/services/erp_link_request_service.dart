@@ -58,16 +58,16 @@ class ErpLinkAction {
   static const String remove = 'remove';
 }
 
-/// Một mối nối (đã duyệt) hoặc một đề xuất (chờ / bị từ chối) của điểm bán — ô "Khách hàng ERP" (#24327, #24331).
+/// Một mối nối đang có, hoặc một đề xuất CŨ (chờ / bị từ chối — tạo trước khi bỏ duyệt 30/11/2026, #26209) của điểm bán — ô "Khách hàng ERP" (#24327, #24331).
 class ErpLinkState {
-  /// Id đề xuất; `null` với mối nối đã duyệt.
+  /// Id đề xuất; `null` với mối nối đang có.
   final int? id;
   final String code;
   final String? name;
   final int? channelId;
   final String? channelName;
 
-  /// Loại đề xuất ([ErpLinkAction]); `null` với mối nối đã duyệt.
+  /// Loại đề xuất ([ErpLinkAction]); `null` với mối nối đang có.
   final String? action;
   final String? actionLabel;
 
@@ -115,8 +115,8 @@ final erpLinkRequestServiceProvider = Provider<ErpLinkRequestService>((ref) {
   return ErpLinkRequestService(ref.watch(apiClientProvider));
 });
 
-/// Gợi ý + đề xuất nối điểm bán mới ↔ khách ERP (#23709, chốt 21/10/2026). Đề xuất chỉ có hiệu lực khi quản lý DUYỆT
-/// trên web. Chỉ dùng khi CÓ MẠNG — mất mạng thì bỏ qua (quản lý nối sau), không xếp hàng đồng bộ.
+/// Gợi ý + nối điểm bán ↔ khách hàng (#23709; từ 30/11/2026 thay đổi áp NGAY, không còn bước quản lý duyệt — #26209). Chỉ dùng
+/// khi CÓ MẠNG — mất mạng thì bỏ qua (nối sau trên web), không xếp hàng đồng bộ.
 class ErpLinkRequestService {
   final ApiClient _apiClient;
 
