@@ -174,68 +174,71 @@ class CustomerLocalDataSource {
     // Mã hiển thị tạm thời trên UI/SQLite trước khi server cấp mã thật
     final tempCode = 'PENDING_${clientUuid.substring(0, 6).toUpperCase()}';
 
-    // 2. Ghi SQLite (LocalCustomers)
-    await _db.insertOrUpdateCustomer(
-      LocalCustomersCompanion(
-        clientUuid: Value(clientUuid),
-        code: Value(tempCode),
-        name: Value(name),
-        nameUnaccent: Value(nameUnaccent),
-        regionId: Value(regionId),
-        customerTypeId: Value(customerTypeId),
-        channelId: Value(channelId),
-        type: Value(type),
-        route: Value(route),
-        address: Value(address),
-        provinceName: Value(provinceName),
-        wardName: Value(wardName),
-        contactPerson: Value(contactName),
-        contactTitle: Value(contactTitle),
-        phone: Value(phone),
-        email: Value(email),
-        lat: Value(lat),
-        lng: Value(lng),
-        geofenceRadiusM: Value(geofenceRadiusM),
-        status: const Value('active'),
-        approvalStatus: const Value('pending'), // §5.4
-        syncStatus: const Value('pending'),
-        // Điểm bán tạo ngoại tuyến: phiên bản 0 (#26311) — lệnh sửa xếp sau lệnh tạo gửi `contacts_base_version = 0`; máy chủ
-        // tạo xong trả phiên bản thật, ghi lại lúc đồng bộ lệnh tạo.
-        contactsVersion: const Value(0),
-        dynamicFieldsJson: Value(jsonEncode({
-          ...dynamicData,
-          // Tỉnh/xã theo danh mục (#24072) — bảng không có cột riêng, giữ id ở đây để màn sửa / hiển thị offline đọc lại.
-          if (payloadMap['province_id'] != null) 'province_id': payloadMap['province_id'],
-          if (payloadMap['ward_id'] != null) 'ward_id': payloadMap['ward_id'],
-          if (deliveryAddress != null && deliveryAddress.isNotEmpty) 'delivery_address': deliveryAddress,
-          if (birthday != null && birthday.isNotEmpty) 'birthday': birthday,
-          'routes': [if (route.isNotEmpty) route],
-          'route_ids': routeIds,
-          if (allPhotos.isNotEmpty) 'photo_tokens': allPhotos,
-          if (allPhotos.isNotEmpty) 'photo_urls': allPhotos,
-          if (allPhotos.isNotEmpty) 'photo_url': allPhotos.first,
-          if (allPhotos.isNotEmpty) 'photo_token': allPhotos.first,
-        })),
-        createdAt: Value(clientTimeIso),
-      ),
-    );
+    // 2–3. Ghi điểm bán + xếp hàng đợi trong CÙNG transaction — hỏng giữa chừng (app bị giết, đầy bộ nhớ) không để lại điểm
+    // bán «chờ gửi» không có dòng hàng đợi (#25632).
+    await _db.transaction(() async {
+      await _db.insertOrUpdateCustomer(
+        LocalCustomersCompanion(
+          clientUuid: Value(clientUuid),
+          code: Value(tempCode),
+          name: Value(name),
+          nameUnaccent: Value(nameUnaccent),
+          regionId: Value(regionId),
+          customerTypeId: Value(customerTypeId),
+          channelId: Value(channelId),
+          type: Value(type),
+          route: Value(route),
+          address: Value(address),
+          provinceName: Value(provinceName),
+          wardName: Value(wardName),
+          contactPerson: Value(contactName),
+          contactTitle: Value(contactTitle),
+          phone: Value(phone),
+          email: Value(email),
+          lat: Value(lat),
+          lng: Value(lng),
+          geofenceRadiusM: Value(geofenceRadiusM),
+          status: const Value('active'),
+          approvalStatus: const Value('pending'), // §5.4
+          syncStatus: const Value('pending'),
+          // Điểm bán tạo ngoại tuyến: phiên bản 0 (#26311) — lệnh sửa xếp sau lệnh tạo gửi `contacts_base_version = 0`; máy chủ
+          // tạo xong trả phiên bản thật, ghi lại lúc đồng bộ lệnh tạo.
+          contactsVersion: const Value(0),
+          dynamicFieldsJson: Value(jsonEncode({
+            ...dynamicData,
+            // Tỉnh/xã theo danh mục (#24072) — bảng không có cột riêng, giữ id ở đây để màn sửa / hiển thị offline đọc lại.
+            if (payloadMap['province_id'] != null) 'province_id': payloadMap['province_id'],
+            if (payloadMap['ward_id'] != null) 'ward_id': payloadMap['ward_id'],
+            if (deliveryAddress != null && deliveryAddress.isNotEmpty) 'delivery_address': deliveryAddress,
+            if (birthday != null && birthday.isNotEmpty) 'birthday': birthday,
+            'routes': [if (route.isNotEmpty) route],
+            'route_ids': routeIds,
+            if (allPhotos.isNotEmpty) 'photo_tokens': allPhotos,
+            if (allPhotos.isNotEmpty) 'photo_urls': allPhotos,
+            if (allPhotos.isNotEmpty) 'photo_url': allPhotos.first,
+            if (allPhotos.isNotEmpty) 'photo_token': allPhotos.first,
+          })),
+          createdAt: Value(clientTimeIso),
+        ),
+      );
 
-    // 3. Đẩy vào hàng đợi sync_queue (§3.1)
-    await _db.enqueue(
-      SyncQueueEntriesCompanion(
-        entity: const Value('customer'),
-        op: const Value('create'),
-        clientUuid: Value(clientUuid),
-        parentUuid: const Value(null),
-        payload: Value(jsonEncode(queuePayload)),
-        state: const Value('pending'),
-        attempts: const Value(0),
-        nextAttemptAt: Value(nowMs),
-        createdAt: Value(nowMs),
-        createdElapsed: Value(SystemClock.nowMonotonicMs), // monotonic ms (§9.1)
-        bootId: Value(SystemClock.bootId),
-      ),
-    );
+      // 3. Đẩy vào hàng đợi sync_queue (§3.1)
+      await _db.enqueue(
+        SyncQueueEntriesCompanion(
+          entity: const Value('customer'),
+          op: const Value('create'),
+          clientUuid: Value(clientUuid),
+          parentUuid: const Value(null),
+          payload: Value(jsonEncode(queuePayload)),
+          state: const Value('pending'),
+          attempts: const Value(0),
+          nextAttemptAt: Value(nowMs),
+          createdAt: Value(nowMs),
+          createdElapsed: Value(SystemClock.nowMonotonicMs), // monotonic ms (§9.1)
+          bootId: Value(SystemClock.bootId),
+        ),
+      );
+    });
 
     // 4. Trả về CustomerEntity để cập nhật tức thì trên UI
     return CustomerEntity(

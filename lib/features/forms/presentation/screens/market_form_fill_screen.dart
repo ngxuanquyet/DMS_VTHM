@@ -150,6 +150,16 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   /// Lần ghi nháp gần nhất có thành công không — hỏng thì rời màn phải hỏi như khi chưa có nháp.
   bool _lastDraftSaveOk = true;
 
+  /// Lần ghi nháp gần nhất — «Lưu nháp» rời màn đợi nó và đọc THẲNG kết quả của nó (#25632).
+  Future<bool?>? _lastDraftSave;
+
+  /// Số thứ tự lần ghi: chỉ lần MỚI NHẤT được ghi [_lastDraftSaveOk] — nhánh lỗi sớm (đọc tài khoản / ngoại lệ) xong trước lần
+  /// cũ còn chờ trong kho nháp, để lần cũ đè «true» lên là cờ nói dối.
+  int _draftSaveSeq = 0;
+
+  /// Đang đợi ghi nháp để rời màn ⇒ chặn lần thoát thứ hai (mở hai hộp thoại / pop nhầm route).
+  bool _exitSaving = false;
+
   int get _visitId => _isCollectDraft
       ? FormDraftStore.collectVisitId
       : widget.args.visitId ?? 0;
@@ -238,15 +248,19 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       ..._draftTokenFiles,
       ...?_rendererKey.currentState?.uploadedPhotoFiles,
     };
+    // Đang đợi ghi nháp để rời màn: giữ làm «chờ ghi» (ghi hỏng ⇒ ở lại màn, lần ghi sau mang nó) nhưng không hẹn nhịp tự
+    // lưu — vòng đợi không bị thay đổi phát sinh lúc này (ô tự điền, chữ chốt khi mất focus) kéo dài.
+    if (_exitSaving) return;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(seconds: 1), _flushDraft);
   }
 
-  /// Ghi nháp đang chờ (nhịp tự lưu / app xuống nền / rời màn); kết quả vào [_lastDraftSaveOk].
-  void _flushDraft() {
+  /// Ghi nháp đang chờ (nhịp tự lưu / app xuống nền / rời màn); kết quả vào [_lastDraftSaveOk] và trả về (null = không có
+  /// gì chờ ghi / lần ghi đã bị bỏ).
+  Future<bool?> _flushDraft() async {
     _draftTimer?.cancel();
     final pending = _pendingDraft;
-    if (pending == null) return;
+    if (pending == null) return null;
     _pendingDraft = null;
     // Bản chụp ĐỘC LẬP (cả map lồng), chụp đồng bộ tại đây: biểu mẫu sửa tại chỗ giá trị ma trận / nhóm lặp trong lúc kho
     // nháp còn chờ chép tệp. Không mã hoá được ⇒ coi như không lưu được.
@@ -254,42 +268,53 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     try {
       answers = jsonDecode(jsonEncode(pending)) as Map<String, dynamic>;
     } catch (_) {
+      ++_draftSaveSeq;
       _lastDraftSaveOk = false;
-      return;
+      return _lastDraftSave = Future.value(false);
     }
     final slot = _slot;
-    if (slot == null) return;
-    // Kho nháp ghi nối tiếp ⇒ các lần ghi xong theo thứ tự gọi, [_lastDraftSaveOk] là kết quả lần mới nhất.
+    if (slot == null) return null;
+    final seq = ++_draftSaveSeq;
     final gen = _draftGen;
-    _saveDraft(slot, gen, answers);
+    return _lastDraftSave = _saveDraft(slot, gen, seq, answers);
   }
 
-  Future<void> _saveDraft(
+  Future<bool?> _saveDraft(
     String slot,
     int gen,
+    int seq,
     Map<String, dynamic> answers,
   ) async {
-    // Bị đăng xuất khi màn còn mở (logout đã xoá ngăn + ảnh nháp của người này) ⇒ không ghi lại nháp của tài khoản cũ.
-    if (_isCollectDraft &&
-        slot !=
-            FormDraftStore.collectSlot(
-              cacheAccountKey(await SharedPreferences.getInstance()) ?? '',
-            )) {
-      if (gen == _draftGen) _lastDraftSaveOk = false;
-      return;
+    bool latest() => gen == _draftGen && seq == _draftSaveSeq;
+    final bool ok;
+    try {
+      // Bị đăng xuất khi màn còn mở (logout đã xoá ngăn + ảnh nháp của người này) ⇒ không ghi lại nháp của tài khoản cũ.
+      if (_isCollectDraft &&
+          slot !=
+              FormDraftStore.collectSlot(
+                cacheAccountKey(await SharedPreferences.getInstance()) ?? '',
+              )) {
+        if (latest()) _lastDraftSaveOk = false;
+        return false;
+      }
+      if (gen != _draftGen) return null; // nháp đã bị bỏ trong lúc chờ
+      ok = await FormDraftStore.save(
+        visitId: _visitId,
+        clientUuid: _visitUuid,
+        configId: _configId,
+        answers: answers,
+        photoMemo: _draftPhotoMemo,
+        tokenFiles: _pendingTokenFiles,
+        slotKey: slot,
+      );
+    } catch (e) {
+      debugPrint('[MarketFormFill] Ghi nháp lỗi: $e');
+      if (latest()) _lastDraftSaveOk = false;
+      return false;
     }
-    if (gen != _draftGen) return; // nháp đã bị bỏ trong lúc chờ
-    FormDraftStore.save(
-      visitId: _visitId,
-      clientUuid: _visitUuid,
-      configId: _configId,
-      answers: answers,
-      photoMemo: _draftPhotoMemo,
-      tokenFiles: _pendingTokenFiles,
-      slotKey: slot,
-    ).then((ok) {
-      if (gen == _draftGen) _lastDraftSaveOk = ok;
-    });
+    if (gen != _draftGen) return null;
+    if (latest()) _lastDraftSaveOk = ok;
+    return ok;
   }
 
   void _discardDraft() {
@@ -309,6 +334,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
 
   /// "Xoá nháp, làm lại": bỏ nháp rồi dựng lại biểu mẫu trống.
   void _restartWithoutDraft() {
+    if (_exitSaving) return;
     // Ảnh đang tải lên của biểu mẫu cũ: dựng lại lúc này là lượt tải xong ghi nháp mới mang ảnh cũ.
     if (_rendererKey.currentState?.hasUploadingPhotos ?? false) {
       AppSnackBar.showInvalid(
@@ -336,13 +362,14 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   Future<void> _fillFromSuggestion(String code, String value) async {
     // Chỉ phiếu THU THẬP (Khảo sát NPP — chốt 24/11/2026): phiếu khảo sát gắn điểm bán của lượt, chép phiếu cũ là mang ô
     // điểm bán / tuyến của lượt khác sang. Phiếu mở kèm câu trả lời sẵn (sửa / xem lại) — bộ đó thắng, không dựng lại.
-    if (widget.args.kind != 'collect' || widget.args.initialAnswers != null)
+    if (widget.args.kind != 'collect' || widget.args.initialAnswers != null || _exitSaving)
       return;
     final fill = await ref
         .read(formSuggestStoreProvider)
         .fillFor(_config.formId, code, value);
     final renderer = _rendererKey.currentState;
-    if (!mounted || fill == null || fill.isEmpty || renderer == null) return;
+    // Đang đợi ghi nháp để rời màn (bắt đầu trong lúc chờ mạng) ⇒ không mở hộp hỏi / dựng lại — pop lúc ghi xong đóng nhầm.
+    if (!mounted || fill == null || fill.isEmpty || renderer == null || _exitSaving) return;
     if (renderer.hasUploadingPhotos) {
       AppSnackBar.showInvalid(
         context,
@@ -362,7 +389,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     };
     if (_hasEnteredData(others) && await _confirmOverwrite(value) != true)
       return;
-    if (!mounted || !identical(renderer, _rendererKey.currentState)) return;
+    if (!mounted || !identical(renderer, _rendererKey.currentState) || _exitSaving) return;
 
     final seed = <String, dynamic>{...fill, ...kept, code: value};
     // Dòng bảng lặp chép từ phiếu cũ mang `line_id` của phiếu đó — khoá dòng phải riêng từng phiếu ⇒ cấp mới.
@@ -488,7 +515,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   /// (`schemaToken` khác) ⇒ dựng lại, phần người dùng đã nhập giữ nguyên (ô tự điền để renderer mới tự điền lại theo bản
   /// mới). Không đổi / không còn trong danh sách / không tải được ⇒ giữ nguyên màn đang điền.
   Future<void> _refreshForm() async {
-    if (_isSubmitting || _isExiting) return;
+    if (_isSubmitting || _isExiting || _exitSaving) return;
     // Gọi THẲNG server — kho biểu mẫu rơi về bản lưu trong máy khi mạng yếu, bản đó có thể CŨ hơn bản đang mở.
     final List<MarketFormConfigEntity> forms;
     try {
@@ -502,7 +529,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     }
     final fresh = forms.where((f) => f.configId == _configId).firstOrNull;
     // Đang nộp / đang rời màn (bắt đầu trong lúc chờ mạng) ⇒ không dựng lại giữa chừng.
-    if (!mounted || fresh == null || _isSubmitting || _isExiting) return;
+    if (!mounted || fresh == null || _isSubmitting || _isExiting || _exitSaving) return;
     if (fresh.schemaToken != null && fresh.schemaToken == _config.schemaToken) {
       setState(() => _config = fresh);
       return;
@@ -558,8 +585,49 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     return false;
   }
 
+  static const _draftSlowMsg = 'Đang lưu nháp (máy chậm), vui lòng chờ giây lát rồi thoát lại.';
+  static const _draftFailMsg = 'Không lưu được nháp. Thử lại (máy đầy bộ nhớ thì giải phóng dung lượng), hoặc nộp phiếu — '
+      'thoát lúc này sẽ bỏ phần đã nhập.';
+
+  /// «Lưu nháp» rời màn (#25632): ghi nốt phần chờ và đợi lần ghi MỚI NHẤT — kể cả lần tự lưu đang chạy dở / lần ghi phát
+  /// sinh trong lúc đợi (app xuống nền, ô tự chọn bất đồng bộ) — trong MỘT hạn chót chung. Trả (kết quả lần ghi cuối, quá
+  /// giờ). Quá giờ KHÔNG phải hỏng (lần ghi có thể còn chạy) ⇒ không hạ [_lastDraftSaveOk]; lần ghi đó về hỏng mà màn còn
+  /// mở thì báo lúc ấy.
+  Future<(bool?, bool)> _saveDraftForExit() async {
+    // Trần KỸ THUẬT chống khoá màn (kho nháp treo), không phải tham số nghiệp vụ ⇒ không đưa lên mobile-rules. Đồng hồ đơn
+    // điệu: chỉnh giờ máy giữa chừng không kéo dài lúc chờ.
+    const limit = Duration(seconds: 20);
+    final watch = Stopwatch()..start();
+    while (true) {
+      // KHÔNG await: [_flushDraft] gán [_lastDraftSave] đồng bộ rồi trả lần ghi — await nó là đợi ngoài hạn chót.
+      unawaited(_flushDraft());
+      final last = _lastDraftSave;
+      if (last == null) return (null, false);
+      final left = limit - watch.elapsed;
+      var timedOut = left <= Duration.zero;
+      final ok = timedOut
+          ? null
+          : await last.timeout(left, onTimeout: () {
+              timedOut = true;
+              return null;
+            });
+      if (timedOut) {
+        unawaited(last.then((r) {
+          if (r == false && mounted && identical(last, _lastDraftSave)) {
+            AppSnackBar.showInvalid(context, _draftFailMsg);
+          }
+        }));
+        return (null, true);
+      }
+      if (!mounted) return (ok, false);
+      // Có việc MỚI hơn (lần ghi mới / phần chờ ghi) ⇒ đợi tiếp nó — kết quả của lần cũ không còn là trạng thái thật.
+      if (!identical(last, _lastDraftSave) || _pendingDraft != null) continue;
+      return (ok, false);
+    }
+  }
+
   Future<void> _handleExit() async {
-    if (_isSubmitting || _isExiting) return;
+    if (_isSubmitting || _isExiting || _exitSaving) return;
 
     // Ảnh đang đóng dấu / tải lên chưa vào câu trả lời (cũng chưa vào nháp) — rời lúc này là mất ảnh.
     if (_draftEnabled &&
@@ -578,12 +646,35 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       _safePop(false);
       return;
     }
-    // Có nháp tự lưu ⇒ hỏi giữ nháp hay bỏ (Lưu: phần còn chờ ghi nốt ở dispose) — trừ khi lần ghi gần nhất hỏng: khi đó
-    // không giữ được nháp ⇒ hỏi rời màn như chưa có nháp.
+    // Có nháp tự lưu ⇒ hỏi giữ nháp hay bỏ — trừ khi lần ghi gần nhất hỏng: khi đó không giữ được nháp ⇒ hỏi rời màn như
+    // chưa có nháp. Lưu: ghi NỐT phần còn chờ và đợi kết quả TRƯỚC khi rời màn — ghi ở dispose mà hỏng (đầy bộ nhớ) thì
+    // người dùng tưởng đã lưu (#25632). Đợi lần ghi MỚI NHẤT (kể cả lần tự lưu đang chạy dở, có thể hỏng trong lúc hộp thoại
+    // mở) và đọc kết quả của chính nó; hỏng ⇒ báo, ở lại màn (bấm thoát lần nữa sẽ hỏi rời màn không nháp).
     if (_draftEnabled && _lastDraftSaveOk) {
       final choice = await showSaveDraftDialog(context);
       if (choice == null || !mounted) return;
       if (choice == SaveDraftChoice.discard) _discardDraft();
+      if (choice == SaveDraftChoice.save) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _exitSaving = true);
+        bool? ok;
+        var timedOut = false;
+        try {
+          (ok, timedOut) = await _saveDraftForExit();
+        } finally {
+          if (mounted) setState(() => _exitSaving = false);
+        }
+        if (!mounted) return;
+        if (timedOut || ok == false || !_lastDraftSaveOk) {
+          // Phần đổi trong lúc đợi không có nhịp tự lưu hẹn sẵn ([_onAnswersChanged]) ⇒ hẹn lại khi ở lại màn.
+          if (_pendingDraft != null) {
+            _draftTimer?.cancel();
+            _draftTimer = Timer(const Duration(seconds: 1), _flushDraft);
+          }
+          AppSnackBar.showInvalid(context, timedOut ? _draftSlowMsg : _draftFailMsg);
+          return;
+        }
+      }
       _safePop(false);
       return;
     }
@@ -674,6 +765,8 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   }
 
   Future<void> _handleSubmit() async {
+    // Đang đợi ghi nháp để rời màn: xong là pop — nộp chen vào thì pop đóng nhầm hộp xác nhận / rời màn giữa lúc nộp.
+    if (_exitSaving) return;
     // Ảnh đang đóng dấu / tải lên: câu trả lời còn mang ảnh GỐC chưa đóng dấu — nộp lúc này là gửi ảnh sai.
     if (_rendererKey.currentState?.hasUploadingPhotos ?? false) {
       AppSnackBar.showInvalid(
@@ -850,7 +943,16 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
         if (didPop || _isExiting) return;
         _handleExit();
       },
-      child: Scaffold(
+      // Đang đợi ghi nháp để rời màn ⇒ khoá cả màn + vòng quay: gõ thêm lúc này chỉ còn lần ghi ở dispose (hỏng không ai
+      // biết), mở hộp thoại / bảng chọn thì pop lúc ghi xong đóng nhầm nó (#25632).
+      child: Stack(
+        children: [
+          AbsorbPointer(
+            absorbing: _exitSaving,
+            child: ExcludeFocus(
+              excluding: _exitSaving,
+              // (thân Scaffold giữ thụt lề cũ — không thụt lại cả khối, diff gọn)
+              child: Scaffold(
         backgroundColor: FormTemplateTokens.pageBg(isDark),
         appBar: FormTemplateAppBar(
           title: config.name,
@@ -946,6 +1048,17 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
             ),
           ),
         ),
+      ),
+            ),
+          ),
+          if (_exitSaving)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black26,
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
+        ],
       ),
     );
   }

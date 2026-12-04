@@ -323,7 +323,10 @@ class AppDatabase extends _$AppDatabase {
   Future<int> recoverOrphanedSendingEntries({bool resetPendingBackoff = false}) {
     final query = update(syncQueueEntries);
     if (resetPendingBackoff) {
-      query.where((tbl) => tbl.state.equals('sending') | tbl.state.equals('pending'));
+      // CHỈ dòng của người đang đăng nhập — máy dùng chung, bấm «Đồng bộ ngay» không xoá lịch lùi / số lần thử của tài khoản
+      // khác (#25632); dòng 'sending' mồ côi của họ được hồi ở lần mở app sau (nhánh dưới, SyncService khởi tạo) hoặc khi
+      // chính họ bấm «Đồng bộ ngay».
+      query.where((tbl) => isMine(tbl) & (tbl.state.equals('sending') | tbl.state.equals('pending')));
     } else {
       query.where((tbl) => tbl.state.equals('sending'));
     }
@@ -393,7 +396,8 @@ class AppDatabase extends _$AppDatabase {
         final updated = await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id))).write(
           SyncQueueEntriesCompanion(
             state: const Value('done'),
-            serverId: Value(serverId),
+            // Không có mã (409 / 422 "đã check-out") ⇒ GIỮ mã đã ghi trước đó, không đè NULL (#25632).
+            serverId: serverId == null ? const Value.absent() : Value(serverId),
             // Dòng done không còn lịch thử lại ⇒ dùng cột này ghi LÚC GỬI XONG cho [purgeDoneEntries].
             nextAttemptAt: Value(sentAt),
           ),

@@ -62,6 +62,40 @@ void main() {
     expect(key.currentState!.firstErrorMessage, contains(loi), reason: 'thanh báo nói ĐÚNG lý do, không chỉ câu chung');
   }
 
+  testWidgets('ĐANG GÕ trong ô bảng (bàn phím mở) rồi bấm Lưu thiếu ảnh ⇒ câu báo vẫn hiện trong màn', (tester) async {
+    tester.view.physicalSize = const Size(400, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey<DynamicFormBuilderState>();
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DynamicFormBuilder(
+              key: key,
+              keepFieldOrder: true,
+              fields: [const DynamicFormField(code: 'ghi_chu', label: 'Ghi chú', type: DynamicFormFieldType.text), maTran(minPhotos: 1)],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('matrix_vthm_l1')));
+    await tester.tap(find.byKey(const ValueKey('matrix_vthm_l1')));
+    await tester.enterText(find.byKey(const ValueKey('matrix_vthm_l1')), '3');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    expect(key.currentState!.validate(), isFalse);
+    await tester.pumpAndSettle();
+    final o = find.textContaining('Loại 1: cần ít nhất 1 ảnh');
+    expect(o, findsOneWidget);
+    final r = tester.getRect(o);
+    expect(r.top, greaterThanOrEqualTo(0));
+    expect(r.bottom, lessThanOrEqualTo(400), reason: 'trên bàn phím (700 - 300)');
+  });
+
   testWidgets('thiếu ảnh ⇒ cuộn tới đúng câu báo', (tester) => chay(tester, maTran(minPhotos: 1), 'Loại 1: cần ít nhất 1 ảnh'));
 
   testWidgets('chưa đủ số thương hiệu tối thiểu ⇒ có câu báo và cuộn tới nó',
