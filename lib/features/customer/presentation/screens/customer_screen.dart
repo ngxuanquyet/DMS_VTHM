@@ -829,7 +829,8 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                           ),
                         )
                       : AppRefreshIndicator(
-                          color: AppColors.primaryContainer,
+                          // Kéo xuống làm mới: thanh chạy mảnh ở đầu danh sách thay cho vòng xoay — như màn Tuyến.
+                          progressBar: true,
                           onRefresh: () async {
                             await Future.wait([
                               vm.loadCustomers(isRefresh: true),
