@@ -23,6 +23,13 @@ import '../../../../core/dynamic_form/matrix_photo_key.dart';
 import '../../../../core/dynamic_form/widgets/display_matrix_field_widget.dart';
 import '../../../../core/utils/offline_photo_store.dart';
 import '../../../../core/dynamic_form/repeat_group.dart';
+import '../../../forms/domain/services/dynamic_rule_evaluator.dart';
+
+/// Màn SỬA chỉ còn bắt buộc ô đang CÓ giá trị lúc mở (chủ hệ thống chốt 04/12/2026): vào chỉ để cập nhật GPS thì không bị ép điền
+/// ô bắt buộc đang trống; ô đang có giá trị giữ bắt buộc = không cho xoá trắng (server từ chối, lượt gửi sẽ kẹt).
+@visibleForTesting
+bool editCustomerKeepsRequired(String code, Map<String, dynamic> initialData) =>
+    !DynamicRuleEvaluator.isEmptyValue(initialData[code]);
 
 /// So một ô của form Sửa điểm bán với giá trị ban đầu (#24755).
 ///
@@ -123,6 +130,9 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
   }
 
   /// Trích xuất toàn bộ dữ liệu hiện tại của điểm bán để điền sẵn vào các ô biểu mẫu
+  /// Ô [code] còn bắt buộc ở màn Sửa — xem [editCustomerKeepsRequired].
+  bool _dangCoGiaTri(String code) => editCustomerKeepsRequired(code, _initialData);
+
   Map<String, dynamic> _buildInitialData(CustomerEntity c) {
     final data = <String, dynamic>{};
 
@@ -319,8 +329,8 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
       return;
     }
 
-    // 2. Validate Khu vực
-    if (formData['region_id'] == null || formData['region_id'].toString().trim().isEmpty) {
+    // 2. Validate Khu vực — chỉ khi hồ sơ đang có khu vực (không cho xoá trắng); hồ sơ cũ chưa có thì không ép chọn.
+    if (_dangCoGiaTri('region_id') && (formData['region_id'] == null || formData['region_id'].toString().trim().isEmpty)) {
       _formKey.currentState?.focusField('region_id');
       AppSnackBar.showInvalid(context, 'Vui lòng chọn khu vực quản lý (Region).');
       return;
@@ -827,6 +837,8 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
                   // Ô Tuyến không bắt buộc ở màn SỬA: không đổi thì không gửi; bắt buộc là chặn cả lần sửa không liên quan tới
                   // tuyến khi tuyến hiện tại không có trong danh sách tuyến thật (máy chưa tải, id cũ không còn) — vòng 3.
                   .map((f) => f.code == 'route_ids' || f.code == 'route_id' ? f.copyWith(isRequired: false) : f)
+                  // Không ép điền ô bắt buộc đang TRỐNG — [editCustomerKeepsRequired].
+                  .map((f) => f.isRequired && !_dangCoGiaTri(f.code) ? f.copyWith(isRequired: false) : f)
                   .toList();
 
               if (fields.isEmpty) {
@@ -937,7 +949,7 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
                               onSubmit: _handleSubmit,
                               customFieldBuilders: {'erp_links': erpLinksFieldBuilder},
                               hiddenFieldsOf: (data) => customerHiddenFieldCodes(fields, data, editing: c),
-                              requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data, editing: c),
+                              requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data, editing: c).where(_dangCoGiaTri).toSet(),
                               // Ô công thức đọc cả giá trị đang lưu của ô động không có trên form (như server).
                               formulaBaseData: c.dynamicFields,
                               savedData: c.dynamicFields,
