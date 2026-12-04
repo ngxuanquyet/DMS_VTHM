@@ -29,6 +29,24 @@ import '../../domain/entities/market_form_entity.dart';
 import '../viewmodels/forms_view_model.dart';
 import '../widgets/dynamic_renderer/market_form_renderer.dart';
 
+/// Khoá nội bộ giữ bản gốc «Ghi vào» trong NHÁP phiếu (#26436) — tiền tố `@` (biến ngữ cảnh) bị bỏ khi nộp; màn điền tách ra khi nạp nháp.
+const marketFormDraftBaseKey = '@target_base';
+
+/// Bản gốc «Ghi vào» khi MỞ MỚI phiếu (`target_base`, #26436): bản chép SÂU phần điền sẵn từ điểm bán đang hiện — server gỡ đúng thứ
+/// người nộp đã thấy rồi bỏ. Chép sâu: biểu mẫu sửa tại chỗ giá trị danh sách / map, dùng chung là bản gốc đổi theo câu trả lời.
+@visibleForTesting
+Map<String, dynamic> marketFormTargetBase(Map<String, dynamic> prefill) =>
+    jsonDecode(jsonEncode({for (final e in prefill.entries) if (e.value != null) e.key: e.value})) as Map<String, dynamic>;
+
+/// Tách bản gốc khỏi nháp đã lưu: (câu trả lời không còn khoá nội bộ, bản gốc). Nháp lưu trước bản này không có bản gốc ⇒ `null`
+/// (không gửi — server chỉ nối bổ sung như app cũ).
+@visibleForTesting
+(Map<String, dynamic>, Map<String, dynamic>?) marketFormSplitDraft(Map<String, dynamic> draft) {
+  final answers = Map<String, dynamic>.from(draft);
+  final base = answers.remove(marketFormDraftBaseKey);
+  return (answers, base is Map ? Map<String, dynamic>.from(base) : null);
+}
+
 class MarketFormFillArgs {
   final MarketFormConfigEntity config;
   final String kind; // 'survey' | 'collect'
@@ -135,6 +153,21 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
 
   /// Câu trả lời tự điền từ phiếu cũ khi chạm một gợi ý ([_fillFromSuggestion]) — dựng lại biểu mẫu với bộ này.
   Map<String, dynamic>? _seedAnswers;
+
+  /// Bản gốc «Ghi vào» (#26436): giá trị các ô có điền sẵn từ điểm bán ([MarketFormConfigEntity.prefill]) ĐANG HIỆN lúc mở phiếu —
+  /// chụp một lần khi dựng biểu mẫu lần đầu ([_initialAnswers]), gửi kèm phiếu làm `target_base`. Mở từ nháp ⇒ là giá trị trong nháp
+  /// (thứ người dùng đã thấy), nên khách người khác nối sau lúc lưu nháp không bị gỡ nhầm.
+  Map<String, dynamic>? _targetBase;
+
+  /// Phần điền sẵn ĐÃ HIỆN khi phiếu mở mới (bản chép sâu, chụp một lần ở [initState] / [_restartWithoutDraft]); `null` = phiếu mở từ
+  /// nháp / câu trả lời mở kèm (không điền sẵn). Nguồn giá trị ban đầu ([_initialAnswers]) và mốc «ô chưa đụng» ([_hasEnteredData]) —
+  /// KHÔNG đọc `_config.prefill` đang sống: kéo làm mới thay bản mới mà biểu mẫu vẫn giữ giá trị cũ.
+  Map<String, dynamic>? _openPrefill;
+
+  /// Giá trị các ô điền sẵn mà renderer THỰC SỰ giữ sau khung hình đầu (renderer có thể bỏ lựa chọn đã gỡ / ép kiểu lúc dựng) — mốc
+  /// «ô chưa đụng» của [_hasEnteredData] khi mở mới; `null` = chưa chụp.
+  Map<String, dynamic>? _pristine;
+  bool _pristineScheduled = false;
   DateTime? _draftSavedAt;
   Map<String, dynamic>? _pendingDraft;
 
@@ -172,6 +205,10 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   void initState() {
     super.initState();
     if (_suggestCodes.isNotEmpty) _loadSuggestions();
+    if (widget.args.initialAnswers == null) {
+      _openPrefill = marketFormTargetBase(_config.prefill);
+      _targetBase = marketFormTargetBase(_config.prefill);
+    }
     if (!_draftEnabled) return;
     WidgetsBinding.instance.addObserver(this);
     _openDraft();
@@ -213,8 +250,16 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
       slotKey: _slot!,
     );
     if (!mounted) return;
+    final split = d == null ? null : marketFormSplitDraft(d.answers);
     setState(() {
-      _draftAnswers = d?.answers;
+      _draftAnswers = split?.$1;
+      // Có nháp ⇒ bản gốc là bản đã lưu kèm nháp (thứ người dùng thấy lúc mở lần đầu), biểu mẫu hiện nháp (không điền sẵn);
+      // không nháp ⇒ giữ bản chụp lúc mở mới.
+      if (split != null) {
+        _targetBase = split.$2;
+        _openPrefill = null;
+        _pristine = null;
+      }
       _draftSavedAt = d?.savedAt;
       _draftTokenFiles = d?.tokenFiles ?? {};
       _draftLoaded = true;
@@ -267,6 +312,8 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     final Map<String, dynamic> answers;
     try {
       answers = jsonDecode(jsonEncode(pending)) as Map<String, dynamic>;
+      final base = _targetBase;
+      if (base != null) answers[marketFormDraftBaseKey] = jsonDecode(jsonEncode(base));
     } catch (_) {
       ++_draftSaveSeq;
       _lastDraftSaveOk = false;
@@ -352,6 +399,11 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     setState(() {
       _draftAnswers = null;
       _seedAnswers = null;
+      // Làm lại từ đầu ⇒ điền sẵn lại theo điểm bán đang có.
+      _openPrefill = marketFormTargetBase(_config.prefill);
+      _pristine = null;
+      _pristineScheduled = false;
+      _targetBase = marketFormTargetBase(_config.prefill);
       _draftSavedAt = null;
       _rendererKey = GlobalKey();
     });
@@ -552,6 +604,29 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     });
   }
 
+  /// Giá trị ban đầu của biểu mẫu: bộ chép từ phiếu cũ / kéo làm mới, câu trả lời mở kèm, nháp — không có thì phần điền sẵn từ điểm
+  /// bán lúc mở mới ([_openPrefill], #26436). Có nháp / bộ chép ⇒ giữ đúng thứ đó (kể cả ô người dùng đã xoá trắng).
+  Map<String, dynamic> _initialAnswers() {
+    final open = _openPrefill;
+    // Mở mới có điền sẵn ⇒ chụp [_pristine] sau khung hình đầu của renderer (một lần).
+    if (open != null && open.isNotEmpty && _pristine == null && !_pristineScheduled) {
+      _pristineScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _openPrefill == null) return;
+        final cur = _rendererKey.currentState?.currentAnswers;
+        try {
+          if (cur == null) throw StateError('renderer chưa dựng');
+          _pristine = jsonDecode(jsonEncode({for (final k in open.keys) k: cur[k]})) as Map<String, dynamic>;
+        } catch (e) {
+          // Không chụp được ⇒ lần dựng sau thử lại; trong lúc đó mốc là phần điền sẵn thô (hỏi lưu nháp thừa, không mất dữ liệu).
+          _pristineScheduled = false;
+          debugPrint('[MarketFormFill] Chưa chụp được mốc ô điền sẵn: $e');
+        }
+      });
+    }
+    return _seedAnswers ?? widget.args.initialAnswers ?? _draftAnswers ?? open ?? const <String, dynamic>{};
+  }
+
   /// Câu trả lời người dùng NHẬP — bỏ ô còn đúng giá trị renderer tự điền ([MarketFormRendererState.isAutoDefault]).
   static Map<String, dynamic> _userAnswers(MarketFormRendererState renderer) => {
         for (final e in renderer.currentAnswers.entries)
@@ -573,8 +648,18 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
   bool _hasEnteredData([Map<String, dynamic>? answers]) {
     final renderer = _rendererKey.currentState;
     final ans = answers ?? (renderer == null ? const {} : _userAnswers(renderer));
+    // Ô còn ĐÚNG giá trị điền sẵn lúc mở (#26436) không phải dữ liệu người dùng nhập — mở phiếu rồi thoát không bị hỏi lưu nháp;
+    // ô điền sẵn đã bị ĐỔI / XOÁ TRẮNG thì là thay đổi của người dùng (kiểm TRƯỚC `ans` rỗng: xoá trắng ô duy nhất ⇒ `ans` rỗng).
+    // Chỉ xét khi đọc từ biểu mẫu — người gọi truyền tập con ([_fillFromSuggestion]) thì không.
+    // Mốc: mở mới ⇒ giá trị renderer giữ sau khung đầu ([_pristine], chưa chụp thì phần điền sẵn); mở từ nháp ⇒ bản gốc lưu kèm nháp
+    // (nháp đã xoá ô điền sẵn thì vẫn là thay đổi cần giữ — không xoá nháp im lặng).
+    final mocBase = _pristine ?? _openPrefill ?? (_draftAnswers != null ? _targetBase : null);
+    final prefill = answers == null ? (mocBase ?? const <String, dynamic>{}) : const <String, dynamic>{};
+    if (renderer != null && prefill.keys.any((k) => jsonEncode(prefill[k]) != jsonEncode(ans[k]))) return true;
     if (ans.isEmpty) return false;
-    for (final val in ans.values) {
+    for (final e in ans.entries) {
+      final val = e.value;
+      if (prefill.containsKey(e.key) && jsonEncode(prefill[e.key]) == jsonEncode(val)) continue;
       if (val == null) continue;
       if (val is String && val.trim().isNotEmpty) return true;
       if (val is List && val.isNotEmpty) return true;
@@ -879,6 +964,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
             ? widget.args.visitClientUuid
             : null,
         schemaToken: _config.schemaToken,
+        targetBase: _targetBase,
         outletFieldCodes: _rendererKey.currentState
             ?.outletFieldCodes()
             .toList(),
@@ -1000,11 +1086,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
                   MarketFormRenderer(
                     key: _rendererKey,
                     blocks: config.schema.blocks,
-                    initialAnswers:
-                        _seedAnswers ??
-                        widget.args.initialAnswers ??
-                        _draftAnswers ??
-                        const {},
+                    initialAnswers: _initialAnswers(),
                     onChanged: _draftEnabled ? _onAnswersChanged : null,
                     customerContext: widget.args.customerContext ?? const {},
                     defaultCustomerId: widget.args.customerId,

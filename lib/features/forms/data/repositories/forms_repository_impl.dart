@@ -220,6 +220,7 @@ class FormsRepositoryImpl implements FormsRepository {
             localPhotoPaths: submission.localPhotoPaths,
             tokenFiles: submission.tokenFiles,
             schemaToken: submission.schemaToken,
+            targetBase: submission.targetBase,
           );
           final retried = await _apiService.submitForm(retrySubmission);
           await _logDirectSend(retrySubmission);

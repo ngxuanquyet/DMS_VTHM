@@ -34,6 +34,23 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
   /// Endpoint danh sách: khách ERP (ô `ref_erp_partner`, mặc định) hoặc khách hàng One (ô `ref_sales_customer`, #26264)
   final String optionsEndpoint;
 
+  /// Giá trị ngoại lệ vẽ thành Ô TICK «Chưa xác định NPP» dưới ô thay cho một dòng trong khung chọn (#26436, như form Thêm mới điểm bán):
+  /// chỉ hiện khi chưa chọn khách nào; tick ⇒ giá trị = [unknownValue]; chọn khách ⇒ tự bỏ tick. `null` = không có ô tick.
+  /// Xem [unknownValueOf].
+  final String? unknownValue;
+
+  /// Tên giá trị ngoại lệ «Chưa xác định» admin khai ở `extra_options` của ô (server: `ErpPartnerFieldPolicy::UNKNOWN_VALUE`).
+  static const unknownLabel = 'Chưa xác định';
+
+  /// Giá trị lưu của «Chưa xác định» (`"_:<tên>"`).
+  static const unknownCode = '_:$unknownLabel';
+
+  /// [unknownCode] khi cấu hình ô có ngoại lệ «Chưa xác định», ngược lại `null`.
+  static String? unknownValueOf(dynamic config) {
+    final extras = config is Map ? config['extra_options'] : null;
+    return extras is List && extras.any((e) => e?.toString().trim() == unknownLabel) ? unknownCode : null;
+  }
+
   const ErpPartnerFieldWidget({
     super.key,
     required this.fieldCode,
@@ -46,6 +63,7 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
     this.multiple = false,
     this.errorText,
     this.optionsEndpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
+    this.unknownValue,
   });
 
   /// Quy giá trị đang lưu (chuỗi / mảng / null) về danh sách mã CHUỖI
@@ -139,7 +157,9 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
 
   void _openPicker(BuildContext context) {
     if (widget.isReadOnly) return;
+    // Giá trị của ô tick không nằm trong khung chọn — chọn khách ở đây thay hẳn nó.
     final initialSelected = widget.selectedCodes
+        .where((c) => c != widget.unknownValue)
         .map((c) => _known[c] ?? ErpPartnerOption.placeholder(c))
         .toList();
     showModalBottomSheet(
@@ -152,7 +172,16 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
         optionsEndpoint: widget.optionsEndpoint,
         multiple: widget.multiple,
         initialSelected: initialSelected,
+        hiddenCode: widget.unknownValue,
         onDone: (items) {
+          // Đang tick «Chưa xác định NPP» mà mở khung chọn rồi «Xong» không chọn ai ⇒ giữ tick (khung chọn không mang giá trị đó).
+          // Chỉ khi giá trị ĐÚNG MỘT «Chưa xác định» — giá trị trộn (nháp cũ) thì «Xong» rỗng là dọn sạch, không giữ.
+          if (items.isEmpty &&
+              widget.unknownValue != null &&
+              widget.selectedCodes.length == 1 &&
+              widget.selectedCodes.first == widget.unknownValue) {
+            return;
+          }
           setState(() {
             for (final item in items) {
               if (item.name.isNotEmpty) _known[item.code] = item;
@@ -173,7 +202,8 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasError = widget.errorText != null;
     final isLocked = widget.isReadOnly;
-    final codes = widget.selectedCodes;
+    final unknown = widget.unknownValue;
+    final codes = unknown == null ? widget.selectedCodes : widget.selectedCodes.where((c) => c != unknown).toList();
     final hasValue = codes.isNotEmpty;
 
     return Column(
@@ -259,6 +289,20 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
             ),
           ),
         ),
+        // Ô khoá (chỉ xem) chỉ hiện ô tick khi đang tick — không bày ô tick trống không bấm được.
+        if (unknown != null && !hasValue && (!isLocked || widget.selectedCodes.contains(unknown)))
+          CheckboxListTile(
+            key: Key('erp-partner-unknown-${widget.fieldCode}'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: widget.selectedCodes.contains(unknown),
+            onChanged: isLocked ? null : (x) => widget.onChanged(x == true ? [unknown] : const []),
+            title: Text(
+              'Chưa xác định NPP',
+              style: AppTypography.bodyMedium(color: isDark ? AppColors.darkOnSurface : AppColors.onSurface),
+            ),
+          ),
         if (hasError) ...[
           const SizedBox(height: 4),
           Text(
@@ -439,6 +483,9 @@ class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
   final List<ErpPartnerOption> initialSelected;
   final ValueChanged<List<ErpPartnerOption>> onDone;
 
+  /// Mã không hiện trong danh sách (giá trị của ô tick — [ErpPartnerFieldWidget.unknownValue]).
+  final String? hiddenCode;
+
   const _ErpPartnerPickerSheet({
     required this.title,
     required this.fieldCode,
@@ -446,6 +493,7 @@ class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
     required this.multiple,
     required this.initialSelected,
     required this.onDone,
+    this.hiddenCode,
   });
 
   @override
@@ -539,7 +587,7 @@ class _ErpPartnerPickerSheetState extends ConsumerState<_ErpPartnerPickerSheet> 
       setState(() {
         if (reset) _items.clear();
         final existing = _items.map((e) => e.code).toSet();
-        _items.addAll(result.items.where((e) => !existing.contains(e.code)));
+        _items.addAll(result.items.where((e) => !existing.contains(e.code) && e.code != widget.hiddenCode));
         _page = nextPage;
         _hasMore = result.hasMore;
         _isLoading = false;

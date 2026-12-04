@@ -1328,6 +1328,8 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             _answers[block.resolved.code],
           ),
           errorText: _errors[block.resolved.code],
+          // Ngoại lệ «Chưa xác định» ⇒ ô tick «Chưa xác định NPP» như form Thêm mới điểm bán (#26436).
+          unknownValue: ErpPartnerFieldWidget.unknownValueOf(cfg),
           onChanged: (codes) => _updateValue(
             block.resolved.code,
             ErpPartnerFieldWidget.valueFromCodes(codes, multiple: multiple),

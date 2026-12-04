@@ -32,6 +32,10 @@ class MarketFormSubmissionModel {
   /// server ở đúng các ô này (#25875). Không gửi lên server.
   final List<String>? outletFieldCodes;
 
+  /// Bản gốc «Ghi vào» (`target_base`, #26436): giá trị các ô điền sẵn từ điểm bán ĐANG HIỆN lúc mở phiếu — server so với câu trả
+  /// lời để biết người nộp BỎ gì (vd gỡ NPP đã bỏ), không gỡ thứ người khác thêm lúc máy ngoại tuyến. null ⇒ không gửi.
+  final Map<String, dynamic>? targetBase;
+
   MarketFormSubmissionModel({
     required this.configId,
     this.visitId,
@@ -50,6 +54,7 @@ class MarketFormSubmissionModel {
     this.tokenFiles,
     this.schemaToken,
     this.outletFieldCodes,
+    this.targetBase,
   })  : clientUuid = clientUuid ?? const Uuid().v4(),
         clientTime = clientTime ?? _formatIsoWithOffset(DateTime.now());
 
@@ -168,6 +173,7 @@ class MarketFormSubmissionModel {
       clientBootId: json['client_boot_id']?.toString(),
       localPhotoPaths: parsedLocalPhotos,
       schemaToken: json['schema_token']?.toString(),
+      targetBase: json['target_base'] is Map ? Map<String, dynamic>.from(json['target_base'] as Map) : null,
     );
   }
 
@@ -187,6 +193,7 @@ class MarketFormSubmissionModel {
       if (queuedSeconds != null) 'queued_seconds': queuedSeconds,
       if (clientBootId != null && clientBootId!.isNotEmpty) 'client_boot_id': clientBootId,
       if (schemaToken?.isNotEmpty ?? false) 'schema_token': schemaToken,
+      if (targetBase != null) 'target_base': targetBase,
       if (includeInternal && localPhotoPaths != null) '_local_photo_paths': localPhotoPaths,
       if (includeInternal && (tokenFiles?.isNotEmpty ?? false)) '_token_files': tokenFiles,
       if (includeInternal && (outletFieldCodes?.isNotEmpty ?? false)) '_outlet_codes': outletFieldCodes,

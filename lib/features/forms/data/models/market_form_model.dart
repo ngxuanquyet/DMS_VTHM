@@ -17,6 +17,10 @@ class MarketFormConfigModel {
   /// Mốc tải bản biểu mẫu này CÓ CHỮ KÝ của server — gửi lại khi nộp phiếu ngoại tuyến (#25869).
   final String? schemaToken;
 
+  /// Điền sẵn ngược từ thực thể đích (`prefill`, #25981/#26436): mã ô → giá trị hiện tại của điểm bán đang đứng (vd NPP đang
+  /// nối). Lưu cùng bản biểu mẫu trong máy ⇒ ngoại tuyến vẫn điền sẵn. Rỗng = không có.
+  final Map<String, dynamic> prefill;
+
   const MarketFormConfigModel({
     required this.configId,
     required this.formId,
@@ -29,6 +33,7 @@ class MarketFormConfigModel {
     required this.schema,
     this.visitScope = 'all',
     this.schemaToken,
+    this.prefill = const {},
   });
 
   factory MarketFormConfigModel.fromJson(Map<String, dynamic> json) {
@@ -52,6 +57,8 @@ class MarketFormConfigModel {
           : const MarketFormSchemaModel(blocks: []),
       visitScope: json['visit_scope']?.toString() ?? 'all',
       schemaToken: json['schema_token']?.toString(),
+      // Server trả `{}` (object) khi không có gì; PHP mảng rỗng có thể ra `[]` — chỉ nhận object.
+      prefill: json['prefill'] is Map ? Map<String, dynamic>.from(json['prefill'] as Map) : const {},
     );
   }
 
@@ -67,6 +74,7 @@ class MarketFormConfigModel {
         'schema': schema.toJson(),
         'visit_scope': visitScope,
         if (schemaToken != null) 'schema_token': schemaToken,
+        if (prefill.isNotEmpty) 'prefill': prefill,
       };
 
   MarketFormConfigEntity toEntity() {
@@ -82,6 +90,7 @@ class MarketFormConfigModel {
       schema: schema.toEntity(),
       visitScope: visitScope,
       schemaToken: schemaToken,
+      prefill: prefill,
     );
   }
 }

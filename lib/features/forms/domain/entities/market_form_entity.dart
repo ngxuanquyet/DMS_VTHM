@@ -23,6 +23,10 @@ class MarketFormConfigEntity {
   /// theo bản lúc điền (#25869). `null` = server cũ.
   final String? schemaToken;
 
+  /// Điền sẵn ngược từ thực thể đích (`prefill` của `/dms/forms/available`, #26436): mã ô → giá trị hiện tại của điểm bán đang
+  /// đứng (vd NPP đang nối). Màn điền đặt làm giá trị ban đầu (DƯỚI nháp) và gửi lại phần đã hiện làm `target_base`.
+  final Map<String, dynamic> prefill;
+
   const MarketFormConfigEntity({
     required this.configId,
     required this.formId,
@@ -35,6 +39,7 @@ class MarketFormConfigEntity {
     required this.schema,
     this.visitScope = 'all',
     this.schemaToken,
+    this.prefill = const {},
   });
 
   /// Mô tả đã cắt khoảng trắng; `null` khi không có gì để hiện.
