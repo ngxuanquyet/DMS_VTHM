@@ -52,7 +52,8 @@ class CustomerState {
     this.selectedChannel,
     this.isLoading = false,
     this.errorMessage,
-    this.isSortedByDistance = false,
+    // Mặc định xếp theo khoảng cách (chủ hệ thống chốt 04/12/2026) — menu tròn / bộ lọc vẫn tắt được.
+    this.isSortedByDistance = true,
   });
 
   CustomerState copyWith({

@@ -41,7 +41,8 @@ class _CustomerFilterDrawerState extends State<CustomerFilterDrawer> {
     if (_selectedRoute != null && _selectedRoute != 'Tất cả tuyến') count++;
     if (_selectedType != null && _selectedType != 'Tất cả loại') count++;
     if (_selectedChannel != null && _selectedChannel != 'Tất cả kênh') count++;
-    if (_isSortedByDistance) count++;
+    // Mặc định là xếp theo khoảng cách ⇒ chỉ TẮT mới tính là lệch mặc định.
+    if (!_isSortedByDistance) count++;
     return count;
   }
 
@@ -51,11 +52,11 @@ class _CustomerFilterDrawerState extends State<CustomerFilterDrawer> {
       _selectedRoute = null;
       _selectedType = null;
       _selectedChannel = null;
-      _isSortedByDistance = false;
+      _isSortedByDistance = true;
     });
     widget.vm.resetFilters();
-    if (widget.state.isSortedByDistance) {
-      widget.vm.toggleSortByDistance(false);
+    if (!widget.state.isSortedByDistance) {
+      widget.vm.toggleSortByDistance(true);
     }
     Navigator.of(context).pop();
   }
