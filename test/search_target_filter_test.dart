@@ -15,16 +15,13 @@ import 'package:vthm_dms/features/visit/domain/usecases/visit_usecases.dart';
 
 class MockCustomerRepository implements CustomerRepository {
   List<CustomerEntity> customers = [];
-  final List<String?> queries = [];
 
   @override
   Future<List<CustomerEntity>> getCustomers({
     int page = 1,
     int perPage = 200,
-    String? query,
     bool forceRefresh = false,
   }) async {
-    queries.add(query);
     return customers;
   }
 
@@ -235,7 +232,6 @@ void main() {
       vm.setSearchQuery('0977');
       await vm.loadCustomers();
       await vm.loadCustomers(isRefresh: true);
-      expect(repo.queries, everyElement(isNull));
       expect(vm.state.allCustomers.length, 3);
     });
 

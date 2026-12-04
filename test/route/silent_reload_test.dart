@@ -35,16 +35,13 @@ class _GatedTodayVisits extends FakeGetTodayVisitsUseCase {
 }
 
 class _QueryRecordingRepository extends MockCustomerRepository {
-  final List<String?> queries = [];
   @override
   Future<List<CustomerEntity>> getCustomers({
     int page = 1,
     int perPage = 100,
-    String? query,
     bool forceRefresh = false,
   }) async {
-    queries.add(query);
-    return query == null ? customers : customers.where((c) => c.name.contains(query)).toList();
+    return customers;
   }
 }
 
@@ -146,7 +143,6 @@ void main() {
 
     await vm.loadCustomers(silent: true);
 
-    expect(repo.queries.last, isNull);
     expect(vm.debugState.allCustomers.length, 2);
     vm.dispose();
   });

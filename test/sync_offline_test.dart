@@ -154,14 +154,14 @@ void main() {
 
       await database.insertOrUpdateCustomer(customer);
 
-      // Search with diacritics
-      var results = await database.searchLocalCustomers('hoang mai');
+      // Đọc lại từ máy (tìm theo từ khoá ở tầng dữ liệu đã gỡ — #26372)
+      var results = await database.getAllLocalCustomers();
       expect(results.length, 1);
       expect(results.first.clientUuid, 'uuid_999');
 
       // Mark synced
       await database.markCustomerSynced('uuid_999', 777);
-      final updatedList = await database.searchLocalCustomers('hoang');
+      final updatedList = await database.getAllLocalCustomers();
       expect(updatedList.first.id, 777);
       expect(updatedList.first.syncStatus, 'synced');
       // Điểm bán NV tạo lên server là CHỜ DUYỆT — đồng bộ xong không được tự gắn 'approved'.

@@ -28,14 +28,13 @@ void main() {
 
   Future<List<String>> visible() async => (await db.getAllLocalCustomers()).map((c) => c.clientUuid).toList();
 
-  test('người B đăng nhập: không thấy điểm bán của A (liệt kê, tìm, đếm); A quay lại thấy lại điểm bán chờ gửi', () async {
+  test('người B đăng nhập: không thấy điểm bán của A (liệt kê, đếm); A quay lại thấy lại điểm bán chờ gửi', () async {
     await add('a-pending');
     await add('a-synced', sync: 'synced', id: 11);
     expect(await visible(), unorderedEquals(['a-pending', 'a-synced']));
 
     await db.setOwner(2);
     expect(await visible(), isEmpty, reason: 'lỗi cũ: bảng không theo chủ ⇒ B thấy điểm bán của A');
-    expect(await db.searchLocalCustomers('diem'), isEmpty);
     expect(await db.countLocalCustomers(), 0);
     expect(await db.syncedCustomerIds(), isEmpty);
 

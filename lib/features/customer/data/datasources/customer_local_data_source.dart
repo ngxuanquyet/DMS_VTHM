@@ -186,7 +186,6 @@ class CustomerLocalDataSource {
         type: Value(type),
         route: Value(route),
         address: Value(address),
-        addressUnaccent: Value(StringUtils.toUnaccentedLower(address)),
         provinceName: Value(provinceName),
         wardName: Value(wardName),
         contactPerson: Value(contactName),
@@ -261,15 +260,10 @@ class CustomerLocalDataSource {
     );
   }
 
-  /// Đọc danh sách điểm bán từ SQLite cục bộ, hỗ trợ tìm kiếm không dấu (§7.4) và tự động khử trùng lặp
-  Future<List<CustomerEntity>> getLocalCustomers({String? query}) async {
-    final List<LocalCustomer> rows;
-    if (query != null && query.trim().isNotEmpty) {
-      final unaccentedQuery = StringUtils.toUnaccentedLower(query);
-      rows = await _db.searchLocalCustomers(unaccentedQuery);
-    } else {
-      rows = await _db.getAllLocalCustomers();
-    }
+  /// Đọc danh sách điểm bán từ SQLite cục bộ và khử trùng lặp. Tìm kiếm làm TRONG BỘ NHỚ ở màn Khách hàng (#26289) — tầng
+  /// dữ liệu không còn đường tìm theo từ khoá (#26372).
+  Future<List<CustomerEntity>> getLocalCustomers() async {
+    final rows = await _db.getAllLocalCustomers();
 
     final entities = rows.map(_mapRowToEntity).toList();
     return deduplicateCustomers(entities);
@@ -415,7 +409,6 @@ class CustomerLocalDataSource {
           regionId: Value(remote.regionId),
           route: Value(remote.route),
           address: Value(remote.address),
-          addressUnaccent: Value(StringUtils.toUnaccentedLower(remote.address)),
           provinceName: Value(remote.provinceName),
           wardName: Value(remote.wardName),
           contactPerson: Value(remote.contactPerson),
@@ -623,7 +616,6 @@ class CustomerLocalDataSource {
         phone: Value(phone),
         email: Value(email),
         address: Value(address),
-        addressUnaccent: Value(StringUtils.toUnaccentedLower(address)),
         lat: Value(lat),
         lng: Value(lng),
         dynamicFieldsJson: Value(jsonEncode(dynFields)),

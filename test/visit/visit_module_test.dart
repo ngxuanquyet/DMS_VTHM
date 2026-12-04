@@ -28,7 +28,7 @@ class FakeCustomerRepository implements CustomerRepository {
   FakeCustomerRepository(this.customers);
 
   @override
-  Future<List<CustomerEntity>> getCustomers({int page = 1, int perPage = 200, String? query, bool forceRefresh = false}) async {
+  Future<List<CustomerEntity>> getCustomers({int page = 1, int perPage = 200, bool forceRefresh = false}) async {
     return customers;
   }
 

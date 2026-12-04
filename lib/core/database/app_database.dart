@@ -7,7 +7,6 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../errors/app_exceptions.dart' show openVisitErrorCode, openVisitRefOf;
-import '../utils/string_utils.dart';
 
 part 'app_database.g.dart';
 
@@ -68,9 +67,6 @@ class LocalCustomers extends Table {
   IntColumn get regionId => integer().nullable()();
   TextColumn get route => text().withDefault(const Constant('Tuyến mặc định'))();
   TextColumn get address => text()();
-  // Địa chỉ không dấu, chữ thường — tìm ngoại tuyến gõ không dấu theo địa chỉ (§7.4, #25195). Schema 8; nullable để dòng
-  // ghi ngoài [CustomerLocalDataSource] (test, bản cũ) không bắt buộc cột này.
-  TextColumn get addressUnaccent => text().nullable()();
   TextColumn get provinceName => text().nullable()();
   TextColumn get wardName => text().nullable()();
   TextColumn get contactPerson => text()();
@@ -115,7 +111,7 @@ class AppDatabase extends _$AppDatabase {
         super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -188,23 +184,16 @@ class AppDatabase extends _$AppDatabase {
               ));
             }
           }
-          if (from < 8) {
-            // Kiểm trước như schema 5: máy hạ cấp rồi nâng lại có thể đã có cột.
+          // Schema 8 (cột `address_unaccent`, #25195) chưa từng phát hành — gỡ ở schema 9 (#26372).
+          if (from < 9) {
+            // Máy thử đã lên schema 8 còn cột `address_unaccent` ⇒ dựng lại bảng theo khai báo hiện tại (bỏ cột). Máy build 20
+            // (schema 7) không có cột ⇒ không làm gì.
             final cols = await customSelect("SELECT name FROM pragma_table_info('local_customers')").get();
-            if (!cols.any((r) => r.read<String>('name') == 'address_unaccent')) {
-              await m.addColumn(localCustomers, localCustomers.addressUnaccent);
+            if (cols.any((r) => r.read<String>('name') == 'address_unaccent')) {
+              await m.alterTable(TableMigration(localCustomers));
+              await _createCustomerIndexes();
+              await _createCustomerOwnerIndex();
             }
-            // Điền cho dòng cũ — SQLite không có hàm bỏ dấu ⇒ tính bằng Dart, ghi MỘT lô (2.000 điểm bán, mỗi câu tự commit
-            // là hàng nghìn lần ghi đĩa lúc mở app). customSelect: chỉ đọc đúng cột cần, không phụ thuộc bảng của schema sau.
-            final rows = await customSelect('SELECT client_uuid, address FROM local_customers').get();
-            await batch((b) {
-              for (final r in rows) {
-                b.customStatement(
-                  'UPDATE local_customers SET address_unaccent = ? WHERE client_uuid = ?',
-                  [StringUtils.toUnaccentedLower(r.read<String>('address')), r.read<String>('client_uuid')],
-                );
-              }
-            });
           }
         },
       );
@@ -1239,31 +1228,6 @@ class AppDatabase extends _$AppDatabase {
     }
     final row = await query.getSingleOrNull();
     return row?.read(localCustomers.name);
-  }
-
-  /// Tìm kiếm điểm bán offline không dấu (§7.4)
-  Future<List<LocalCustomer>> searchLocalCustomers(String unaccentedQuery) {
-    if (unaccentedQuery.trim().isEmpty) {
-      return getAllLocalCustomers();
-    }
-    final q = '%$unaccentedQuery%';
-    return (select(localCustomers)
-          ..where((tbl) =>
-              isMyCustomer(tbl) &
-              (tbl.nameUnaccent.like(q) |
-                  tbl.code.like(q) |
-                  tbl.phone.like(q) |
-                  tbl.addressUnaccent.like(q) |
-                  // Dòng chưa có cột không dấu (ghi ngoài CustomerLocalDataSource, máy rút bản vá) vẫn khớp địa chỉ gõ đúng.
-                  tbl.address.like(q)))
-          ..orderBy([
-            (tbl) => OrderingTerm(
-                  expression: tbl.syncStatus.equals('synced'),
-                  mode: OrderingMode.asc,
-                ),
-            (tbl) => OrderingTerm.desc(tbl.createdAt),
-          ]))
-        .get();
   }
 
   /// Cập nhật trạng thái đồng bộ và server ID sau khi push thành công

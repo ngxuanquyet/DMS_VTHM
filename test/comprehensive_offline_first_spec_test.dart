@@ -513,8 +513,8 @@ void main() {
       expect(customer.syncStatus, 'pending');
       expect(customer.approvalStatus, 'pending');
 
-      // Unaccented search offline
-      final searchRes = await localDataSource.getLocalCustomers(query: 'hoang nam');
+      // Đọc lại từ máy (tìm kiếm nay lọc trong bộ nhớ ở màn Khách hàng — #26289/#26372)
+      final searchRes = await localDataSource.getLocalCustomers();
       expect(searchRes.length, 1);
       expect(searchRes.first.clientUuid, customer.clientUuid);
 

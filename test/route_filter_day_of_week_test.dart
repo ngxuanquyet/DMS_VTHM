@@ -15,7 +15,6 @@ class MockCustomerRepository implements CustomerRepository {
   Future<List<CustomerEntity>> getCustomers({
     int page = 1,
     int perPage = 200,
-    String? query,
     bool forceRefresh = false,
   }) async =>
       customers;

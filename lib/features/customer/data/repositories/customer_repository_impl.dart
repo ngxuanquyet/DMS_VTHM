@@ -90,12 +90,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
   Future<List<CustomerEntity>> getCustomers({
     int page = 1,
     int perPage = 100,
-    String? query,
     bool forceRefresh = false,
   }) async {
     // 1. Khi thiết bị ngoại tuyến (không có mạng) -> tải trực tiếp từ SQLite cục bộ
     if (!_isOnline) {
-      final localList = await _localDataSource.getLocalCustomers(query: query);
+      final localList = await _localDataSource.getLocalCustomers();
       if (localList.isNotEmpty) {
         _cachedCustomers = localList;
         return localList;
@@ -110,44 +109,40 @@ class CustomerRepositoryImpl implements CustomerRepository {
     // Nếu không bắt buộc tải mới (forceRefresh = false) và đã có sẵn dữ liệu cục bộ -> trả về ngay và đồng bộ ngầm
     if (!forceRefresh) {
       try {
-        final localList = await _localDataSource.getLocalCustomers(query: query);
+        final localList = await _localDataSource.getLocalCustomers();
         final account = await _account();
         if (localList.isNotEmpty) {
           _cachedCustomers = localList;
           // Kích hoạt làm mới và ghi đè cache ngầm từ máy chủ
-          _refreshInBackground(page, perPage, query, account);
+          _refreshInBackground(page, perPage, account);
           return localList;
         }
         // Máy trống mà lượt tải đủ VỪA xong của chính tài khoản này ra 0 điểm ⇒ server thật sự không có điểm bán nào;
         // trả rỗng, không tải lại — không thì "tải xong → báo màn → màn nạp lại → máy trống → tải" lặp vô tận.
         // (Ra >0 điểm mà máy trống = bảng đã bị xoá sau đó, vd đăng xuất rồi vào lại ⇒ phải tải.)
-        if ((query == null || query.isEmpty) && _recentlySynced(account) && _lastFullSyncCount == 0) return localList;
+        if (_recentlySynced(account) && _lastFullSyncCount == 0) return localList;
       } catch (_) {}
     }
 
     // 3. Tải từ API server khi forceRefresh = true hoặc khi SQLite chưa có dữ liệu
     try {
       // Lưu cache vào SQLite cục bộ (tự động ghi đè và dọn dẹp các khách hàng đã bị xóa trên server)
-      if (query == null || query.isEmpty) {
-        // Kéo làm mới có thể đi chung lượt tải đã chạy từ trước (ngoài lượt làm mới) — ghi kết quả của nó cho lượt này.
-        try {
-          await _sharedFullFetch(page, perPage, await _account());
-          RefreshOutcome.record(reachedServer: true);
-        } catch (e) {
-          if (e is! _AccountChangedException) RefreshOutcome.record(reachedServer: false);
-          rethrow;
-        }
-      } else {
-        await _fetchAndCache(page, perPage, query, await _account());
+      // Kéo làm mới có thể đi chung lượt tải đã chạy từ trước (ngoài lượt làm mới) — ghi kết quả của nó cho lượt này.
+      try {
+        await _sharedFullFetch(page, perPage, await _account());
+        RefreshOutcome.record(reachedServer: true);
+      } catch (e) {
+        if (e is! _AccountChangedException) RefreshOutcome.record(reachedServer: false);
+        rethrow;
       }
 
       // Đọc lại từ SQLite để gộp cả các khách hàng offline vừa tạo đang chờ đồng bộ
-      final mergedList = await _localDataSource.getLocalCustomers(query: query);
+      final mergedList = await _localDataSource.getLocalCustomers();
       _cachedCustomers = CustomerLocalDataSource.deduplicateCustomers(mergedList);
       return _cachedCustomers;
     } catch (e) {
       // Khi API lỗi hoặc rớt mạng giữa chừng -> Sử dụng SQLite cục bộ đã lưu trước đó
-      final localList = await _localDataSource.getLocalCustomers(query: query);
+      final localList = await _localDataSource.getLocalCustomers();
       // Kết quả là của tài khoản cũ ⇒ chỉ trả bản trong máy của tài khoản hiện tại; danh sách trong bộ nhớ có thể còn
       // là của người cũ, không trả.
       if (e is _AccountChangedException) return localList;
@@ -172,7 +167,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
   /// `complete` = chắc chắn nhận TRỌN danh sách: phân trang theo vị trí, server thêm/xoá điểm bán giữa hai trang thì
   /// các dòng sau xô lên và một dòng bị sót — `total` đổi giữa chừng hay số dòng nhận khác `total` ⇒ không trọn, và
   /// khi đó KHÔNG được reconcile (sẽ xoá nhầm dòng bị sót).
-  Future<({List<CustomerEntity> list, bool complete})> _fetchAllPages(int startPage, int perPage, String? query) async {
+  Future<({List<CustomerEntity> list, bool complete})> _fetchAllPages(int startPage, int perPage) async {
     final all = <CustomerEntity>[];
     var page = startPage;
     int? firstTotal;
@@ -181,7 +176,6 @@ class CustomerRepositoryImpl implements CustomerRepository {
       final response = await _apiService.getMineCustomers(
         page: page,
         perPage: perPage,
-        q: query,
         context: 'mobile',
       );
       if (page == startPage) _cachedColumns = response.dynamicColumns;
@@ -199,31 +193,29 @@ class CustomerRepositoryImpl implements CustomerRepository {
     return (list: all, complete: complete);
   }
 
-  /// Tải đủ mọi trang rồi ghi vào SQLite; danh sách đầy đủ (không từ khoá) thì reconcile theo ảnh chụp chụp TRƯỚC khi
-  /// tải — điểm bán thành "đã đồng bộ" giữa chừng không bị xoá nhầm ([CustomerLocalDataSource.cacheRemoteCustomers]).
+  /// Tải đủ mọi trang rồi ghi vào SQLite, reconcile theo ảnh chụp chụp TRƯỚC khi tải — điểm bán thành "đã đồng bộ"
+  /// giữa chừng không bị xoá nhầm ([CustomerLocalDataSource.cacheRemoteCustomers]). Từ #26289 màn Khách hàng lọc trong bộ
+  /// nhớ ⇒ không còn lượt tải theo từ khoá (#26372).
   /// [account]: tài khoản của lượt tải — do người gọi đọc MỘT lần và dùng cho cả nhãn lượt chung ([_sharedFullFetch]).
-  Future<void> _fetchAndCache(int page, int perPage, String? query, String? account) async {
-    final fullList = query == null || query.isEmpty;
-    final syncedBefore = fullList ? await _localDataSource.syncedServerIds() : null;
-    final fetched = await _fetchAllPages(page, perPage, query);
+  Future<void> _fetchAndCache(int page, int perPage, String? account) async {
+    final syncedBefore = await _localDataSource.syncedServerIds();
+    final fetched = await _fetchAllPages(page, perPage);
     // Đổi tài khoản trong lúc tải (đăng xuất → người khác đăng nhập) ⇒ kết quả là của người cũ, KHÔNG ghi vào máy —
     // kiểm cả trước mỗi lô ghi ([CustomerLocalDataSource.cacheRemoteCustomers] `isStale`).
     Future<bool> accountChanged() async => await _account() != account;
     if (await accountChanged()) _throwAccountChanged();
     await _localDataSource.cacheRemoteCustomers(
       fetched.list,
-      reconcile: fullList && fetched.complete,
+      reconcile: fetched.complete,
       syncedIdsBeforeFetch: syncedBefore,
       isStale: accountChanged,
     );
     if (await accountChanged()) _throwAccountChanged();
-    if (fullList) {
-      _lastFullSyncAt = DateTime.now();
-      _lastFullSyncAccount = account;
-      _lastFullSyncCount = fetched.list.length;
-      // Báo MỌI màn đang mở nạp lại từ máy (kéo làm mới ở màn Tuyến thì màn Danh sách cũng có bản mới).
-      _ref?.read(customerCacheVersionProvider.notifier).state++;
-    }
+    _lastFullSyncAt = DateTime.now();
+    _lastFullSyncAccount = account;
+    _lastFullSyncCount = fetched.list.length;
+    // Báo MỌI màn đang mở nạp lại từ máy (kéo làm mới ở màn Tuyến thì màn Danh sách cũng có bản mới).
+    _ref?.read(customerCacheVersionProvider.notifier).state++;
   }
 
   /// Kết quả là của tài khoản cũ — KHÔNG đụng [_cachedCustomers] (có thể đã là của tài khoản mới); nhánh lỗi của
@@ -265,7 +257,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
     final running = _fullFetch;
     if (running != null && _fullFetchAccount == account) return running;
     late final Future<void> run;
-    run = _fetchAndCache(page, perPage, null, account).whenComplete(() {
+    run = _fetchAndCache(page, perPage, account).whenComplete(() {
       if (identical(_fullFetch, run)) _fullFetch = null;
     });
     _fullFetch = run;
@@ -273,21 +265,16 @@ class CustomerRepositoryImpl implements CustomerRepository {
     return run;
   }
 
-  void _refreshInBackground(int page, int perPage, String? query, String? account) {
-    final fullList = query == null || query.isEmpty;
-    if (fullList && _recentlySynced(account)) return;
-    unawaited(_fetchRemoteAndCache(page, perPage, query, account));
+  void _refreshInBackground(int page, int perPage, String? account) {
+    if (_recentlySynced(account)) return;
+    unawaited(_fetchRemoteAndCache(page, perPage, account));
   }
 
   /// Lượt tải ngầm — lỗi thì nuốt (màn đang hiện bản trong máy).
-  Future<void> _fetchRemoteAndCache(int page, int perPage, String? query, String? account) async {
+  Future<void> _fetchRemoteAndCache(int page, int perPage, String? account) async {
     try {
-      if (query == null || query.isEmpty) {
-        await _sharedFullFetch(page, perPage, account);
-      } else {
-        await _fetchAndCache(page, perPage, query, account);
-      }
-      final mergedList = await _localDataSource.getLocalCustomers(query: query);
+      await _sharedFullFetch(page, perPage, account);
+      final mergedList = await _localDataSource.getLocalCustomers();
       _cachedCustomers = mergedList;
     } catch (_) {}
   }
