@@ -67,6 +67,8 @@ class LocalCustomers extends Table {
   IntColumn get regionId => integer().nullable()();
   TextColumn get route => text().withDefault(const Constant('Tuyến mặc định'))();
   TextColumn get address => text()();
+  // Phiên bản nhóm liên hệ (#26311, schema 9) — NULL = chưa biết (dòng ghi từ app cũ / phản hồi thiếu) ⇒ gửi -1.
+  IntColumn get contactsVersion => integer().nullable()();
   TextColumn get provinceName => text().nullable()();
   TextColumn get wardName => text().nullable()();
   TextColumn get contactPerson => text()();
@@ -111,7 +113,7 @@ class AppDatabase extends _$AppDatabase {
         super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -188,11 +190,22 @@ class AppDatabase extends _$AppDatabase {
           if (from < 9) {
             // Máy thử đã lên schema 8 còn cột `address_unaccent` ⇒ dựng lại bảng theo khai báo hiện tại (bỏ cột). Máy build 20
             // (schema 7) không có cột ⇒ không làm gì.
+            // Dựng lại bảng mang luôn cột mới `contacts_version` (#26311); máy không dựng lại ⇒ thêm cột (kiểm trước như schema 5:
+            // máy hạ cấp rồi nâng lại có thể đã có cột).
             final cols = await customSelect("SELECT name FROM pragma_table_info('local_customers')").get();
             if (cols.any((r) => r.read<String>('name') == 'address_unaccent')) {
-              await m.alterTable(TableMigration(localCustomers));
+              // `newColumns`: cột chưa có ở bảng cũ — thiếu là câu chép dữ liệu đòi cột không tồn tại (SqliteException, app hỏng lúc mở).
+              await m.alterTable(TableMigration(localCustomers, newColumns: [localCustomers.contactsVersion]));
               await _createCustomerIndexes();
               await _createCustomerOwnerIndex();
+            }
+          }
+          if (from < 10) {
+            // Cột phiên bản nhóm liên hệ (#26311) — tách bước riêng: máy đã lên schema 9 từ bản dựng TRƯỚC khi có cột này (53c3ba6)
+            // không chạy lại bước 9. Kiểm trước: bước 9 dựng lại bảng đã có cột.
+            final cols = await customSelect("SELECT name FROM pragma_table_info('local_customers')").get();
+            if (!cols.any((r) => r.read<String>('name') == 'contacts_version')) {
+              await m.addColumn(localCustomers, localCustomers.contactsVersion);
             }
           }
         },
@@ -1228,6 +1241,36 @@ class AppDatabase extends _$AppDatabase {
     }
     final row = await query.getSingleOrNull();
     return row?.read(localCustomers.name);
+  }
+
+  /// Ghi nhóm người liên hệ [rows] + phiên bản [version] máy chủ trả sau lệnh tạo / sửa đã xong (#26311) — trong MỘT giao dịch:
+  /// điểm bán còn lệnh SỬA chưa gửi (chờ / đang gửi) ⇒ KHÔNG ghi (giữ nội dung cục bộ + bản gốc của lệnh chờ; lệnh cuối xong mới
+  /// cập nhật), không thì phần sửa chưa gửi biến mất trên máy và lệnh sau mang bản gốc sai. [groupCode]: mã ô nhóm.
+  /// Trả `true` khi đã ghi.
+  Future<bool> applyServerContacts({
+    required int serverId,
+    required String clientUuid,
+    required int version,
+    required List<dynamic> rows,
+    required String groupCode,
+  }) {
+    return transaction(() async {
+      if (await latestUnsentCustomerUpdate(serverId, clientUuid) != null) return false;
+      final row = await (select(localCustomers)
+            ..where((t) => isMyCustomer(t) & (t.id.equals(serverId) | t.clientUuid.equals(clientUuid)))
+            ..limit(1))
+          .getSingleOrNull();
+      if (row == null) return false;
+      Map<String, dynamic> dyn = {};
+      try {
+        if (row.dynamicFieldsJson.isNotEmpty) dyn = jsonDecode(row.dynamicFieldsJson) as Map<String, dynamic>;
+      } catch (_) {}
+      dyn[groupCode] = rows;
+      await (update(localCustomers)..where((t) => t.clientUuid.equals(row.clientUuid))).write(
+        LocalCustomersCompanion(dynamicFieldsJson: Value(jsonEncode(dyn)), contactsVersion: Value(version)),
+      );
+      return true;
+    });
   }
 
   /// Cập nhật trạng thái đồng bộ và server ID sau khi push thành công

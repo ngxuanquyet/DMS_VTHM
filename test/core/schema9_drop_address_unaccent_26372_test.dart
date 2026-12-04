@@ -47,21 +47,25 @@ void main() {
           .map((r) => r.read<String>('name'))
           .toList();
 
-  for (final (version, coCot) in [(7, false), (8, true)]) {
-    test('nâng từ schema $version ${coCot ? '(có' : '(không có'} address_unaccent) ⇒ schema 9 không còn cột, giữ dòng', () async {
+  // (9, false): máy đã lên schema 9 từ bản dựng 53c3ba6 (chưa có contacts_version) — bước 10 vẫn thêm cột.
+  for (final (version, coCot) in [(7, false), (8, true), (9, false)]) {
+    test('nâng từ schema $version ${coCot ? '(có' : '(không có'} address_unaccent) ⇒ schema 10 không còn cột, có contacts_version, giữ dòng', () async {
       final db = AppDatabase(oldSchema(version, withAddressUnaccent: coCot), 1);
       addTearDown(db.close);
       final rows = await db.getAllLocalCustomers();
       expect(rows.map((c) => c.clientUuid), ['u10']);
       expect(rows.first.address, '5 Đường Láng');
       expect(await columns(db), isNot(contains('address_unaccent')));
+      // #26311: cột phiên bản nhóm liên hệ có ở cả hai đường nâng, dòng cũ = NULL (chưa biết ⇒ app gửi -1).
+      expect(await columns(db), contains('contacts_version'));
+      expect(rows.first.contactsVersion, isNull);
       if (coCot) {
         // Dựng lại bảng xoá index cũ ⇒ phải tạo lại (máy build 20 không dựng lại bảng, index của các bước nâng trước giữ nguyên).
         final idx = (await db.customSelect("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'local_customers'").get())
             .map((r) => r.read<String>('name'));
         expect(idx, containsAll(['idx_local_customers_id', 'idx_local_customers_code', 'idx_local_customers_owner']));
       }
-      expect(await db.customSelect('PRAGMA user_version').map((r) => r.read<int>('user_version')).getSingle(), 9);
+      expect(await db.customSelect('PRAGMA user_version').map((r) => r.read<int>('user_version')).getSingle(), 10);
     });
   }
 }

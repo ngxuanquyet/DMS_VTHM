@@ -31,6 +31,12 @@ class CustomerDto {
   final String? approvalNote;
   final String? approvalAt;
   final String? clientUuid;
+
+  /// Phiên bản nhóm liên hệ (#26311) — `null` khi máy chủ không trả (bản cũ).
+  final int? contactsVersion;
+
+  /// Nhóm người liên hệ CHÍNH THỨC trong phản hồi POST / PATCH (`contacts_rows`, #26311) — chỉ dùng lúc nhận về, không lưu.
+  final List<dynamic>? contactsRows;
   final String? createdByName;
   final String? updatedByName;
   final String? createdAt;
@@ -98,6 +104,8 @@ class CustomerDto {
     this.approvalNote,
     this.approvalAt,
     this.clientUuid,
+    this.contactsVersion,
+    this.contactsRows,
     this.createdByName,
     this.updatedByName,
     this.createdAt,
@@ -408,6 +416,8 @@ class CustomerDto {
       approvalNote: json['approval_note']?.toString(),
       approvalAt: json['approval_at']?.toString(),
       clientUuid: json['client_uuid']?.toString(),
+      contactsVersion: int.tryParse(json['contacts_version']?.toString() ?? ''),
+      contactsRows: json['contacts_rows'] is List ? json['contacts_rows'] as List : null,
       createdByName: resolvedCreatedBy,
       updatedByName: resolvedUpdatedBy,
       createdAt: json['created_at']?.toString(),
@@ -495,6 +505,7 @@ class CustomerDto {
       approvalAt: approvalAt,
       syncStatus: 'synced',
       clientUuid: clientUuid,
+      contactsVersion: contactsVersion,
       createdByName: createdByName,
       updatedByName: updatedByName,
       createdAt: createdAt,

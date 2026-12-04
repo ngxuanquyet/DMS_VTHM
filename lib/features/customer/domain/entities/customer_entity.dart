@@ -100,6 +100,10 @@ class CustomerEntity {
   final String? approvalAt;
   final String syncStatus; // 'synced' | 'pending' | 'error'
   final String? clientUuid;
+
+  /// Phiên bản nhóm liên hệ (`dms_outlet.contacts_version`, #26311) — gửi lại thành `contacts_base_version` khi sửa nhóm để máy
+  /// chủ biết có ai sửa xen giữa. `null` = chưa biết (bản lưu từ app cũ / phản hồi thiếu) ⇒ gửi -1 (máy chủ luôn đối chiếu kỹ).
+  final int? contactsVersion;
   final String? createdByName;
   final String? updatedByName;
   final String? createdAt;
@@ -176,6 +180,7 @@ class CustomerEntity {
     this.approvalAt,
     this.syncStatus = 'synced',
     this.clientUuid,
+    this.contactsVersion,
     this.createdByName,
     this.updatedByName,
     this.createdAt,
@@ -390,6 +395,7 @@ class CustomerEntity {
     String? approvalAt,
     String? syncStatus,
     String? clientUuid,
+    int? contactsVersion,
     String? createdByName,
     String? updatedByName,
     String? createdAt,
@@ -442,6 +448,7 @@ class CustomerEntity {
       approvalAt: approvalAt ?? this.approvalAt,
       syncStatus: syncStatus ?? this.syncStatus,
       clientUuid: clientUuid ?? this.clientUuid,
+      contactsVersion: contactsVersion ?? this.contactsVersion,
       createdByName: createdByName ?? this.createdByName,
       updatedByName: updatedByName ?? this.updatedByName,
       createdAt: createdAt ?? this.createdAt,

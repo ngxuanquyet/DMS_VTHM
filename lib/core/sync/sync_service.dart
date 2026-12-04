@@ -1,3 +1,4 @@
+import '../../features/customer/domain/entities/contacts_stale_notice.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -919,11 +920,13 @@ class SyncService {
     String? serverCode;
     String? serverType;
     int? newOutletVisitId;
+    Map<String, dynamic>? phanHoiTao;
 
     if (response is Map<String, dynamic>) {
       final data = response['data'] is Map<String, dynamic>
           ? response['data'] as Map<String, dynamic>
           : response;
+      phanHoiTao = data;
 
       if (data['id'] != null) {
         serverId = int.tryParse(data['id'].toString());
@@ -971,6 +974,8 @@ class SyncService {
       type: serverType,
       dynamicFieldsJson: updatedDynamicFieldsJson,
     );
+    // Nhóm người liên hệ + phiên bản máy chủ (#26311) — lệnh sửa xếp sau gửi đúng bản gốc; còn lệnh sửa chờ thì giữ bản máy.
+    await _applyServerContacts(entry.clientUuid, serverId, phanHoiTao);
     try {
       _ref.read(customerViewModelProvider.notifier).loadCustomers(isRefresh: true);
     } catch (_) {}
@@ -1049,10 +1054,32 @@ class SyncService {
     );
     if (queuedSec != null) payload['queued_seconds'] = queuedSec;
     payload['client_time'] = DateTime.fromMillisecondsSinceEpoch(entry.createdAt).toIso8601String();
-    await _apiClient.patch('/dms/outlets/$serverId', data: OutletContract.toWire(payload));
+    final resp = await _apiClient.patch('/dms/outlets/$serverId', data: OutletContract.toWire(payload));
     await _db.markDone(entry.id, serverId: serverId);
+    final kq = resp is Map && resp['data'] is Map ? Map<String, dynamic>.from(resp['data'] as Map) : null;
+    if (await _applyServerContacts(entry.clientUuid, serverId, kq) && kq?['contacts_stale'] == true) {
+      // Máy chủ giữ nhóm người liên hệ khác bản đã gửi (người khác sửa xen giữa) ⇒ nạp lại danh sách để màn hiện bản thật.
+      try {
+        _ref.read(customerViewModelProvider.notifier).loadCustomers(isRefresh: true);
+      } catch (_) {}
+    }
     await _deleteOfflineCustomerPhotos(dynamicPhotos, entry.id);
     debugPrint('[SyncService] Đồng bộ CẬP NHẬT khách hàng thành công! ID: $serverId, UUID: ${entry.clientUuid}');
+  }
+
+  /// Ghi nhóm người liên hệ + phiên bản từ phản hồi [kq] (`data` của POST / PATCH) sau khi lệnh đã xong (#26311) — CHỈ khi có ĐỦ
+  /// cả hai; rào lệnh sửa còn chờ ở [AppDatabase.applyServerContacts]. Lỗi ghi máy không làm hỏng lệnh đã gửi (trả `false`).
+  Future<bool> _applyServerContacts(String clientUuid, int serverId, Map<String, dynamic>? kq) async {
+    final v = int.tryParse('${kq?['contacts_version'] ?? ''}');
+    final rows = kq?['contacts_rows'];
+    if (v == null || rows is! List) return false;
+    try {
+      return await _db.applyServerContacts(
+          serverId: serverId, clientUuid: clientUuid, version: v, rows: rows, groupCode: kContactsGroupCode);
+    } catch (e) {
+      debugPrint('[SyncService] Ghi nhóm liên hệ máy chủ cho điểm bán #$serverId lỗi: $e');
+      return false;
+    }
   }
 
   /// Xoá bản chép ảnh điểm bán (`offline_customer_photos`) của dòng [entryId] vừa gửi xong — bỏ qua tệp dòng hàng đợi

@@ -1,3 +1,4 @@
+import '../../domain/entities/contacts_stale_notice.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -335,21 +336,31 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
 
   Future<void> updateCustomer(int id, Map<String, dynamic> changes, {String? clientUuid}) async {
     try {
-      final updated = await _repository.updateCustomer(
-        id: id,
-        changes: changes,
-        clientUuid: clientUuid,
-      );
-      final list = List<CustomerEntity>.from(state.allCustomers);
-      final index = list.indexWhere((c) =>
-          (clientUuid != null && c.clientUuid == clientUuid) ||
-          (id > 0 && c.id == id));
-      if (index != -1) {
-        list[index] = updated;
-        state = state.copyWith(allCustomers: list);
+      CustomerEntity updated;
+      try {
+        updated = await _repository.updateCustomer(
+          id: id,
+          changes: changes,
+          clientUuid: clientUuid,
+        );
+      } on ContactsStaleNotice catch (e) {
+        // Đã lưu (nhóm người liên hệ theo bản máy chủ, #26311) — cập nhật danh sách rồi để màn sửa báo người dùng.
+        _replace(id, clientUuid, e.updated);
+        rethrow;
       }
+      _replace(id, clientUuid, updated);
     } catch (e) {
       rethrow;
+    }
+  }
+
+  /// Thay điểm bán [id] / [clientUuid] trong danh sách đang hiện bằng [updated].
+  void _replace(int id, String? clientUuid, CustomerEntity updated) {
+    final list = List<CustomerEntity>.from(state.allCustomers);
+    final index = list.indexWhere((c) => (clientUuid != null && c.clientUuid == clientUuid) || (id > 0 && c.id == id));
+    if (index != -1) {
+      list[index] = updated;
+      state = state.copyWith(allCustomers: list);
     }
   }
 

@@ -1032,6 +1032,17 @@ class $LocalCustomersTable extends LocalCustomers
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _contactsVersionMeta = const VerificationMeta(
+    'contactsVersion',
+  );
+  @override
+  late final GeneratedColumn<int> contactsVersion = GeneratedColumn<int>(
+    'contacts_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _provinceNameMeta = const VerificationMeta(
     'provinceName',
   );
@@ -1217,6 +1228,7 @@ class $LocalCustomersTable extends LocalCustomers
     regionId,
     route,
     address,
+    contactsVersion,
     provinceName,
     wardName,
     contactPerson,
@@ -1331,6 +1343,15 @@ class $LocalCustomersTable extends LocalCustomers
       );
     } else if (isInserting) {
       context.missing(_addressMeta);
+    }
+    if (data.containsKey('contacts_version')) {
+      context.handle(
+        _contactsVersionMeta,
+        contactsVersion.isAcceptableOrUnknown(
+          data['contacts_version']!,
+          _contactsVersionMeta,
+        ),
+      );
     }
     if (data.containsKey('province_name')) {
       context.handle(
@@ -1510,6 +1531,10 @@ class $LocalCustomersTable extends LocalCustomers
         DriftSqlType.string,
         data['${effectivePrefix}address'],
       )!,
+      contactsVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}contacts_version'],
+      ),
       provinceName: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}province_name'],
@@ -1596,6 +1621,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
   final int? regionId;
   final String route;
   final String address;
+  final int? contactsVersion;
   final String? provinceName;
   final String? wardName;
   final String contactPerson;
@@ -1625,6 +1651,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
     this.regionId,
     required this.route,
     required this.address,
+    this.contactsVersion,
     this.provinceName,
     this.wardName,
     required this.contactPerson,
@@ -1667,6 +1694,9 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
     }
     map['route'] = Variable<String>(route);
     map['address'] = Variable<String>(address);
+    if (!nullToAbsent || contactsVersion != null) {
+      map['contacts_version'] = Variable<int>(contactsVersion);
+    }
     if (!nullToAbsent || provinceName != null) {
       map['province_name'] = Variable<String>(provinceName);
     }
@@ -1728,6 +1758,9 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
           : Value(regionId),
       route: Value(route),
       address: Value(address),
+      contactsVersion: contactsVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contactsVersion),
       provinceName: provinceName == null && nullToAbsent
           ? const Value.absent()
           : Value(provinceName),
@@ -1781,6 +1814,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
       regionId: serializer.fromJson<int?>(json['regionId']),
       route: serializer.fromJson<String>(json['route']),
       address: serializer.fromJson<String>(json['address']),
+      contactsVersion: serializer.fromJson<int?>(json['contactsVersion']),
       provinceName: serializer.fromJson<String?>(json['provinceName']),
       wardName: serializer.fromJson<String?>(json['wardName']),
       contactPerson: serializer.fromJson<String>(json['contactPerson']),
@@ -1815,6 +1849,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
       'regionId': serializer.toJson<int?>(regionId),
       'route': serializer.toJson<String>(route),
       'address': serializer.toJson<String>(address),
+      'contactsVersion': serializer.toJson<int?>(contactsVersion),
       'provinceName': serializer.toJson<String?>(provinceName),
       'wardName': serializer.toJson<String?>(wardName),
       'contactPerson': serializer.toJson<String>(contactPerson),
@@ -1847,6 +1882,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
     Value<int?> regionId = const Value.absent(),
     String? route,
     String? address,
+    Value<int?> contactsVersion = const Value.absent(),
     Value<String?> provinceName = const Value.absent(),
     Value<String?> wardName = const Value.absent(),
     String? contactPerson,
@@ -1878,6 +1914,9 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
     regionId: regionId.present ? regionId.value : this.regionId,
     route: route ?? this.route,
     address: address ?? this.address,
+    contactsVersion: contactsVersion.present
+        ? contactsVersion.value
+        : this.contactsVersion,
     provinceName: provinceName.present ? provinceName.value : this.provinceName,
     wardName: wardName.present ? wardName.value : this.wardName,
     contactPerson: contactPerson ?? this.contactPerson,
@@ -1919,6 +1958,9 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
       regionId: data.regionId.present ? data.regionId.value : this.regionId,
       route: data.route.present ? data.route.value : this.route,
       address: data.address.present ? data.address.value : this.address,
+      contactsVersion: data.contactsVersion.present
+          ? data.contactsVersion.value
+          : this.contactsVersion,
       provinceName: data.provinceName.present
           ? data.provinceName.value
           : this.provinceName,
@@ -1969,6 +2011,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
           ..write('regionId: $regionId, ')
           ..write('route: $route, ')
           ..write('address: $address, ')
+          ..write('contactsVersion: $contactsVersion, ')
           ..write('provinceName: $provinceName, ')
           ..write('wardName: $wardName, ')
           ..write('contactPerson: $contactPerson, ')
@@ -2003,6 +2046,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
     regionId,
     route,
     address,
+    contactsVersion,
     provinceName,
     wardName,
     contactPerson,
@@ -2036,6 +2080,7 @@ class LocalCustomer extends DataClass implements Insertable<LocalCustomer> {
           other.regionId == this.regionId &&
           other.route == this.route &&
           other.address == this.address &&
+          other.contactsVersion == this.contactsVersion &&
           other.provinceName == this.provinceName &&
           other.wardName == this.wardName &&
           other.contactPerson == this.contactPerson &&
@@ -2067,6 +2112,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
   final Value<int?> regionId;
   final Value<String> route;
   final Value<String> address;
+  final Value<int?> contactsVersion;
   final Value<String?> provinceName;
   final Value<String?> wardName;
   final Value<String> contactPerson;
@@ -2097,6 +2143,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
     this.regionId = const Value.absent(),
     this.route = const Value.absent(),
     this.address = const Value.absent(),
+    this.contactsVersion = const Value.absent(),
     this.provinceName = const Value.absent(),
     this.wardName = const Value.absent(),
     this.contactPerson = const Value.absent(),
@@ -2128,6 +2175,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
     this.regionId = const Value.absent(),
     this.route = const Value.absent(),
     required String address,
+    this.contactsVersion = const Value.absent(),
     this.provinceName = const Value.absent(),
     this.wardName = const Value.absent(),
     required String contactPerson,
@@ -2164,6 +2212,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
     Expression<int>? regionId,
     Expression<String>? route,
     Expression<String>? address,
+    Expression<int>? contactsVersion,
     Expression<String>? provinceName,
     Expression<String>? wardName,
     Expression<String>? contactPerson,
@@ -2195,6 +2244,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
       if (regionId != null) 'region_id': regionId,
       if (route != null) 'route': route,
       if (address != null) 'address': address,
+      if (contactsVersion != null) 'contacts_version': contactsVersion,
       if (provinceName != null) 'province_name': provinceName,
       if (wardName != null) 'ward_name': wardName,
       if (contactPerson != null) 'contact_person': contactPerson,
@@ -2228,6 +2278,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
     Value<int?>? regionId,
     Value<String>? route,
     Value<String>? address,
+    Value<int?>? contactsVersion,
     Value<String?>? provinceName,
     Value<String?>? wardName,
     Value<String>? contactPerson,
@@ -2259,6 +2310,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
       regionId: regionId ?? this.regionId,
       route: route ?? this.route,
       address: address ?? this.address,
+      contactsVersion: contactsVersion ?? this.contactsVersion,
       provinceName: provinceName ?? this.provinceName,
       wardName: wardName ?? this.wardName,
       contactPerson: contactPerson ?? this.contactPerson,
@@ -2317,6 +2369,9 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
     }
     if (address.present) {
       map['address'] = Variable<String>(address.value);
+    }
+    if (contactsVersion.present) {
+      map['contacts_version'] = Variable<int>(contactsVersion.value);
     }
     if (provinceName.present) {
       map['province_name'] = Variable<String>(provinceName.value);
@@ -2387,6 +2442,7 @@ class LocalCustomersCompanion extends UpdateCompanion<LocalCustomer> {
           ..write('regionId: $regionId, ')
           ..write('route: $route, ')
           ..write('address: $address, ')
+          ..write('contactsVersion: $contactsVersion, ')
           ..write('provinceName: $provinceName, ')
           ..write('wardName: $wardName, ')
           ..write('contactPerson: $contactPerson, ')
@@ -3519,6 +3575,7 @@ typedef $$LocalCustomersTableCreateCompanionBuilder =
       Value<int?> regionId,
       Value<String> route,
       required String address,
+      Value<int?> contactsVersion,
       Value<String?> provinceName,
       Value<String?> wardName,
       required String contactPerson,
@@ -3551,6 +3608,7 @@ typedef $$LocalCustomersTableUpdateCompanionBuilder =
       Value<int?> regionId,
       Value<String> route,
       Value<String> address,
+      Value<int?> contactsVersion,
       Value<String?> provinceName,
       Value<String?> wardName,
       Value<String> contactPerson,
@@ -3636,6 +3694,11 @@ class $$LocalCustomersTableFilterComposer
 
   ColumnFilters<String> get address => $composableBuilder(
     column: $table.address,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get contactsVersion => $composableBuilder(
+    column: $table.contactsVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3789,6 +3852,11 @@ class $$LocalCustomersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get contactsVersion => $composableBuilder(
+    column: $table.contactsVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get provinceName => $composableBuilder(
     column: $table.provinceName,
     builder: (column) => ColumnOrderings(column),
@@ -3923,6 +3991,11 @@ class $$LocalCustomersTableAnnotationComposer
   GeneratedColumn<String> get address =>
       $composableBuilder(column: $table.address, builder: (column) => column);
 
+  GeneratedColumn<int> get contactsVersion => $composableBuilder(
+    column: $table.contactsVersion,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get provinceName => $composableBuilder(
     column: $table.provinceName,
     builder: (column) => column,
@@ -4033,6 +4106,7 @@ class $$LocalCustomersTableTableManager
                 Value<int?> regionId = const Value.absent(),
                 Value<String> route = const Value.absent(),
                 Value<String> address = const Value.absent(),
+                Value<int?> contactsVersion = const Value.absent(),
                 Value<String?> provinceName = const Value.absent(),
                 Value<String?> wardName = const Value.absent(),
                 Value<String> contactPerson = const Value.absent(),
@@ -4063,6 +4137,7 @@ class $$LocalCustomersTableTableManager
                 regionId: regionId,
                 route: route,
                 address: address,
+                contactsVersion: contactsVersion,
                 provinceName: provinceName,
                 wardName: wardName,
                 contactPerson: contactPerson,
@@ -4095,6 +4170,7 @@ class $$LocalCustomersTableTableManager
                 Value<int?> regionId = const Value.absent(),
                 Value<String> route = const Value.absent(),
                 required String address,
+                Value<int?> contactsVersion = const Value.absent(),
                 Value<String?> provinceName = const Value.absent(),
                 Value<String?> wardName = const Value.absent(),
                 required String contactPerson,
@@ -4125,6 +4201,7 @@ class $$LocalCustomersTableTableManager
                 regionId: regionId,
                 route: route,
                 address: address,
+                contactsVersion: contactsVersion,
                 provinceName: provinceName,
                 wardName: wardName,
                 contactPerson: contactPerson,

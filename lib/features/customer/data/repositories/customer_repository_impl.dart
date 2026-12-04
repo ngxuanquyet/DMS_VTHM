@@ -1,3 +1,4 @@
+import '../../domain/entities/contacts_stale_notice.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -428,6 +429,10 @@ class CustomerRepositoryImpl implements CustomerRepository {
       }
     }
 
+    // Nhóm người liên hệ có PHIÊN BẢN (#26311): gắn bản gốc lúc sửa — đi theo lệnh cả khi gửi thẳng lẫn khi xếp hàng đợi.
+    changes = await _withContactsBase(id, changes);
+    Map<String, dynamic>? phanHoi;
+
     // 2. Khách hàng đã có trên server (id > 0)
     // Cả khách hàng do user tự tạo hay được phân công, khi đã có id > 0 thì phải gọi API cập nhật lên server
     // Còn lệnh sửa chưa gửi xong của điểm bán này ⇒ lần sửa này cũng đi hàng đợi, đứng sau nó: PATCH thẳng rồi lệnh cũ
@@ -454,7 +459,8 @@ class CustomerRepositoryImpl implements CustomerRepository {
           }
           body['photo_tokens'] = anh;
         }
-        await _apiService.updateCustomer(id, body);
+        final resp = await _apiService.updateCustomer(id, body);
+        phanHoi = resp['data'] is Map ? Map<String, dynamic>.from(resp['data'] as Map) : null;
         changes = body;
         // Mỗi lần sửa là một dòng nhật ký ⇒ uuid MỚI (khoá điểm bán cố định thì lần sửa thứ hai bị khử trùng, biến mất).
         // `logDirectSend` tự nuốt lỗi — không thể biến lệnh server ĐÃ nhận thành "chuyển hàng đợi".
@@ -499,7 +505,8 @@ class CustomerRepositoryImpl implements CustomerRepository {
     );
     if (index != -1) {
       final current = _cachedCustomers[index];
-      final updated = _applyChangesToCustomer(current, changes);
+      // Nhóm người liên hệ + phiên bản lấy theo MÁY CHỦ (đã hợp nhất với sửa của người khác), không theo bản vừa gửi.
+      final updated = withServerContacts(_applyChangesToCustomer(current, changes), phanHoi);
       _cachedCustomers[index] = updated;
 
       // Đồng bộ vào SQLite để dữ liệu offline luôn mới nhất
@@ -507,14 +514,40 @@ class CustomerRepositoryImpl implements CustomerRepository {
       // Ô ma trận: số mặt / % SOS do SERVER tính (bản trong máy chỉ có số nhập — chi tiết hiện "chờ đồng bộ") ⇒ lấy lại bản
       // server; lỗi thì getCustomerDetail trả bản trong máy (#24698 vòng 4).
       final data = changes['data'];
-      if (data is Map && data.values.any((v) => v is Map && v.containsKey('counts'))) return getCustomerDetail(id);
-      return updated;
+      final ketQua = data is Map && data.values.any((v) => v is Map && v.containsKey('counts')) ? await getCustomerDetail(id) : updated;
+      if (phanHoi?['contacts_stale'] == true) throw ContactsStaleNotice(ketQua);
+      return ketQua;
     }
 
     // PATCH đã thành công mà điểm bán không có trong bộ nhớ (mở từ thông báo / bộ nhớ vừa làm mới) ⇒ lấy bản server; báo
     // "không tìm thấy" là người dùng tưởng lưu hỏng mà lưu lại.
-    if (id > 0) return getCustomerDetail(id);
+    if (id > 0) {
+      final banServer = await getCustomerDetail(id);
+      if (phanHoi?['contacts_stale'] == true) throw ContactsStaleNotice(banServer);
+      return banServer;
+    }
     throw Exception('Không tìm thấy điểm bán ID: $id');
+  }
+
+  /// Gắn bản gốc nhóm người liên hệ (#26311) cho lần sửa điểm bán ĐÃ có trên máy chủ — LƯỚI CUỐI cho nơi gọi không tự gửi bản gốc:
+  /// màn sửa gửi bản gốc theo đúng bản nó đã MỞ (bộ đệm có thể đã được lượt tải ngầm làm mới giữa chừng — dùng bản đó làm gốc là
+  /// máy chủ «thay trọn» xoá mất sửa của người khác). Lệnh đã mang bản gốc giữ nguyên.
+  Future<Map<String, dynamic>> _withContactsBase(int id, Map<String, dynamic> changes) async {
+    if (id <= 0) return changes;
+    final data = changes['data'];
+    if (data is! Map || !data.containsKey(kContactsGroupCode) || changes.containsKey('contacts_base_version')) return changes;
+    final cur = _cachedCustomers.where((c) => c.id == id).firstOrNull ?? await _localDataSource.getLocalCustomerById(id);
+    return withContactsBase(changes, cur?.contactsVersion, cur?.dynamicFields[kContactsGroupCode]);
+  }
+
+
+  /// Ghi nhóm người liên hệ + phiên bản theo phản hồi máy chủ ([kq] = `data` của POST / PATCH, #26311) — CHỈ khi có ĐỦ cả hai
+  /// (thiếu `contacts_rows` thì không nâng phiên bản: phiên bản mới với nhóm cũ làm lần sửa sau «thay trọn» sai).
+  static CustomerEntity withServerContacts(CustomerEntity e, Map<String, dynamic>? kq) {
+    final v = int.tryParse('${kq?['contacts_version'] ?? ''}');
+    final rows = kq?['contacts_rows'];
+    if (v == null || rows is! List) return e;
+    return e.copyWith(contactsVersion: v, dynamicFields: {...e.dynamicFields, kContactsGroupCode: rows});
   }
 
   /// Đường dẫn ảnh TRÊN MÁY (cần tải lên) — đường tuyệt đối hoặc `file://`; token / URL / đường xem trên server giữ nguyên.
@@ -549,9 +582,9 @@ class CustomerRepositoryImpl implements CustomerRepository {
       throw Exception('Không tìm thấy điểm bán ID: $id để cập nhật offline');
     }
 
-    final current = _cachedCustomers[index];
+    final cached = _cachedCustomers[index];
     // Mã rỗng ('' từ server) không phải khoá: lệnh sửa của các điểm bán khác nhau sẽ khớp nhau ⇒ dùng mã server.
-    final effectiveUuid = [clientUuid, current.clientUuid].firstWhere((u) => u != null && u.isNotEmpty,
+    final effectiveUuid = [clientUuid, cached.clientUuid].firstWhere((u) => u != null && u.isNotEmpty,
         orElse: () => 'server_$id')!;
     // Ảnh mới ⇒ chép vào thư mục lưu lâu dài TRƯỚC khi ghi bản trong máy và hàng đợi — hai nơi trỏ CÙNG một tệp bền
     // (thư mục tạm của camera bị dọn thì ảnh ở chi tiết điểm bán vỡ, #24698).
@@ -562,11 +595,10 @@ class CustomerRepositoryImpl implements CustomerRepository {
             (changes['photo_tokens'] as List).map((e) => e.toString()).toList(), '${effectiveUuid}_edit'),
       };
     }
-    final updated = _applyChangesToCustomer(current, changes);
-    _cachedCustomers[index] = updated;
 
     // 1. Đẩy vào hàng đợi sync_queue TRƯỚC khi ghi bản sửa vào máy: lần tải danh sách chạy song song chỉ chừa dòng còn
-    // lệnh sửa chờ — ghi bản sửa trước thì giữa hai bước nó bị bản server cũ đè (#24698 vòng 3).
+    // lệnh sửa chờ — ghi bản sửa trước thì giữa hai bước nó bị bản server cũ đè (#24698 vòng 3). Có lệnh chờ thì đồng bộ cũng
+    // thôi ghi nhóm người liên hệ máy chủ ([AppDatabase.applyServerContacts]) — đọc bản trong máy SAU bước này là đọc bản cuối.
     final nowMs = DateTime.now().millisecondsSinceEpoch;
 
     await _localDataSource.enqueueCustomerUpdate(
@@ -575,6 +607,16 @@ class CustomerRepositoryImpl implements CustomerRepository {
       changes: changes,
       nowMs: nowMs,
     );
+
+    // Áp lần sửa lên bản trong MÁY (SQLite), không lên bộ nhớ: lệnh đồng bộ có thể vừa ghi nhóm người liên hệ + phiên bản máy chủ vào
+    // SQLite mà bộ nhớ chưa nạp lại — áp lên bộ nhớ cũ là ghi nhóm cũ cạnh phiên bản mới (#26311). Trường SQLite không lưu
+    // (cờ GPS giả, người phụ trách) lấy từ bộ nhớ.
+    final trongMay = id > 0 ? await _localDataSource.getLocalCustomerById(id) : null;
+    final current = trongMay == null
+        ? cached
+        : trongMay.copyWith(coordsMock: cached.coordsMock, assignees: cached.assignees);
+    final updated = _applyChangesToCustomer(current, changes);
+    _cachedCustomers[index] = updated;
 
     // 2. Cập nhật vào SQLite LocalCustomers
     await _localDataSource.cacheRemoteCustomers([updated], localEdit: true);
@@ -851,11 +893,15 @@ class CustomerRepositoryImpl implements CustomerRepository {
           for (final k in const ['photo_tokens', 'photos'])
             if (data[k] is List) ...(data[k] as List).map((e) => '$e'),
         ]));
-    final built = _buildSyncedCustomerEntity(
-      data: data,
-      serverId: serverId,
-      serverCode: serverCode,
-      cleanPayload: cleanPayload,
+    // Nhóm người liên hệ + phiên bản theo máy chủ (#26311) — lệnh sửa sau đó gửi đúng bản gốc.
+    final built = withServerContacts(
+      _buildSyncedCustomerEntity(
+        data: data,
+        serverId: serverId,
+        serverCode: serverCode,
+        cleanPayload: cleanPayload,
+      ),
+      {'contacts_version': dto.contactsVersion, 'contacts_rows': dto.contactsRows},
     );
 
     if (daCo) return built.copyWith(alreadyCreated: true);

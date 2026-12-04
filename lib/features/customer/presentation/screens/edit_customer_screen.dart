@@ -1,3 +1,4 @@
+import '../../domain/entities/contacts_stale_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/dynamic_form/dynamic_form_builder.dart';
@@ -516,6 +517,8 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
         'contact_name', 'contact_person', 'contact_title', 'phone', 'email', 'coords', 'lat', 'lng',
         'photo_file_id', 'photos', 'photo_tokens', 'code', 'id', 'status', 'is_active',
         'province_id', 'ward_id', 'geo_source', 'erp_links', 'birthday',
+        // Phiên bản nhóm người liên hệ (#26311) — khoá kỹ thuật, repository tự gắn; không bao giờ là ô động.
+        'contacts_version', 'contacts_base_version', 'contacts_base_rows',
       };
       final dynamicChanges = <String, dynamic>{};
       for (final entry in formData.entries) {
@@ -550,6 +553,10 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
       if (dynamicChanges.isNotEmpty) {
         changes['data'] = dynamicChanges;
       }
+      // Bản gốc nhóm người liên hệ (#26311) = bản form ĐÃ MỞ, không phải bộ đệm lúc lưu: lượt tải ngầm có thể đã làm mới bộ đệm
+      // giữa chừng ⇒ máy chủ thấy cùng phiên bản, «thay trọn» xoá mất người người khác vừa thêm. Áp cả điểm bán chưa lên máy chủ
+      // (id ≤ 0, phiên bản 0): lệnh tạo có thể xong trong lúc đang gõ; gộp thẳng vào dòng TẠO thì bản gốc bị bỏ (chỉ chép khoá có tên).
+      changes.addAll(withContactsBase(changes, c.contactsVersion, c.dynamicFields[kContactsGroupCode]));
 
       // Ô "Khách hàng ERP" (#24331): mỗi thay đổi (thêm / đổi vai / gỡ) thành một đề xuất chờ duyệt — server ghi khi lưu.
       final oErp = ErpLinksValue.fromJson(formData['erp_links']);
@@ -590,6 +597,22 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
             ),
             backgroundColor: Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
+          ),
+        );
+        Navigator.of(context).pop(true);
+      }
+    } on ContactsStaleNotice catch (e) {
+      // Đã lưu, nhưng người liên hệ vừa được người khác sửa — máy chủ giữ bản của họ (#26311): báo vàng, nạp lại, KHÔNG báo
+      // «thành công».
+      ref.read(customerViewModelProvider.notifier).loadCustomers(isRefresh: true);
+      ref.read(routeViewModelProvider.notifier).loadRouteDetail();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: const Color(0xFFF59E0B),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 6),
           ),
         );
         Navigator.of(context).pop(true);

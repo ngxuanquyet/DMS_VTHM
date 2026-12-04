@@ -98,6 +98,11 @@ const Set<String> kForbiddenCustomerKeys = {
   // Cờ server tính theo người xem (khu vực chăm sóc, One #25938) lưu kèm bản máy — không phải ô động, không gửi lên.
   'in_care_area',
   'in_department',
+  // Phiên bản nhóm liên hệ (#26311): khoá gốc của PATCH / bản lưu trong máy — không phải ô động (vòng gom ô động / tải ảnh
+  // coi khoá gốc lạ là ô động ⇒ gửi trong `data` ⇒ 422).
+  'contacts_version',
+  'contacts_base_version',
+  'contacts_base_rows',
 };
 
 /// Danh sách các trường cố định (fixed) theo schema/hợp đồng gửi ở gốc body

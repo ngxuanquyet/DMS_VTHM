@@ -1,3 +1,4 @@
+import '../../domain/entities/contacts_stale_notice.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:drift/drift.dart';
@@ -198,6 +199,9 @@ class CustomerLocalDataSource {
         status: const Value('active'),
         approvalStatus: const Value('pending'), // §5.4
         syncStatus: const Value('pending'),
+        // Điểm bán tạo ngoại tuyến: phiên bản 0 (#26311) — lệnh sửa xếp sau lệnh tạo gửi `contacts_base_version = 0`; máy chủ
+        // tạo xong trả phiên bản thật, ghi lại lúc đồng bộ lệnh tạo.
+        contactsVersion: const Value(0),
         dynamicFieldsJson: Value(jsonEncode({
           ...dynamicData,
           // Tỉnh/xã theo danh mục (#24072) — bảng không có cột riêng, giữ id ở đây để màn sửa / hiển thị offline đọc lại.
@@ -334,7 +338,7 @@ class CustomerLocalDataSource {
       final chunk = remoteList.sublist(i, math.min(i + _cacheChunk, remoteList.length));
       // Đọc tập "còn lệnh sửa chờ" TRONG transaction của lô: lệnh sửa xếp giữa hai lô vẫn được tính.
       await _db.transaction(() async => _cacheRemoteChunk(chunk, owner,
-          unsentEdits: localEdit ? null : await _db.unsentCustomerUpdateKeys(owner)));
+          unsentEdits: localEdit ? null : await _db.unsentCustomerUpdateKeys(owner), keepContactsVersion: localEdit));
     }
 
     if (reconcile) {
@@ -356,8 +360,10 @@ class CustomerLocalDataSource {
 
   /// [unsentEdits]: khoá điểm bán còn lệnh SỬA chờ gửi — bản server không đè các dòng đó; null = ghi bản sửa của chính người
   /// dùng (`localEdit`), không áp luật này.
+  /// [keepContactsVersion]: ghi bản sửa CỦA MÁY (`localEdit`) — không đụng `contacts_version` (bản trong bộ nhớ có thể còn phiên bản
+  /// cũ hơn bản lệnh đồng bộ vừa ghi, #26311).
   Future<void> _cacheRemoteChunk(List<CustomerEntity> remoteList, int owner,
-      {({Set<int> ids, Set<String> uuids})? unsentEdits}) async {
+      {({Set<int> ids, Set<String> uuids})? unsentEdits, bool keepContactsVersion = false}) async {
     for (final remote in remoteList) {
       // 1. Kiểm tra xem điểm bán này đã tồn tại trên SQLite chưa (theo serverId, code hoặc clientUuid)
       LocalCustomer? existing;
@@ -421,6 +427,8 @@ class CustomerLocalDataSource {
           status: Value(remote.status),
           approvalStatus: Value(remote.approvalStatus),
           syncStatus: const Value('synced'),
+          // Cùng bản server với nhóm liên hệ trong `dynamicFieldsJson` (#26311) — dòng còn lệnh sửa chờ đã bỏ qua ở trên.
+          contactsVersion: keepContactsVersion ? const Value.absent() : Value(remote.contactsVersion),
           dynamicFieldsJson: Value(jsonEncode({
             ...remote.dynamicFields,
             if (remote.erpChannels.isNotEmpty)
@@ -501,6 +509,9 @@ class CustomerLocalDataSource {
         dynFields = jsonDecode(existing.dynamicFieldsJson) as Map<String, dynamic>;
       }
     } catch (_) {}
+    // Lệnh SỬA riêng (dòng tạo đang / đã gửi) mang bản gốc nhóm người liên hệ (#26311) — lấy TRƯỚC khi áp lần sửa vào bản máy.
+    // Gộp thẳng vào dòng TẠO thì dùng `changes` gốc (form tạo của máy chủ không nhận bản gốc).
+    final suaRieng = withContactsBase(changes, existing.contactsVersion, dynFields[kContactsGroupCode]);
 
     // 1. Phân giải các trường cập nhật
     final name = changes['name']?.toString() ?? existing.name;
@@ -650,7 +661,7 @@ class CustomerLocalDataSource {
       await enqueueCustomerUpdate(
         serverId: createEntry.serverId ?? 0,
         clientUuid: clientUuid,
-        changes: changes,
+        changes: suaRieng,
         nowMs: nowMs,
       );
     } else if (createEntry != null) {
@@ -739,7 +750,7 @@ class CustomerLocalDataSource {
         ),
       );
       if (written == 0) {
-        await enqueueCustomerUpdate(serverId: entry.serverId ?? 0, clientUuid: clientUuid, changes: changes, nowMs: nowMs);
+        await enqueueCustomerUpdate(serverId: entry.serverId ?? 0, clientUuid: clientUuid, changes: suaRieng, nowMs: nowMs);
         return _mapRowToEntity((await (_db.select(_db.localCustomers)
                   ..where((tbl) => tbl.clientUuid.equals(clientUuid)))
                 .get())
@@ -753,14 +764,14 @@ class CustomerLocalDataSource {
         await enqueueCustomerUpdate(
           serverId: pendingUpdate.serverId ?? 0,
           clientUuid: clientUuid,
-          changes: changes,
+          changes: suaRieng,
           nowMs: nowMs,
         );
       }
     } else if ((existing.id ?? 0) > 0) {
       // Điểm bán ĐÃ lên server mà dòng tạo đã được dọn (quá hạn giữ): tạo lại dòng TẠO cùng client_uuid thì server trả
       // bản cũ, phần sửa mất ⇒ xếp lệnh SỬA theo mã server.
-      await enqueueCustomerUpdate(serverId: existing.id!, clientUuid: clientUuid, changes: changes, nowMs: nowMs);
+      await enqueueCustomerUpdate(serverId: existing.id!, clientUuid: clientUuid, changes: suaRieng, nowMs: nowMs);
     } else {
       // Nếu chưa có trong sync_queue, tạo mục mới
       final queuePayload = {
@@ -965,6 +976,7 @@ class CustomerLocalDataSource {
       approvalAt: dynFields['approval_at']?.toString(),
       syncStatus: row.syncStatus,
       clientUuid: row.clientUuid,
+      contactsVersion: row.contactsVersion,
       isToday: CustomerEntity.isSameDayOfWeek(
             CustomerEntity.extractDayOfWeekFromName(resolvedRowRoute),
             DateTime.now().weekday,
@@ -1035,6 +1047,17 @@ class CustomerLocalDataSource {
     if (latest != null && latest.state == 'pending' && !coMaTran(oldPayload) && !coMaTran(changes)) {
       final entry = latest;
       final merged = {...oldPayload, ...changes};
+      // Bản gốc nhóm người liên hệ (#26311) giữ của lệnh CŨ NHẤT — máy chủ đối chiếu với trạng thái lúc tải TRƯỚC cả hai lần sửa;
+      // lấy bản gốc của lần sau (= máy sau lần sửa trước, chưa lên máy chủ) thì lần sửa trước bị coi là «máy chủ đã có» ⇒ mất.
+      if (oldPayload.containsKey('contacts_base_version')) {
+        merged['contacts_base_version'] = oldPayload['contacts_base_version'];
+        merged['contacts_base_rows'] = oldPayload['contacts_base_rows'];
+      } else if (oldPayload['data'] is Map && (oldPayload['data'] as Map).containsKey(kContactsGroupCode)) {
+        // Lệnh cũ (xếp từ bản app chưa biết phiên bản) đã sửa nhóm mà KHÔNG có bản gốc ⇒ lệnh gộp cũng không mang bản gốc: máy chủ
+        // «chỉ thêm + rà» (spec §8.3). Mượn bản gốc của lần sửa sau (= máy SAU lần sửa cũ) thì lần sửa cũ bị coi là đã có ⇒ mất im lặng.
+        merged.remove('contacts_base_version');
+        merged.remove('contacts_base_rows');
+      }
       // `data` (ô động) chỉ mang các ô ĐÃ ĐỔI của từng lần sửa ⇒ gộp theo ô, không để lần sau đè mất ô của lần trước.
       if (oldPayload['data'] is Map && changes['data'] is Map) {
         merged['data'] = {...oldPayload['data'] as Map, ...changes['data'] as Map};
