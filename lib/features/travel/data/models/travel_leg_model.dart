@@ -1,3 +1,4 @@
+import '../../../../core/network/outlet_contract.dart';
 import '../../domain/entities/travel_leg_entity.dart';
 
 class TravelEndpointModel extends TravelEndpointEntity {
@@ -22,8 +23,10 @@ class TravelEndpointModel extends TravelEndpointEntity {
       visitId: json['visit_id'] != null
           ? int.tryParse(json['visit_id'].toString())
           : null,
-      customerId: json['customer_id'] != null
-          ? int.tryParse(json['customer_id'].toString())
+      // Điểm bán của đầu chặng: máy chủ `/dms/travel` còn trả `customer_id` (ngoài hợp đồng điểm bán), bước 6 tách khách hàng /
+      // điểm bán (#26198) đổi sang `outlet_id` ⇒ đọc tên mới, lùi tên cũ (cả bộ đệm máy ghi từ bản trước).
+      customerId: OutletContract.read(json, '_id') != null
+          ? int.tryParse(OutletContract.read(json, '_id').toString())
           : null,
       code: json['code']?.toString(),
       name: json['name']?.toString(),
@@ -36,7 +39,7 @@ class TravelEndpointModel extends TravelEndpointEntity {
         if (label != null) 'label': label,
         if (punchId != null) 'punch_id': punchId,
         if (visitId != null) 'visit_id': visitId,
-        if (customerId != null) 'customer_id': customerId,
+        if (customerId != null) 'outlet_id': customerId,
         if (code != null) 'code': code,
         if (name != null) 'name': name,
         if (at != null) 'at': at,
@@ -126,7 +129,7 @@ class TravelLegModel extends TravelLegEntity {
             if (from!.label != null) 'label': from!.label,
             if (from!.punchId != null) 'punch_id': from!.punchId,
             if (from!.visitId != null) 'visit_id': from!.visitId,
-            if (from!.customerId != null) 'customer_id': from!.customerId,
+            if (from!.customerId != null) 'outlet_id': from!.customerId,
             if (from!.code != null) 'code': from!.code,
             if (from!.name != null) 'name': from!.name,
             if (from!.at != null) 'at': from!.at,
@@ -139,7 +142,7 @@ class TravelLegModel extends TravelLegEntity {
             if (to!.label != null) 'label': to!.label,
             if (to!.punchId != null) 'punch_id': to!.punchId,
             if (to!.visitId != null) 'visit_id': to!.visitId,
-            if (to!.customerId != null) 'customer_id': to!.customerId,
+            if (to!.customerId != null) 'outlet_id': to!.customerId,
             if (to!.code != null) 'code': to!.code,
             if (to!.name != null) 'name': to!.name,
             if (to!.at != null) 'at': to!.at,
