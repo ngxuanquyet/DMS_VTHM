@@ -31,6 +31,15 @@ import '../../../forms/domain/services/dynamic_rule_evaluator.dart';
 bool editCustomerKeepsRequired(String code, Map<String, dynamic> initialData) =>
     !DynamicRuleEvaluator.isEmptyValue(initialData[code]);
 
+/// Giá trị ĐANG LƯU để form Sửa đối chiếu «không đổi ⇒ không kiểm»: ô động + SĐT cột cố định (`phone` không nằm trong
+/// `dynamicFields`). Thiếu SĐT ở đây thì SĐT cũ sai dạng (dữ liệu MobiWork — 971/7.501 điểm bán app_test 04/12/2026) luôn bị
+/// kiểm lại ⇒ nhân viên chỉ cập nhật GPS cũng bị chặn «Số điện thoại không hợp lệ», dù màn Sửa không gửi SĐT không đổi.
+@visibleForTesting
+Map<String, dynamic> editCustomerSavedData(Map<String, dynamic> dynamicFields, Map<String, dynamic> initialData) => {
+      ...dynamicFields,
+      if (initialData['phone'] != null) 'phone': initialData['phone'],
+    };
+
 /// So một ô của form Sửa điểm bán với giá trị ban đầu (#24755).
 ///
 /// Rỗng (null, chuỗi trắng, danh sách/map rỗng) coi là CÙNG một giá trị — form dựng ô ảnh chưa có ảnh thành `[]`
@@ -952,7 +961,7 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
                               requiredFieldsOf: (data) => customerRequiredIfCodes(fields, data, editing: c).where(_dangCoGiaTri).toSet(),
                               // Ô công thức đọc cả giá trị đang lưu của ô động không có trên form (như server).
                               formulaBaseData: c.dynamicFields,
-                              savedData: c.dynamicFields,
+                              savedData: editCustomerSavedData(c.dynamicFields, _initialData),
                               editing: true,
                             ),
                           ],
