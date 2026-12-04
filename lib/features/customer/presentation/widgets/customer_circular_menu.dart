@@ -12,7 +12,6 @@ class CustomerMenuItem {
   final VoidCallback onTap;
   final int? badgeCount;
   final bool hasBadgeDot;
-  final bool isActive;
 
   const CustomerMenuItem({
     required this.label,
@@ -21,22 +20,19 @@ class CustomerMenuItem {
     required this.onTap,
     this.badgeCount,
     this.hasBadgeDot = false,
-    this.isActive = false,
   });
 }
 
 /// Circular Radial Floating Menu cho màn Khách hàng (CustomerScreen)
-/// Bao gồm 5 option: Thêm mới điểm bán, Đồng bộ, Tải lên, Định vị, Sắp xếp theo khoảng cách
+/// Các option: Thêm mới điểm bán, Điểm bán bị từ chối, Tải lên, Đồng bộ, Định vị (danh sách luôn xếp theo khoảng cách — bỏ nút 04/12/2026)
 class CustomerCircularMenu extends ConsumerStatefulWidget {
   final VoidCallback onAddCustomer;
   final VoidCallback onSync;
   final VoidCallback onSendOfflineData;
   final VoidCallback onRefreshGps;
-  final VoidCallback onSortByDistance;
   final VoidCallback? onOpenRejected;
   final int? rejectedCount;
   final bool? hasUnreadRejected;
-  final bool isSortedByDistance;
   final int pendingOfflineCount;
   final bool isSyncing;
 
@@ -46,11 +42,9 @@ class CustomerCircularMenu extends ConsumerStatefulWidget {
     required this.onSync,
     required this.onSendOfflineData,
     required this.onRefreshGps,
-    required this.onSortByDistance,
     this.onOpenRejected,
     this.rejectedCount,
     this.hasUnreadRejected,
-    this.isSortedByDistance = false,
     this.pendingOfflineCount = 0,
     this.isSyncing = false,
   });
@@ -208,18 +202,6 @@ class _CustomerCircularMenuState extends ConsumerState<CustomerCircularMenu>
         },
       ),
       CustomerMenuItem(
-        label: widget.isSortedByDistance ? 'Hủy xếp cự ly' : 'Sắp xếp theo khoảng cách',
-        icon: Icons.near_me_rounded,
-        color: widget.isSortedByDistance
-            ? const Color(0xFF0284C7)
-            : const Color(0xFF64748B),
-        isActive: widget.isSortedByDistance,
-        onTap: () {
-          _close();
-          widget.onSortByDistance();
-        },
-      ),
-      CustomerMenuItem(
         label: 'Định vị',
         icon: Icons.my_location_rounded,
         color: const Color(0xFF2563EB), // Blue
@@ -329,10 +311,8 @@ class _CustomerCircularMenuState extends ConsumerState<CustomerCircularMenu>
                         color: isDark ? const Color(0xFF1E293B) : Colors.white,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: item.isActive
-                              ? item.color
-                              : (isDark ? Colors.white24 : Colors.black12),
-                          width: item.isActive ? 1.5 : 1.0,
+                          color: isDark ? Colors.white24 : Colors.black12,
+                          width: 1.0,
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -346,12 +326,9 @@ class _CustomerCircularMenuState extends ConsumerState<CustomerCircularMenu>
                       child: Text(
                         item.label,
                         style: AppTypography.labelSmall(
-                          color: item.isActive
-                              ? item.color
-                              : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
                         ).copyWith(
-                          fontWeight:
-                              item.isActive ? FontWeight.w700 : FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                           fontSize: 11,
                         ),
                       ),
@@ -367,9 +344,6 @@ class _CustomerCircularMenuState extends ConsumerState<CustomerCircularMenu>
                           decoration: BoxDecoration(
                             color: item.color,
                             shape: BoxShape.circle,
-                            border: item.isActive
-                                ? Border.all(color: Colors.white, width: 2)
-                                : null,
                             boxShadow: [
                               BoxShadow(
                                 color: item.color.withValues(alpha: 0.45),

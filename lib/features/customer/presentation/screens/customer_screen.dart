@@ -308,55 +308,6 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     }
   }
 
-  Future<void> _handleSortByDistance() async {
-    final vm = ref.read(customerViewModelProvider.notifier);
-    final state = ref.read(customerViewModelProvider);
-
-    if (state.isSortedByDistance) {
-      vm.toggleSortByDistance(false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã hủy sắp xếp theo khoảng cách.'),
-            duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      return;
-    }
-
-    var livePoint = ref.read(currentPointProvider).value;
-    if (livePoint == null) {
-      final pos =
-          await ref.read(locationServiceProvider).checkAndGetLocation(context);
-      if (pos != null) {
-        ref.invalidate(currentPointProvider);
-        livePoint = ref.read(currentPointProvider).value;
-      }
-    }
-
-    vm.toggleSortByDistance(true);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(
-            children: [
-              Icon(Icons.check_circle_rounded, color: Colors.white),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text('Đã sắp xếp điểm bán theo khoảng cách gần nhất!'),
-              ),
-            ],
-          ),
-          backgroundColor: Color(0xFF0284C7),
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
   Future<void> _handleSync() async {
     if (_isSyncing) return;
     // Danh mục khách ERP cho bước nối điểm bán (#24327) — "Đồng bộ" luôn tải lại ngầm.
@@ -602,43 +553,6 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                                                   ),
                                                 ),
                                               ),
-                                              if (state.isSortedByDistance) ...[
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(0xFF0284C7)
-                                                        .withValues(alpha: 0.12),
-                                                    borderRadius: BorderRadius.circular(12),
-                                                    border: Border.all(
-                                                      color: const Color(0xFF0284C7)
-                                                          .withValues(alpha: 0.3),
-                                                    ),
-                                                  ),
-                                                  child: const Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons.near_me_rounded,
-                                                        size: 11,
-                                                        color: Color(0xFF0284C7),
-                                                      ),
-                                                      SizedBox(width: 3),
-                                                      Text(
-                                                        'Theo cự ly',
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight: FontWeight.w600,
-                                                          color: Color(0xFF0284C7),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
                                             ],
                                           ),
                                           const SizedBox(height: 2),
@@ -1030,8 +944,6 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
           onSync: _handleSync,
           onSendOfflineData: _handleSendOfflineData,
           onRefreshGps: _handleRefreshGps,
-          onSortByDistance: _handleSortByDistance,
-          isSortedByDistance: state.isSortedByDistance,
           pendingOfflineCount: pendingCount,
           isSyncing: _isSyncing || state.isLoading,
         ),

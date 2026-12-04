@@ -196,16 +196,16 @@ void main() {
           matching: find.textContaining(RegExp(r'đồng bộ', caseSensitive: false)),
         ),
         findsOneWidget);
-    // Mặc định đã xếp theo khoảng cách (04/12/2026) ⇒ nút là «Hủy xếp cự ly».
-    expect(find.text('Hủy xếp cự ly'), findsOneWidget);
+    // Nút xếp theo khoảng cách đã bỏ khỏi menu (04/12/2026) — danh sách mặc định xếp theo khoảng cách.
+    expect(find.text('Hủy xếp cự ly'), findsNothing);
+    expect(find.text('Sắp xếp theo khoảng cách'), findsNothing);
     expect(find.text('Định vị'), findsOneWidget);
 
-    // Kiểm tra 5 icons tương ứng của 5 option
+    // Kiểm tra icon tương ứng của từng option
     expect(find.byIcon(Icons.person_add_alt_1_rounded), findsOneWidget);
     expect(find.byIcon(Icons.cloud_upload_rounded), findsOneWidget);
     expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
-    // Nhãn «Theo cự ly» ở đầu danh sách cũng dùng icon này (mặc định đang xếp) ⇒ chỉ đếm trong menu tròn.
-    expect(find.descendant(of: find.byType(CustomerCircularMenu), matching: find.byIcon(Icons.near_me_rounded)), findsOneWidget);
+    expect(find.byIcon(Icons.near_me_rounded), findsNothing, reason: 'bỏ cả nút menu lẫn nhãn «Theo cự ly»');
     expect(find.byIcon(Icons.my_location_rounded), findsOneWidget);
   });
 
@@ -462,7 +462,6 @@ void main() {
                     onSync: () {},
                     onSendOfflineData: () {},
                     onRefreshGps: () {},
-                    onSortByDistance: () {},
                   ),
                 ),
               ],
@@ -549,7 +548,6 @@ void main() {
                           onSync: () {},
                           onSendOfflineData: () {},
                           onRefreshGps: () {},
-                          onSortByDistance: () {},
                         ),
                       ),
                     ],

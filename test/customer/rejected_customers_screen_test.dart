@@ -278,7 +278,6 @@ void main() {
                       onSync: () {},
                       onSendOfflineData: () {},
                       onRefreshGps: () {},
-                      onSortByDistance: () {},
                       onOpenRejected: () {
                         openedRejected = true;
                       },
