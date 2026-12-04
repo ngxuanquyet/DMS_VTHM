@@ -517,44 +517,6 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                                           ),
                                                     ),
                                                   ),
-                                                  if (state.userLat != null && state.userLng != null) ...[
-                                                    const SizedBox(width: 6),
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                      decoration: BoxDecoration(
-                                                        color: const Color(0xFF0284C7)
-                                                            .withValues(alpha: 0.12),
-                                                        borderRadius:
-                                                            BorderRadius.circular(12),
-                                                        border: Border.all(
-                                                          color: const Color(0xFF0284C7)
-                                                              .withValues(alpha: 0.3),
-                                                        ),
-                                                      ),
-                                                      child: const Row(
-                                                        mainAxisSize: MainAxisSize.min,
-                                                        children: [
-                                                          Icon(
-                                                            Icons.near_me_rounded,
-                                                            size: 11,
-                                                            color: Color(0xFF0284C7),
-                                                          ),
-                                                          SizedBox(width: 3),
-                                                          Text(
-                                                            'Theo cự ly',
-                                                            style: TextStyle(
-                                                              fontSize: 11,
-                                                              fontWeight: FontWeight.w600,
-                                                              color: Color(0xFF0284C7),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ],
                                                 ],
                                               ),
                                               const SizedBox(height: 2),
