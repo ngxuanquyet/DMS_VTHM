@@ -80,6 +80,20 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     });
   }
 
+  /// Đang chạy luồng check-out (chờ GPS tới ~6 s, hộp xác nhận, chống gian lận) — trạng thái `checkingOut` chỉ bật bên
+  /// trong `vm.checkout`, bấm lần hai lúc chờ GPS là hai hộp xác nhận, hai lượt check-out (rà soát 05/12/2026).
+  bool _checkoutBusy = false;
+
+  Future<void> _runCheckoutOnce(Future<void> Function() body) async {
+    if (_checkoutBusy) return;
+    setState(() => _checkoutBusy = true);
+    try {
+      await body();
+    } finally {
+      if (mounted) setState(() => _checkoutBusy = false);
+    }
+  }
+
   /// id điểm bán của lượt đang mở (điểm bán đã nạp → điểm bán của tuyến → mã số trong dealer.id).
   int _effectiveCustomerId(CheckInState state) {
     if (state.customer is CustomerEntity) return (state.customer as CustomerEntity).id;
@@ -2678,9 +2692,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                       // CHECK-OUT Button (§7)
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: state.status == CheckInStatus.checkingOut
+                          onPressed: state.status == CheckInStatus.checkingOut || _checkoutBusy
                               ? null
-                              : () async {
+                              : () => _runCheckoutOnce(() async {
                                   // Ưu tiên 1: THỜI GIAN (Time)
                                   if (!isClosed && req != null && req.secondsRemaining > 0) {
                                     _showTimeWarningDialog(req.secondsRemaining);
@@ -2850,7 +2864,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                     }
                                     _showBlockersDialog([errorMsg]);
                                   }
-                                },
+                                }),
                           icon: state.status == CheckInStatus.checkingOut
                               ? const SizedBox(
                                   width: 20,
