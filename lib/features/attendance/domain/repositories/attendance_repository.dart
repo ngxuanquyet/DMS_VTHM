@@ -3,7 +3,8 @@ import '../entities/attendance_entity.dart';
 
 abstract class AttendanceRepository {
   /// Lấy cấu hình chấm công và danh sách địa điểm (§2)
-  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng});
+  /// [cacheOnly]: chỉ đọc bản lưu trong máy (cộng lượt chờ gửi), không gọi mạng — dùng ngay sau lượt chấm chờ gửi.
+  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng, bool cacheOnly = false});
 
   /// Gửi một lượt chấm công (§3)
   Future<AttendancePunchEntity> punch({

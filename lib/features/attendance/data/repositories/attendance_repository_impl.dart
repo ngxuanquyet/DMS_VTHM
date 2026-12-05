@@ -76,13 +76,13 @@ class AttendanceRepositoryImpl implements AttendanceRepository {
   // ===========================================================================
 
   @override
-  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng}) async {
+  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng, bool cacheOnly = false}) async {
     final prefs = await SharedPreferences.getInstance();
     // Chốt tài khoản TRƯỚC await mạng; chưa rõ tài khoản ⇒ không đọc/ghi bộ đệm (#24456).
     final account = cacheAccountKey(prefs);
     final userCacheKey = attendanceConfigCacheKey(prefs);
 
-    if (_isOnline) {
+    if (_isOnline && !cacheOnly) {
       try {
         final model = await _apiService.getConfig(lat: lat, lng: lng);
         await _cacheIfStill(prefs, account, userCacheKey, jsonEncode(model.toJson()));
@@ -112,6 +112,10 @@ class AttendanceRepositoryImpl implements AttendanceRepository {
         return await _withQueuedPunches((lat != null && lng != null) ? cached.withDistancesFrom(lat, lng) : cached);
       } catch (_) {}
     }
+
+    // Chỉ đọc bản lưu mà máy chưa có ⇒ báo lỗi để nơi gọi GIỮ cấu hình đang hiện — cấu hình mặc định dưới đây không có
+    // địa điểm, đè lên là mất danh sách địa điểm của màn.
+    if (cacheOnly) throw StateError('Chưa có cấu hình chấm công lưu trong máy');
 
     // Cấu hình mặc định an toàn
     return const AttendanceConfigEntity(

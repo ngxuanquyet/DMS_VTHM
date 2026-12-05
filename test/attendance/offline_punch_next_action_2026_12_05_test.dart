@@ -18,6 +18,17 @@ class _OfflineApiClient implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => Future<dynamic>.error(Exception('offline'));
 }
 
+/// Máy chủ không với tới, đếm số lời gọi.
+class _CountingApiClient implements ApiClient {
+  int calls = 0;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    calls++;
+    return Future<dynamic>.error(Exception('offline'));
+  }
+}
+
 /// Máy chủ có mạng: GET trả cấu hình [config].
 class _ConfigApiClient implements ApiClient {
   final Map<String, dynamic> config;
@@ -101,6 +112,30 @@ void main() {
     final t = (await repo.getConfig()).currentToday;
     expect(t?.nextActionLabel, 'Ra', reason: 'lỗi cũ: bộ đệm cũ ⇒ nút quay về «Chấm Vào»');
     expect(t?.punchCount, 1);
+  });
+
+  test('cacheOnly: không gọi mạng (máy báo có mạng mà đường tới máy chủ hỏng), đọc bản lưu + lượt chờ gửi; chưa có bản lưu ⇒ ném',
+      () async {
+    SharedPreferences.setMockInitialValues({AppConstants.keyUserData: jsonEncode({'id': 7})});
+    final db = AppDatabase(NativeDatabase.memory(), 7);
+    addTearDown(db.close);
+    final api = _CountingApiClient();
+    final repo = AttendanceRepositoryImpl(AttendanceApiService(api), database: db); // ref null ⇒ coi là có mạng
+    await expectLater(repo.getConfig(cacheOnly: true), throwsA(isA<StateError>()),
+        reason: 'không có bản lưu ⇒ nơi gọi giữ cấu hình đang hiện, không nhận cấu hình mặc định thiếu địa điểm');
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(attendanceConfigCacheKey(prefs)!, jsonEncode({
+      'can_punch': true,
+      'group': {'code': 'M', 'name': 'M', 'enforce_geofence': false},
+      'photo': {},
+      'locations': [],
+    }));
+    await repo.punch(lat: 21.0, lng: 105.8); // API hỏng ⇒ chờ gửi
+    final calls = api.calls;
+    final t = (await repo.getConfig(cacheOnly: true)).currentToday;
+    expect(api.calls, calls, reason: 'lỗi cũ: gọi mạng, chờ tới 15 s');
+    expect(t?.nextActionLabel, 'Ra');
   });
 
   test('có mạng: dòng đang `sending` (có thể đã lên máy chủ) không cộng thêm vào khối của máy chủ (review vòng 2)', () async {

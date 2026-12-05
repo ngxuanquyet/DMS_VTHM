@@ -7,8 +7,8 @@ class GetAttendanceConfigUseCase {
 
   GetAttendanceConfigUseCase(this._repository);
 
-  Future<AttendanceConfigEntity> call({double? lat, double? lng}) {
-    return _repository.getConfig(lat: lat, lng: lng);
+  Future<AttendanceConfigEntity> call({double? lat, double? lng, bool cacheOnly = false}) {
+    return _repository.getConfig(lat: lat, lng: lng, cacheOnly: cacheOnly);
   }
 }
 

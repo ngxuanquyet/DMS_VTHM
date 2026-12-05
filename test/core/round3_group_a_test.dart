@@ -442,7 +442,7 @@ void main() {
 /// Kho chấm công giả: cấu hình 2 địa điểm — có toạ độ thì người dùng đứng trong địa điểm 2; còn lại lỗi (màn bỏ qua).
 class _AttRepo implements AttendanceRepository {
   @override
-  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng}) async {
+  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng, bool cacheOnly = false}) async {
     AttendanceLocationItemEntity loc(int id, int? distance) =>
         AttendanceLocationItemEntity(id: id, code: 'L$id', name: 'Địa điểm $id', radiusM: 100, distanceM: distance);
     return AttendanceConfigEntity(

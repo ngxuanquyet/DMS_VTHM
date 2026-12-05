@@ -15,7 +15,7 @@ class _Repo implements AttendanceRepository {
   final sent = <int?>[];
 
   @override
-  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng}) async => const AttendanceConfigEntity(
+  Future<AttendanceConfigEntity> getConfig({double? lat, double? lng, bool cacheOnly = false}) async => const AttendanceConfigEntity(
         canPunch: true,
         group: AttendanceGroupEntity(code: 'G', name: 'G', enforceGeofence: true),
         photo: AttendancePhotoConfigEntity(minPhotos: 0, maxPhotos: 2),

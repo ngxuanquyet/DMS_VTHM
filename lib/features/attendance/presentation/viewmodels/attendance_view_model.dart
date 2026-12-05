@@ -529,7 +529,9 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
     final seq = ++_todayRefreshSeq;
     unawaited(() async {
       try {
-        final config = await getConfigUseCase(lat: position.latitude, lng: position.longitude);
+        // Lượt chờ gửi: máy chủ chưa có nó ⇒ chỉ đọc bản lưu (kho cộng lượt chờ gửi), không chờ mạng hỏng tới 15 s trong khi
+        // nút vẫn «Chấm Vào» (#26462).
+        final config = await getConfigUseCase(lat: position.latitude, lng: position.longitude, cacheOnly: punch.id <= 0);
         if (!mounted || seq != _todayRefreshSeq) return;
         final (activeLoc, picked) = _pickLocation(config);
         final firstIn = config.currentToday?.firstInAt;
