@@ -96,10 +96,25 @@ void main() {
     expect(api.reads..sort(), ['s1', 's2']);
   });
 
+  test('lần nạp gửi bù: thông báo đang chờ gửi bù hiện ĐÃ ĐỌC ngay (bản máy chủ lấy trước khi gửi bù vẫn ghi chưa đọc)', () async {
+    final api = _Api()
+      ..online = true
+      ..serverIds = ['s1'];
+    final repo = NotificationsRepositoryImpl(api);
+    await repo.getNotifications();
+    api.online = false;
+    await repo.markAllAsRead(); // «đọc tất cả» trong máy chỉ đánh thông báo LƯU TRÊN MÁY, không có id máy chủ
+    api.online = true;
+    final data = await repo.getNotifications();
+    expect(data.today.single.isRead, isTrue);
+  });
+
   test('máy chủ từ chối (404 — thông báo chỉ có trên máy) ⇒ KHÔNG ghi lại để gửi bù mãi', () async {
     final client = _ErrClient(const ServerException('Không tìm thấy', 404));
     expect(await NotificationsApiService(client).markAsRead('visit_1733380000000'), isTrue);
     final temp = _ErrClient(const ServerException('Đang đổi bản', 503));
     expect(await NotificationsApiService(temp).markAsRead('12'), isFalse, reason: 'lỗi tạm vẫn gửi bù');
+    final session = _ErrClient(const ServerException('Hết phiên', 401));
+    expect(await NotificationsApiService(session).markAsRead('12'), isFalse, reason: '401 (phiên hết) vẫn gửi bù');
   });
 }

@@ -20,7 +20,8 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
   Future<NotificationDataEntity> getNotifications() async {
     // 1. Đọc danh sách thông báo đã lưu trên máy và danh sách ID đã đọc
     final localData = await _localService.getSavedNotifications();
-    final readIds = await _localService.getReadNotificationIds();
+    // Đã đọc mà máy chủ chưa nhận (gửi bù ngay dưới) — bản máy chủ vừa lấy vẫn ghi chưa đọc, phải tính là đã đọc.
+    final readIds = {...await _localService.getReadNotificationIds(), ...await _unsyncedReadIds()};
 
     // 2. Thử lấy từ server nếu online
     NotificationDataEntity? remoteData;
@@ -60,6 +61,12 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
   /// Khoá lưu các id thông báo đã đọc mà máy chủ chưa nhận, theo tài khoản — đăng xuất GIỮ (đúng người đăng nhập lại thì gửi
   /// bù), người khác không đọc được vì khoá theo tài khoản.
   static const String unsyncedReadsPrefix = 'dms_notif_unsynced_reads';
+
+  Future<List<String>> _unsyncedReadIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    final account = cacheAccountKey(prefs);
+    return account == null ? const [] : (prefs.getStringList('${unsyncedReadsPrefix}_$account') ?? const []);
+  }
 
   Future<void> _rememberUnsynced(Iterable<String> newIds) async {
     final prefs = await SharedPreferences.getInstance();
