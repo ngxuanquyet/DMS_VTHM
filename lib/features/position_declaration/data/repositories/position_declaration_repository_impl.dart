@@ -1,6 +1,7 @@
 // ignore_for_file: prefer_initializing_formals
 import 'dart:convert';
 import 'dart:io';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,6 +142,17 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
       );
     }
 
+    // Chốt tài khoản LÚC BẤM: tải nhiều ảnh lúc sóng yếu kéo dài vài phút — người bấm đăng xuất, người khác đăng nhập
+    // thì khai báo KHÔNG được gửi / xếp hàng dưới tên người sau (cùng rào chấm công, rà soát 05/12/2026).
+    final prefs = await SharedPreferences.getInstance();
+    final accountKeyAtStart = declarationsListKey(prefs);
+    final ownerAtStart = _database.ownerOrLastUserId;
+    bool accountChanged() {
+      if (_database.userDataClearedSinceLogin) return true;
+      final current = declarationsListKey(prefs);
+      return current != null && current != accountKeyAtStart;
+    }
+
     // 1. Lưu bản ghi cục bộ ở trạng thái pending trước
     await saveLocalDeclaration(declaration);
 
@@ -176,6 +188,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
           clientBootId: SystemClock.bootId,
         );
 
+        // Lượt gọi mang token của người ĐANG đăng nhập — đã đổi người thì dừng, không gửi dưới tên người sau.
+        if (accountChanged()) throw const _AccountChangedException();
         final res = await _apiService.createDeclaration(request);
 
         final serverId = res['id'] is int ? res['id'] as int : int.tryParse(res['id']?.toString() ?? '');
@@ -191,7 +205,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
           syncError: null,
         );
 
-        await saveLocalDeclaration(syncedEntity);
+        // Đổi người ngay sau khi gửi xong: không ghi bản của người trước vào lịch sử của người sau.
+        if (!accountChanged()) await saveLocalDeclaration(syncedEntity);
         // Khai báo gửi trực tuyến cũng vào nhật ký đã gửi (màn Báo cáo gửi dữ liệu).
         await _database.logDirectSend(
           entity: 'declaration',
@@ -202,6 +217,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
         );
         return syncedEntity;
       } catch (e) {
+        if (e is _AccountChangedException) rethrow;
         // CÙNG luật phân loại với hàng đợi ([isPermanentRejection]): 401 / 403 `DMS_APP_FORBIDDEN` / 408 / 429 KHÔNG phải
         // bị từ chối — đánh 'error' là khai báo nằm chết, không dòng hàng đợi nào gửi lại (server khử trùng theo
         // client_uuid nên xếp hàng an toàn).
@@ -221,13 +237,15 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     // CỐ Ý không mang token của ảnh vừa tải lên trong lượt trực tuyến hỏng: hàng đợi tải lại MỌI `local_photo_paths`
     // (`_syncPositionDeclaration`, mỗi lần tải ra token mới) ⇒ thêm token là khai báo lên server với ảnh HAI lần. Ảnh đã
     // chép vào Documents ở bước 0 nên hàng đợi vẫn tải lại được (rà soát 24/11/2026).
-    await _enqueueOfflineDeclaration(declaration);
+    if (accountChanged()) throw const _AccountChangedException();
+    await _enqueueOfflineDeclaration(declaration, ownerUserId: ownerAtStart);
     return declaration.copyWith(syncStatus: 'pending');
   }
 
   Future<void> _enqueueOfflineDeclaration(
-    PositionDeclarationEntity declaration,
-  ) async {
+    PositionDeclarationEntity declaration, {
+    int? ownerUserId,
+  }) async {
     final payloadMap = {
       'reason_id': declaration.reasonId,
       'lat': declaration.lat,
@@ -249,6 +267,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     await _database.enqueue(
       SyncQueueEntriesCompanion.insert(
+        ownerUserId: Value.absentIfNull(ownerUserId),
         entity: 'declaration',
         op: 'create',
         clientUuid: declaration.clientUuid,
@@ -341,4 +360,10 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
       await prefs.setString(key, jsonStr);
     }
   }
+}
+
+/// Tài khoản đăng nhập đổi giữa lúc bấm gửi và lúc gửi / xếp hàng khai báo.
+class _AccountChangedException extends AppException {
+  const _AccountChangedException()
+      : super('Tài khoản đăng nhập đã thay đổi trong lúc gửi khai báo. Vui lòng khai báo lại.');
 }
