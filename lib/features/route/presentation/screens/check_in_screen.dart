@@ -30,6 +30,7 @@ import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/rules/geofence_rule_helper.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
 import '../../../../core/utils/photo_temp_files.dart';
+import '../../../visit/presentation/widgets/visit_history_detail_sheet.dart';
 import '../widgets/active_visit_blocking_dialog.dart';
 import '../widgets/checkin_distance_warning_dialog.dart';
 import '../widgets/checkout_confirmation_dialog.dart';
@@ -1308,11 +1309,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
     Future<void> openForm(MarketFormConfigEntity item) async {
       // Máy chủ chỉ nhận MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mở lại để nộp lần hai chỉ
-      // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF: bấm 9 lần, 05/12/2026). Đã nộp thì báo, không mở form.
+      // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF: bấm 9 lần, 05/12/2026). Đã nộp thì XEM phiếu (chỉ đọc) qua chi tiết lượt —
+      // cửa `/dms/outlets/{id}/visit-history/{visitId}` nhân viên thị trường được gọi, trả cả lượt đang mở kèm biểu mẫu đã nộp.
       if (state.submittedSurveyConfigIds.contains(item.configId)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Phiếu này đã nộp cho lượt viếng thăm, mỗi lượt chỉ nộp một lần.')),
-        );
+        if (state.visitId > 0 && customerId > 0) {
+          await showVisitHistoryDetailSheet(context, customerId: customerId, visitId: state.visitId);
+        } else {
+          // Lượt / điểm bán tạo ngoại tuyến chưa có mã máy chủ ⇒ phiếu còn trong hàng đợi, chưa có gì để xem trên máy chủ.
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Phiếu đã nộp, đang chờ gửi lên máy chủ — xem lại được sau khi đồng bộ.')),
+          );
+        }
         return;
       }
       final result = await context.push<bool>(

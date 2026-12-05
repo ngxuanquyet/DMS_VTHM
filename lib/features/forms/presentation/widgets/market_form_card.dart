@@ -215,11 +215,11 @@ class MarketFormCard extends StatelessWidget {
                             : AppColors.primary,
                       ),
                       icon: Icon(
-                        isSubmitted ? Icons.check_rounded : Icons.play_arrow_rounded,
+                        isSubmitted ? Icons.visibility_outlined : Icons.play_arrow_rounded,
                         size: 18,
                       ),
                       label: Text(
-                        isSubmitted ? 'Đã nộp' : 'Điền form',
+                        isSubmitted ? 'Xem phiếu' : 'Điền form',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                       onPressed: onTap,
