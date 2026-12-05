@@ -69,15 +69,17 @@ void main() {
     return container.read(provider);
   }
 
-  test('đổi người giữa lúc gửi ⇒ báo lỗi, KHÔNG xếp hàng dưới tên người sau', () async {
+  test('đổi người giữa lúc gửi ⇒ xếp hàng dưới tên NGƯỜI BẤM (7), người sau (8) không thấy, không mất khai báo', () async {
     final repo = repoWith(() async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(AppConstants.keyUserData, jsonEncode({'id': 8}));
       await db.setOwner(8);
     });
 
-    await expectLater(repo.submitDeclaration(_decl('d-a')), throwsA(isA<AppException>()));
-    expect(await db.getEntryByClientUuid('d-a'), isNull, reason: 'lỗi cũ: xếp hàng với chủ = 8, gửi bằng token của 8');
+    await repo.submitDeclaration(_decl('d-a'));
+    expect((await db.getEntryByClientUuid('d-a'))?.ownerUserId, 7, reason: 'lỗi cũ: xếp hàng với chủ = 8, gửi bằng token của 8');
+    expect((await db.getPendingQueueEntries(force: true)).where((e) => e.clientUuid == 'd-a'), isEmpty,
+        reason: 'hàng đợi của 8 không gửi khai báo của 7');
     expect(await repo.getLocalDeclarations(), isEmpty, reason: 'lịch sử của 8 không có khai báo của 7');
   });
 

@@ -214,22 +214,26 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
           clientUuid: declaration.clientUuid,
           payload: {'reason_name': declaration.reasonName, 'address': declaration.address},
           serverId: serverId,
+          // Nhật ký đã gửi của NGƯỜI BẤM — đổi người ngay sau POST thì không hiện trong «Báo cáo gửi dữ liệu» người sau.
+          ownerUserId: ownerAtStart,
         );
         return syncedEntity;
       } catch (e) {
-        if (e is _AccountChangedException) rethrow;
-        // CÙNG luật phân loại với hàng đợi ([isPermanentRejection]): 401 / 403 `DMS_APP_FORBIDDEN` / 408 / 429 KHÔNG phải
-        // bị từ chối — đánh 'error' là khai báo nằm chết, không dòng hàng đợi nào gửi lại (server khử trùng theo
-        // client_uuid nên xếp hàng an toàn).
-        if (isPermanentRejection(e)) {
-          await updateLocalDeclarationStatus(
-            declaration.clientUuid,
-            syncStatus: 'error',
-            error: (e as AppException).message,
-          );
-          rethrow;
+        // Đổi người trước lúc gửi ⇒ không gửi bằng token người sau, rơi xuống xếp hàng dưới tên NGƯỜI BẤM (bước 3).
+        if (e is! _AccountChangedException) {
+          // CÙNG luật phân loại với hàng đợi ([isPermanentRejection]): 401 / 403 `DMS_APP_FORBIDDEN` / 408 / 429 KHÔNG phải
+          // bị từ chối — đánh 'error' là khai báo nằm chết, không dòng hàng đợi nào gửi lại (server khử trùng theo
+          // client_uuid nên xếp hàng an toàn).
+          if (isPermanentRejection(e)) {
+            await updateLocalDeclarationStatus(
+              declaration.clientUuid,
+              syncStatus: 'error',
+              error: (e as AppException).message,
+            );
+            rethrow;
+          }
+          debugPrint('[PositionDeclarationRepo] Lỗi tạm khi gửi -> Đưa vào hàng đợi offline: $e');
         }
-        debugPrint('[PositionDeclarationRepo] Lỗi tạm khi gửi -> Đưa vào hàng đợi offline: $e');
       }
     }
 
@@ -237,7 +241,11 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     // CỐ Ý không mang token của ảnh vừa tải lên trong lượt trực tuyến hỏng: hàng đợi tải lại MỌI `local_photo_paths`
     // (`_syncPositionDeclaration`, mỗi lần tải ra token mới) ⇒ thêm token là khai báo lên server với ảnh HAI lần. Ảnh đã
     // chép vào Documents ở bước 0 nên hàng đợi vẫn tải lại được (rà soát 24/11/2026).
-    if (accountChanged()) throw const _AccountChangedException();
+    // Hàng đợi tách theo chủ ([AppDatabase.isMine]): dòng mang chủ = người bấm chỉ gửi khi CHÍNH họ đăng nhập lại, người sau
+    // không thấy. Chỉ bỏ khi người bấm đã tự đăng xuất kèm xoá dữ liệu, hoặc không biết họ là ai.
+    if (accountChanged() && (_database.userDataClearedSinceLogin || ownerAtStart == null)) {
+      throw const _AccountChangedException();
+    }
     await _enqueueOfflineDeclaration(declaration, ownerUserId: ownerAtStart);
     return declaration.copyWith(syncStatus: 'pending');
   }
