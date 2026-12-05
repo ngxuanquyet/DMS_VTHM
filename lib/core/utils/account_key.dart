@@ -98,6 +98,8 @@ Future<void> removeLegacySharedCaches(SharedPreferences prefs) async {
     // Khai báo vị trí: lịch sử dùng chung mọi tài khoản (trước 12/11/2026) — không biết dòng nào của ai nên bỏ hẳn.
     // Khai báo chưa gửi vẫn nằm trong hàng đợi (lọc theo chủ) và vẫn được gửi.
     declarationsListPrefix,
+    // Quãng đường: bộ đệm ngày dùng chung mọi tài khoản + mọi khoảng lọc (trước 05/12/2026, #26462).
+    'dms_travel_mine_cache_v1',
   ];
   final oldForms = RegExp(r'^dms_market_forms_(survey|collect)_-?\d+$');
   for (final k in prefs.getKeys().toList()) {
