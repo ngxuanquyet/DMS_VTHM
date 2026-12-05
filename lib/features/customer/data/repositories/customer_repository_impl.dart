@@ -578,11 +578,15 @@ class CustomerRepositoryImpl implements CustomerRepository {
     final index = _cachedCustomers.indexWhere(
       (c) => (id > 0 && c.id == id) || (clientUuid != null && c.clientUuid == clientUuid),
     );
-    if (index == -1) {
-      throw Exception('Không tìm thấy điểm bán ID: $id để cập nhật offline');
+    // Không có trong bộ nhớ (lượt tải ngầm vừa làm mới danh sách lúc màn Sửa đang mở) ⇒ lùi về bản trong máy, không ném
+    // lỗi kỹ thuật làm mất lần sửa (#26462).
+    final fromDisk = index == -1 && id > 0 ? await _localDataSource.getLocalCustomerById(id) : null;
+    if (index == -1 && fromDisk == null) {
+      throw const AppException(
+          'Điểm bán này không còn trong danh sách trên máy. Vui lòng làm mới danh sách khi có mạng rồi sửa lại.');
     }
 
-    final cached = _cachedCustomers[index];
+    final cached = index == -1 ? fromDisk! : _cachedCustomers[index];
     // Mã rỗng ('' từ server) không phải khoá: lệnh sửa của các điểm bán khác nhau sẽ khớp nhau ⇒ dùng mã server.
     final effectiveUuid = [clientUuid, cached.clientUuid].firstWhere((u) => u != null && u.isNotEmpty,
         orElse: () => 'server_$id')!;
@@ -616,7 +620,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
         ? cached
         : trongMay.copyWith(coordsMock: cached.coordsMock, assignees: cached.assignees);
     final updated = _applyChangesToCustomer(current, changes);
-    _cachedCustomers[index] = updated;
+    if (index == -1) {
+      _cachedCustomers.add(updated);
+    } else {
+      _cachedCustomers[index] = updated;
+    }
 
     // 2. Cập nhật vào SQLite LocalCustomers
     await _localDataSource.cacheRemoteCustomers([updated], localEdit: true);

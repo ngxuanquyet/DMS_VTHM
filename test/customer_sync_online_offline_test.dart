@@ -333,6 +333,24 @@ void main() {
     expect(pendingCount, 0);
   });
 
+  test('#26462: sửa offline điểm bán không có trong bộ nhớ (chưa nạp / vừa làm mới) nhưng còn trong máy ⇒ vẫn xếp hàng', () async {
+    await repo.createCustomer({
+      'name': 'Cửa hàng Online Ban Đầu',
+      'region_id': 1,
+      'route_ids': [1],
+      'phone': '0900000000',
+      'address': 'Hà Nội',
+    });
+    // Repo mới (bộ nhớ trống — không gọi getCustomers), ngoại tuyến.
+    final offlineRepo = CustomerRepositoryImpl(
+        CustomerApiService(ApiClient(Dio())), CustomerLocalDataSource(db), syncService, null, () => false);
+
+    final updated = await offlineRepo.updateCustomer(id: 8888, changes: {'name': 'Sửa lúc bộ nhớ trống'});
+    expect(updated.name, 'Sửa lúc bộ nhớ trống', reason: 'lỗi cũ: ném «Không tìm thấy điểm bán ID…», mất lần sửa');
+    final rows = await db.getPendingQueueEntries(limit: 10, force: true);
+    expect(rows.where((e) => e.op == 'update' && e.serverId == 8888), hasLength(1));
+  });
+
   test('updateCustomer offline enqueues op: update and syncQueue executes PATCH when online', () async {
     final localDataSource = CustomerLocalDataSource(db);
     final apiService = CustomerApiService(ApiClient(Dio()));
