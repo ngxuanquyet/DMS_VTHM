@@ -210,6 +210,10 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
     _positionStreamSubscription = null;
   }
 
+  /// Đang hẹn giờ gửi vị trí định kỳ.
+  @visibleForTesting
+  bool get isTrackingActive => _periodicTimer != null;
+
   void _startOrRestartPeriodicTimer() {
     _startOrRestartTracking();
   }
@@ -369,15 +373,20 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
       final res = await _apiService.getPendingRequest();
 
       final hasIntervalChanged = res.nextIntervalSec != state.nextIntervalSec;
+      final wasSharing = state.isSharing;
 
       state = state.copyWith(
         isEnabledByServer: res.enabled,
         nextIntervalSec: res.nextIntervalSec,
         activePendingRequest: res.pendingRequest,
         isFeatureBlockedByRule: !res.enabled,
+        // Máy chủ trả lời bình thường ⇒ không còn bị chặn quyền (403 trước đó đã được gỡ) — cờ này không tự hết trong phiên.
+        isPermissionForbidden: false,
       );
 
-      if (hasIntervalChanged) {
+      // Bật lại / tắt khi máy chủ đổi trạng thái — trước chỉ khởi động lại khi đổi nhịp gửi, nên bị chặn (422 / 403) rồi
+      // máy chủ mở lại thì không gửi GPS tới lần app quay lại foreground kế tiếp (#26462).
+      if (hasIntervalChanged || (_serviceStarted && state.isSharing != wasSharing)) {
         _startOrRestartPeriodicTimer();
       }
 
