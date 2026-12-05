@@ -251,17 +251,14 @@ void main() {
       expect(prefs.getString(AppConstants.keyRefreshToken), isNull);
     });
 
-    test('403 không mang mã/câu thu quyền (trang chặn proxy) ⇒ về đăng nhập câu "hết phiên", không phải thu quyền',
+    // 05/12/2026: trang 4xx không phải JSON của API là lỗi TẠM (luật #25874) ⇒ giữ phiên, không về đăng nhập.
+    test('403 không mang mã/câu thu quyền (trang chặn proxy) ⇒ không phải thu quyền, GIỮ phiên',
         () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(AppConstants.keyAccessToken, 'old');
       await prefs.setString(AppConstants.keyRefreshToken, 'refresh-old');
       var goi = 0;
-      String? lyDo = 'chưa gọi';
-      AuthInterceptor.onSessionRejected = ([m]) {
-        goi++;
-        lyDo = m;
-      };
+      AuthInterceptor.onSessionRejected = ([_]) => goi++;
       addTearDown(() => AuthInterceptor.onSessionRejected = null);
       final dio = Dio(BaseOptions(baseUrl: 'https://api-app.vthmgroup.vn'))
         ..httpClientAdapter = _Adapter((_) => (401, {'success': false}));
@@ -271,8 +268,8 @@ void main() {
           throwsA(allOf(isA<AppException>(), isNot(isA<DmsAppForbiddenException>()))),
           reason: 'không phải bị thu quyền ⇒ chấm công vẫn xếp hàng');
 
-      expect(goi, 1);
-      expect(lyDo, isNull);
+      expect(goi, 0, reason: 'trang proxy không phải máy chủ từ chối phiên');
+      expect(prefs.getString(AppConstants.keyRefreshToken), 'refresh-old');
     });
   });
 }

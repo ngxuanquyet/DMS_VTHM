@@ -190,7 +190,14 @@ class AuthInterceptor extends QueuedInterceptor {
           final refreshStatus = refreshErr.response?.statusCode;
           // Mất mạng / quá giờ / quá tải / máy chủ lỗi lúc xin phiên mới ⇒ phiên CHƯA chắc đã hết: GIỮ phiên, trả lỗi
           // tạm cho nơi gọi để hàng đợi thử lại. Bản cũ xoá phiên ở MỌI lỗi ⇒ sóng chập là bị đăng xuất, cả lô 401.
-          if (refreshStatus == null || refreshStatus >= 500 || refreshStatus == 408 || refreshStatus == 429) {
+          // Trang 4xx KHÔNG phải JSON của API (Traefik 404 lúc nạp lại ingress, 403 HTML của WAF, 413/400 của proxy) cũng là
+          // lỗi tạm — không phải máy chủ từ chối phiên; xoá phiên là bắt nhân viên đăng nhập lại giữa điểm bán (rà soát
+          // 05/12/2026; đường hàng đợi đã cùng luật từ #25874).
+          if (refreshStatus == null ||
+              refreshStatus >= 500 ||
+              refreshStatus == 408 ||
+              refreshStatus == 429 ||
+              nonApiErrorCode(refreshStatus, refreshErr.response?.data) != null) {
             return handler.reject(
               DioException(
                 requestOptions: err.requestOptions,
