@@ -22,16 +22,24 @@ class NotificationsApiService {
     return NotificationDataModel.fromJson(response as Map<String, dynamic>);
   }
 
-  Future<void> markAsRead(String id) async {
+  /// `false` khi máy chủ chưa nhận (mất mạng / lỗi) — kho ghi lại để gửi bù (#26462).
+  Future<bool> markAsRead(String id) async {
     try {
       await _apiClient.post('/notification/notifications/$id/read', queryParameters: _appQuery);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> markAllAsRead() async {
+  /// `false` khi máy chủ chưa nhận (mất mạng / lỗi) — kho ghi lại để gửi bù (#26462).
+  Future<bool> markAllAsRead() async {
     try {
       await _apiClient.post('/notification/notifications/read-all', queryParameters: _appQuery);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<int?> getUnreadCount() async {
