@@ -473,9 +473,12 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  /// Đánh dấu mục bị lỗi vĩnh viễn (4xx, 403, 422, INVALID) -> chuyển sang 'dead' (§3.2, §3.3 Luật 1)
+  /// Đánh dấu mục bị lỗi vĩnh viễn (4xx, 403, 422, INVALID) -> chuyển sang 'dead' (§3.2, §3.3 Luật 1).
+  /// KHÔNG đụng dòng đã `done`: lỗi phát sinh SAU markDone (ghi điểm bán trong máy, dọn ảnh…) đi qua nhánh lỗi chung —
+  /// hồi sinh dòng đã xong là gửi lại / đánh lỗi oan một bản ghi đã lên máy chủ (#26462). [reschedule] cùng rào.
   Future<bool> markDead(int id, String error) async {
-    final updated = await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id))).write(
+    final updated =
+        await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id) & tbl.state.equals('done').not())).write(
       SyncQueueEntriesCompanion(
         state: const Value('dead'),
         lastError: Value(error),
@@ -487,7 +490,8 @@ class AppDatabase extends _$AppDatabase {
 
   /// Lùi lịch thử lại khi lỗi mạng / 5xx theo backoff (§8.2)
   Future<bool> reschedule(int id, {required int nextAttemptAt, required int attempts, String? error}) async {
-    final updated = await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id))).write(
+    final updated =
+        await (update(syncQueueEntries)..where((tbl) => tbl.id.equals(id) & tbl.state.equals('done').not())).write(
       SyncQueueEntriesCompanion(
         state: const Value('pending'),
         attempts: Value(attempts),

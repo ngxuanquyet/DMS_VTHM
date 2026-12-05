@@ -710,15 +710,17 @@ class SyncService {
       }
       return _SyncItemStatus.success;
     } on DioException catch (dioErr) {
+      if (await _alreadyDone(entry)) return _SyncItemStatus.success;
       return await _guardHandler(entry, () => _handleDioError(entry, dioErr, currentDeadErrors));
     } catch (e) {
+      // Lỗi phát sinh SAU markDone (ghi điểm bán trong máy, dọn ảnh… — SqliteException, đầy bộ nhớ): mục ĐÃ lên máy chủ ⇒
+      // thành công. Đi nhánh lỗi là lùi lịch (gửi lại) hoặc đánh lỗi oan điểm bán đã lên máy chủ (#26462).
+      if (await _alreadyDone(entry)) return _SyncItemStatus.success;
       // Payload hỏng / phản hồi không đọc được (FormatException, TypeError — ném THẲNG từ bước giải mã của app, lỗi mạng
       // và phản hồi lạ qua ApiClient đều đã thành AppException): gửi lại y nguyên vẫn hỏng ⇒ dead kèm câu rõ. Đi nhánh lỗi
       // tạm như trước là thử lại mãi, mục nằm `pending` chặn cả đăng xuất (rà soát 24/11/2026).
       if (e is FormatException || e is TypeError) {
         return await _guardHandler(entry, () async {
-          // Hỏng SAU khi mục đã gửi xong (bước cập nhật trong máy sau markDone) ⇒ mục đã xong, không đánh dead.
-          if ((await _db.getEntryById(entry.id))?.state == 'done') return _SyncItemStatus.success;
           return _handleAppException(
             entry,
             AppException('Dữ liệu hỏng / phản hồi máy chủ không đọc được — không gửi được: $e', 422, 'CORRUPT_DATA'),
@@ -732,6 +734,15 @@ class SyncService {
             ? _handleAppException(entry, e, currentDeadErrors)
             : _handleGenericError(entry, e),
       );
+    }
+  }
+
+  /// Mục [entry] đã `done` (lỗi ném ra sau markDone). Đọc hỏng (DB khoá) ⇒ coi như chưa — đi nhánh lỗi như cũ.
+  Future<bool> _alreadyDone(SyncQueueEntry entry) async {
+    try {
+      return (await _db.getEntryById(entry.id))?.state == 'done';
+    } catch (_) {
+      return false;
     }
   }
 
