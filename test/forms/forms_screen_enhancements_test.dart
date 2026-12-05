@@ -102,7 +102,8 @@ void main() {
 
       // Khi showStatus: true thì vẫn hiển thị trạng thái bình thường
       expect(find.text('Đã nộp phiếu'), findsOneWidget);
-      expect(find.text('Nộp lại'), findsOneWidget);
+      // 71926f0: phiếu đã nộp trong lượt không mở lại để nộp lần hai — nút «Nộp lại» đổi thành «Đã nộp».
+      expect(find.text('Đã nộp'), findsOneWidget);
     });
   });
 
