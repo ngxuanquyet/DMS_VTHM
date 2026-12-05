@@ -202,6 +202,35 @@ void main() {
     expect(adapter.calls.where((o) => o.path.contains('form-photos')), isEmpty);
   });
 
+  test('05/12: POST phiếu hỏng tạm sau khi đã tải ảnh ⇒ token ghi vào hàng đợi, lần thử sau KHÔNG tải lại ảnh', () async {
+    final photo = await tempPhoto('offline_form_photos');
+    var postCalls = 0;
+    final adapter = await setUpSync((o) async {
+      if (o.path.contains('form-photos')) return _json({'data': {'token': 'c' * 32}});
+      postCalls++;
+      return postCalls == 1
+          ? _json({'success': false, 'message': 'Đang đổi bản'}, 503)
+          : _json({'success': true, 'data': {'id': 9}});
+    });
+    final id = await enqueue('form_submission', 'create', 'f-retry', {
+      'config_id': 1,
+      'answers': {'anh': [photo.path]},
+      '_local_photo_paths': {'anh': [photo.path]},
+    });
+
+    await sync();
+    final afterFail = (await db.getEntryById(id))!;
+    expect(afterFail.state, isNot('done'));
+    final stored = jsonDecode(afterFail.payload) as Map<String, dynamic>;
+    expect(stored['answers']['anh'], ['c' * 32], reason: 'lỗi cũ: token chỉ nằm trong RAM');
+    expect(stored['_local_photo_paths']['anh'], [photo.path], reason: 'giữ tệp gốc để tải lại khi token bị dọn');
+
+    await db.recoverOrphanedSendingEntries(resetPendingBackoff: true);
+    await sync();
+    expect((await db.getEntryById(id))!.state, 'done');
+    expect(adapter.calls.where((o) => o.path.contains('form-photos')).length, 1, reason: 'lỗi cũ: tải lại ảnh mỗi lần thử');
+  });
+
   test('5. formAnswersNeedPhotoUpload chỉ xét ô ảnh', () {
     expect(formAnswersNeedPhotoUpload({'anh': ['a' * 32], 'chon': ['x']}, ['anh']), isFalse);
     expect(formAnswersNeedPhotoUpload({'anh': ['/d/x.jpg']}, ['anh']), isTrue);

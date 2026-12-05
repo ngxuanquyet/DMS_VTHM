@@ -1610,6 +1610,13 @@ class SyncService {
         }
       }
       payload['answers'] = answers;
+      // Ghi token vào dòng hàng đợi NGAY: POST sau đó hỏng tạm (5xx / quá giờ) thì lần thử sau không tải lại toàn bộ ảnh
+      // (tốn 3G, mỗi lần để lại một bộ ảnh mồ côi trên server). `_local_photo_paths` giữ nguyên ⇒ server báo token đã bị
+      // dọn vẫn tải lại được từ tệp gốc (rà soát 05/12/2026). Đọc lại dòng hiện tại để không đè khoá khác (bộ đếm lỗi…).
+      final current = (await _db.getEntryById(entry.id))?.payload ?? entry.payload;
+      final stored = jsonDecode(current) as Map<String, dynamic>;
+      stored['answers'] = answers;
+      await _db.updatePayload(entry.id, jsonEncode(stored));
     }
 
     // Chỉ tải khi một Ô ẢNH (khoá của `_local_photo_paths`) còn giữ chuỗi chưa là token — đoán trên MỌI ô danh sách (ô chọn
@@ -2029,12 +2036,14 @@ class SyncService {
         !parentPending &&
         // Trang không phải của API (413 / 400 của proxy…) lặp lại cũng tính như 5xx ⇒ có trần, không giữ check-out mãi.
         (statusCode == null || statusCode >= 500 || errorCode == nonApiResponseCode)) {
+      // Đọc lại dòng: lượt gửi có thể đã ghi token ảnh vào payload (tải xong, POST hỏng) — đè bằng bản đầu lượt là mất.
+      final current = (await _db.getEntryById(entry.id))?.payload ?? entry.payload;
       final (payload, _) = recordQueueServerFailure(
-        entry.payload,
+        current,
         serverError: !networkError,
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
-      if (payload != entry.payload) await _db.updatePayload(entry.id, payload);
+      if (payload != current) await _db.updatePayload(entry.id, payload);
     }
 
     // Lỗi lặp lại TẤT ĐỊNH mà vẫn coi là tạm (#25874): trang không phải API (WAF / proxy / Wi-Fi đòi đăng nhập, kể cả trang
