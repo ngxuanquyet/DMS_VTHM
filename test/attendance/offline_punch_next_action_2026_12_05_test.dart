@@ -18,6 +18,20 @@ class _OfflineApiClient implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => Future<dynamic>.error(Exception('offline'));
 }
 
+/// Máy chủ có mạng: GET trả cấu hình [config].
+class _ConfigApiClient implements ApiClient {
+  final Map<String, dynamic> config;
+  _ConfigApiClient(this.config);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #get) {
+      return Future<dynamic>.value(jsonDecode(jsonEncode({'success': true, 'data': config})));
+    }
+    return Future<dynamic>.error(Exception('offline'));
+  }
+}
+
 /// Rà soát 05/12/2026 — chấm công NGOẠI TUYẾN xong nút vẫn «Chấm Vào» (máy chủ chưa biết lượt, khối today giữ nguyên) ⇒
 /// nhân viên tưởng chưa ghi được, bấm thêm thành hai lượt. Lượt chờ gửi đẩy khối today trong máy theo luật máy chủ.
 void main() {
@@ -87,5 +101,35 @@ void main() {
     final t = (await repo.getConfig()).currentToday;
     expect(t?.nextActionLabel, 'Ra', reason: 'lỗi cũ: bộ đệm cũ ⇒ nút quay về «Chấm Vào»');
     expect(t?.punchCount, 1);
+  });
+
+  test('có mạng: dòng đang `sending` (có thể đã lên máy chủ) không cộng thêm vào khối của máy chủ (review vòng 2)', () async {
+    SharedPreferences.setMockInitialValues({AppConstants.keyUserData: jsonEncode({'id': 7})});
+    final db = AppDatabase(NativeDatabase.memory(), 7);
+    addTearDown(db.close);
+    final punch = await AttendanceRepositoryImpl(AttendanceApiService(_OfflineApiClient()), database: db)
+        .punch(lat: 21.0, lng: 105.8);
+    final row = (await db.getEntryByClientUuid(punch.clientUuid))!;
+    expect(await db.markSending(row.id), isTrue);
+
+    final online = AttendanceRepositoryImpl(
+      AttendanceApiService(_ConfigApiClient({
+        'can_punch': true,
+        'group': {'code': 'M', 'name': 'M', 'enforce_geofence': false},
+        'photo': {},
+        'locations': [],
+        'today': {
+          'work_date': today,
+          'punch_count': 1,
+          'first_in_at': '$today 07:59:58',
+          'next_action': 'out',
+          'next_action_label': 'Ra',
+        },
+      })),
+      database: db,
+    );
+    final t = (await online.getConfig()).currentToday!;
+    expect(t.punchCount, 1);
+    expect(t.lastOutAt, isNull, reason: 'lỗi cũ: cộng lượt đang gửi ⇒ hiện giờ Ra ngay sau giờ Vào');
   });
 }
