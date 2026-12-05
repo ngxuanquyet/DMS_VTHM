@@ -173,6 +173,31 @@ class _ParentPendingException extends AppException {
   const _ParentPendingException(super.message);
 }
 
+/// Khoá nội bộ trong payload dòng TẠO điểm bán: `{đường dẫn ảnh trong máy: {token, at}}` — token đã tải ở lượt thử trước
+/// (#26462). Không bao giờ gửi lên máy chủ (CustomerPayloadHelper chỉ lấy khoá trong danh sách trắng; còn gỡ thẳng).
+const String customerUploadedTokensKey = '_uploaded_photo_tokens';
+
+/// Token ảnh tạm của máy chủ bị dọn sau khoảng một ngày ⇒ chỉ dùng lại token tải trong vòng này; cũ hơn thì tải lại từ tệp
+/// gốc (không gửi token có thể đã chết ⇒ 422 dòng tạo).
+const Duration customerUploadedTokenReuseWindow = Duration(hours: 12);
+
+/// Bảng token đã tải trong [payload] (bản chép, sửa được).
+Map<String, dynamic> customerUploadedTokensOf(Map<String, dynamic> payload) {
+  final raw = payload[customerUploadedTokensKey];
+  return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+}
+
+/// Token đã tải cho ảnh [path] nếu còn trong cửa dùng lại ([customerUploadedTokenReuseWindow]); ngược lại `null`.
+String? reusableUploadedToken(Map<String, dynamic> uploaded, String path, int nowMs) {
+  final hit = uploaded[path];
+  if (hit is! Map) return null;
+  final token = hit['token']?.toString();
+  final at = hit['at'] is num ? (hit['at'] as num).toInt() : null;
+  if (token == null || token.length != 32 || at == null) return null;
+  final age = nowMs - at;
+  return age >= 0 && age < customerUploadedTokenReuseWindow.inMilliseconds ? token : null;
+}
+
 /// Phiếu trong hàng đợi còn ảnh CẦN TẢI: một ô ảnh có trong [photoKeys] (khoá `_local_photo_paths`, kể cả khoá ma trận
 /// `<ô>::<loại>`) đang giữ chuỗi chưa là token. Chỉ xét ô ảnh — ô chọn nhiều cũng là danh sách chuỗi (rà soát 24/11/2026).
 bool formAnswersNeedPhotoUpload(Map<String, dynamic> answers, Iterable<String> photoKeys) {
@@ -887,8 +912,25 @@ class SyncService {
     collectCandidate(rawSource['photos']);
     collectCandidate(rawSource['local_photo_paths']);
 
+    // Token ảnh đã tải ở lượt thử TRƯỚC (POST điểm bán hỏng tạm sau khi tải ảnh) — dùng lại thay vì tải lại toàn bộ (#26462).
+    final uploaded = customerUploadedTokensOf(rawSource);
+    Future<String?> resolve(String raw) async {
+      final reused = reusableUploadedToken(uploaded, raw, DateTime.now().millisecondsSinceEpoch);
+      if (reused != null) return reused;
+      final token = await _resolvePhotoToken(raw);
+      if (token != null && token.isNotEmpty && token != raw.trim()) {
+        uploaded[raw] = {'token': token, 'at': DateTime.now().millisecondsSinceEpoch};
+        // Ghi NGAY từng ảnh — dòng đang `sending` nên lệnh gộp sửa không ghi đè; đọc lại dòng để giữ khoá khác.
+        final current = (await _db.getEntryById(entry.id))?.payload ?? entry.payload;
+        final stored = jsonDecode(current) as Map<String, dynamic>;
+        stored[customerUploadedTokensKey] = uploaded;
+        await _db.updatePayload(entry.id, jsonEncode(stored));
+      }
+      return token;
+    }
+
     for (final candidate in candidatePhotos) {
-      final token = await _resolvePhotoToken(candidate);
+      final token = await resolve(candidate);
       if (token != null && token.isNotEmpty && !resolvedTokens.contains(token)) {
         resolvedTokens.add(token);
       }
@@ -897,11 +939,12 @@ class SyncService {
     // Ảnh trên máy của ô động — ô ma trận trưng bày (#24773), ô chụp ảnh tự khai (#24792), ở gốc payload hoặc `data` — đổi
     // ra token; bản chép trên máy dọn ở bước 6.
     final dynamicPhotos = CustomerPayloadHelper.dynamicLocalPhotoPaths(rawSource);
-    rawSource.addAll(await CustomerPayloadHelper.resolveDynamicPhotos(rawSource, _resolvePhotoToken));
+    rawSource.addAll(await CustomerPayloadHelper.resolveDynamicPhotos(rawSource, resolve));
 
     // Dọn sạch các trường nội bộ của app khỏi rawSource để tránh lọt vào payload gửi lên server
     rawSource.remove('local_photo_paths');
     rawSource.remove('localPhotoPaths');
+    rawSource.remove(customerUploadedTokensKey);
 
     // 2. Sử dụng CustomerPayloadHelper để xây dựng payload chuẩn 25 khoá gốc
     final payloadMap = CustomerPayloadHelper.buildCustomerApiPayload(
@@ -1115,8 +1158,10 @@ class SyncService {
   Future<dynamic> _postMarkingMaybeOnServer(SyncQueueEntry entry, String path, Map<String, dynamic> body,
       {bool? alreadyMarked}) async {
     final markedNow = !(alreadyMarked ?? queueMaybeOnServer(entry.payload));
+    // Đọc lại dòng: lượt gửi có thể đã ghi token ảnh vào payload (#26462) — dựng từ `entry.payload` là đè mất.
+    final before = markedNow ? ((await _db.getEntryById(entry.id))?.payload ?? entry.payload) : null;
     if (markedNow) {
-      final stored = jsonDecode(entry.payload) as Map<String, dynamic>;
+      final stored = jsonDecode(before!) as Map<String, dynamic>;
       await _db.updatePayload(entry.id, jsonEncode({...stored, queueMaybeOnServerKey: true}));
     }
     try {
@@ -1129,7 +1174,7 @@ class SyncService {
               e.statusCode! >= 400 &&
               e.statusCode! < 500 &&
               !const {408, 409, 429}.contains(e.statusCode));
-      if (markedNow && notWritten) await _db.updatePayload(entry.id, entry.payload);
+      if (markedNow && notWritten) await _db.updatePayload(entry.id, before!);
       rethrow;
     }
   }

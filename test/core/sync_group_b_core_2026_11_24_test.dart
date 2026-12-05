@@ -231,6 +231,51 @@ void main() {
     expect(adapter.calls.where((o) => o.path.contains('form-photos')).length, 1, reason: 'lỗi cũ: tải lại ảnh mỗi lần thử');
   });
 
+  test('#26462: điểm bán tạo ngoại tuyến — POST hỏng tạm sau khi tải ảnh ⇒ lần thử sau dùng lại token, không tải lại', () async {
+    final photo = await tempPhoto('offline_customer_photos');
+    var outletPosts = 0;
+    final adapter = await setUpSync((o) async {
+      if (o.path.contains('outlet-photos')) return _json({'data': {'token': 'd' * 32}});
+      if (o.path == '/dms/outlets') {
+        outletPosts++;
+        return outletPosts == 1
+            ? _json({'success': false, 'message': 'Đang đổi bản'}, 503)
+            : _json({'success': true, 'data': {'id': 77, 'code': 'KH77'}});
+      }
+      return _json({'success': true, 'data': <String, dynamic>{}});
+    });
+    final id = await enqueue('customer', 'create', 'cu-retry', {
+      'name': 'Tạp hoá Ảnh',
+      'phone': '0900000000',
+      'address': 'Hà Nội',
+      'local_photo_paths': [photo.path],
+    });
+
+    await sync();
+    expect((await db.getEntryById(id))!.state, isNot('done'));
+    final stored = payloadOf((await db.getEntryById(id))!);
+    expect(stored['local_photo_paths'], [photo.path], reason: 'giữ tệp gốc');
+
+    await db.recoverOrphanedSendingEntries(resetPendingBackoff: true);
+    await sync();
+    expect((await db.getEntryById(id))!.state, 'done');
+    expect(adapter.calls.where((o) => o.path.contains('outlet-photos')).length, 1,
+        reason: 'lỗi cũ: tải lại mọi ảnh mỗi lần thử');
+    final sent = adapter.calls.lastWhere((o) => o.path == '/dms/outlets').data as Map;
+    expect(sent.containsKey(customerUploadedTokensKey), isFalse, reason: 'khoá nội bộ không lên máy chủ');
+  });
+
+  test('#26462: token đã tải quá cửa dùng lại (12 giờ) ⇒ không dùng lại', () {
+    final now = DateTime(2026, 12, 5, 12).millisecondsSinceEpoch;
+    final map = <String, dynamic>{
+      '/a.jpg': {'token': 'a' * 32, 'at': now - const Duration(hours: 1).inMilliseconds},
+      '/b.jpg': {'token': 'b' * 32, 'at': now - const Duration(hours: 13).inMilliseconds},
+    };
+    expect(reusableUploadedToken(map, '/a.jpg', now), 'a' * 32);
+    expect(reusableUploadedToken(map, '/b.jpg', now), isNull);
+    expect(reusableUploadedToken(map, '/c.jpg', now), isNull);
+  });
+
   test('5. formAnswersNeedPhotoUpload chỉ xét ô ảnh', () {
     expect(formAnswersNeedPhotoUpload({'anh': ['a' * 32], 'chon': ['x']}, ['anh']), isFalse);
     expect(formAnswersNeedPhotoUpload({'anh': ['/d/x.jpg']}, ['anh']), isTrue);
