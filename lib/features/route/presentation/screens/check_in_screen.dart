@@ -43,6 +43,18 @@ import '../../../../core/utils/string_utils.dart';
 import '../../domain/entities/route_entity.dart';
 import '../../../visit/presentation/widgets/customer_visit_history_widget.dart';
 
+/// id điểm bán gắn vào phiếu khảo sát của lượt: id server của điểm bán đã nạp → id điểm bán của lượt (sync gán id server
+/// cho điểm bán tạo ngoại tuyến) → mã số trong dealer.id. Điểm bán tạo ngoại tuyến mang id 0 trong máy: 0 KHÔNG được chặn
+/// đường tra sang id của lượt — trước đây `customer?.id ?? …` dừng ở 0 ⇒ phiếu gửi ô điểm bán = 0, server 422 (05/12/2026).
+@visibleForTesting
+int surveyCustomerIdOf({int? customerId, int? visitCustomerId, String? dealerId}) {
+  if (customerId != null && customerId > 0) return customerId;
+  if (visitCustomerId != null && visitCustomerId > 0) return visitCustomerId;
+  // Đã nạp điểm bán (tạo ngoại tuyến, chưa có id server) ⇒ 0; mã trong dealer.id lúc này là mã tạm, không phải id.
+  if (customerId != null) return 0;
+  return int.tryParse(dealerId?.replaceAll(RegExp(r'[^\d]'), '') ?? '') ?? 0;
+}
+
 class CheckInScreen extends ConsumerStatefulWidget {
   final DealerEntity? dealer;
   const CheckInScreen({super.key, this.dealer});
@@ -1252,10 +1264,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surveys = state.surveyForms;
     final customer = state.customer is CustomerEntity ? (state.customer as CustomerEntity) : null;
-    final customerId = customer?.id ??
-        (state.visitEntity?.customerId != null && state.visitEntity!.customerId > 0
-            ? state.visitEntity!.customerId
-            : (int.tryParse(state.checkinData?.dealer.id.replaceAll(RegExp(r'[^\d]'), '') ?? '') ?? 0));
+    final customerId = surveyCustomerIdOf(
+      customerId: customer?.id,
+      visitCustomerId: state.visitEntity?.customerId,
+      dealerId: state.checkinData?.dealer.id,
+    );
     final dealerName = customer?.name ??
         (state.visitEntity?.customerName.isNotEmpty == true ? state.visitEntity!.customerName : null) ??
         state.checkinData?.dealer.name ??

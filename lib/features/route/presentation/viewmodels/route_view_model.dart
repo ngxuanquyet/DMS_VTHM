@@ -3139,9 +3139,16 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         id: serverId,
         customerId: current.customerId <= 0 && (customerId ?? 0) > 0 ? customerId : null,
       );
+      // Điểm bán tạo ngoại tuyến (id 0 trong máy) nhận luôn id server — không thì mở phiếu khoá ô điểm bán = 0, gửi thẳng
+      // (lượt đã có mã) ⇒ server 422, kẹt phiếu bắt buộc + check-out (rà soát 05/12/2026).
+      final customer = state.customer;
+      final updatedCustomer = customer is CustomerEntity && customer.id <= 0 && (customerId ?? 0) > 0
+          ? customer.copyWith(id: customerId)
+          : null;
       state = state.copyWith(
         visitId: serverId,
         visitEntity: updatedVisit,
+        customer: updatedCustomer,
       );
     }
   }
