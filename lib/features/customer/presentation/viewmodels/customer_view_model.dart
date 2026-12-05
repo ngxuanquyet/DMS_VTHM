@@ -326,6 +326,9 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
 
   Future<CustomerEntity> createCustomer(Map<String, dynamic> data) async {
     final entity = await _repository.createCustomer(data);
+    // Gọi từ màn Thêm khi tab Điểm bán chưa mở (provider autoDispose — `ref.read` dựng rồi huỷ ngay): điểm bán ĐÃ tạo, chỉ
+    // bỏ bước cập nhật danh sách; ghi `state` sau dispose là assert ⇒ màn báo lỗi, nháp không bỏ (#26462).
+    if (!mounted) return entity;
     final list = List<CustomerEntity>.from(state.allCustomers)
       ..removeWhere((c) =>
           (entity.clientUuid != null && c.clientUuid == entity.clientUuid) ||
@@ -358,6 +361,7 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
 
   /// Thay điểm bán [id] / [clientUuid] trong danh sách đang hiện bằng [updated].
   void _replace(int id, String? clientUuid, CustomerEntity updated) {
+    if (!mounted) return; // cùng lý do [createCustomer]
     final list = List<CustomerEntity>.from(state.allCustomers);
     final index = list.indexWhere((c) => (clientUuid != null && c.clientUuid == clientUuid) || (id > 0 && c.id == id));
     if (index != -1) {
@@ -369,7 +373,7 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
   Future<bool> deletePendingCustomer(String clientUuid) async {
     try {
       final success = await _repository.deletePendingCustomer(clientUuid);
-      if (success) {
+      if (success && mounted) {
         final list = List<CustomerEntity>.from(state.allCustomers)
           ..removeWhere((c) => c.clientUuid == clientUuid);
         state = state.copyWith(allCustomers: list);
