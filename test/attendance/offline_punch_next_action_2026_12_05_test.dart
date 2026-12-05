@@ -1,6 +1,22 @@
+import 'dart:convert';
+
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vthm_dms/core/constants/app_constants.dart';
+import 'package:vthm_dms/core/database/app_database.dart';
+import 'package:vthm_dms/core/network/api_client.dart';
+import 'package:vthm_dms/core/utils/account_key.dart';
+import 'package:vthm_dms/features/attendance/data/repositories/attendance_repository_impl.dart';
+import 'package:vthm_dms/features/attendance/data/services/attendance_api_service.dart';
 import 'package:vthm_dms/features/attendance/domain/entities/attendance_entity.dart';
+
+/// Máy chủ không với tới — mọi lời gọi ném lỗi mạng.
+class _OfflineApiClient implements ApiClient {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<dynamic>.error(Exception('offline'));
+}
 
 /// Rà soát 05/12/2026 — chấm công NGOẠI TUYẾN xong nút vẫn «Chấm Vào» (máy chủ chưa biết lượt, khối today giữ nguyên) ⇒
 /// nhân viên tưởng chưa ghi được, bấm thêm thành hai lượt. Lượt chờ gửi đẩy khối today trong máy theo luật máy chủ.
@@ -41,5 +57,35 @@ void main() {
     final t = config(null).withPendingPunch('$today 08:00:00').currentToday!;
     expect(t.punchCount, 1);
     expect(t.nextActionLabel, 'Ra');
+  });
+
+  test('bộ đệm hôm qua không mang ca sang hôm nay', () {
+    const shift = AttendanceShiftScheduleEntity(workDate: '2000-01-01', status: 'shift');
+    final c = config(AttendanceTodayEntity(workDate: yesterday, punchCount: 1, firstInAt: '$yesterday 07:55:00', shift: shift))
+        .withPendingPunch('$today 08:00:00');
+    expect(c.currentToday!.shift, isNull);
+  });
+
+  test('mở lại màn / kéo làm mới (đọc cấu hình từ bộ đệm) vẫn cộng lượt chờ gửi ⇒ nút «Ra» (review vòng 1)', () async {
+    SharedPreferences.setMockInitialValues({AppConstants.keyUserData: jsonEncode({'id': 7})});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(attendanceConfigCacheKey(prefs)!, jsonEncode({
+      'can_punch': true,
+      'group': {'code': 'M', 'name': 'M', 'enforce_geofence': false},
+      'photo': {},
+      'locations': [],
+      'today': {'work_date': yesterday, 'punch_count': 0, 'next_action': 'in', 'next_action_label': 'Vào'},
+    }));
+    final db = AppDatabase(NativeDatabase.memory(), 7);
+    addTearDown(db.close);
+    final repo = AttendanceRepositoryImpl(AttendanceApiService(_OfflineApiClient()), database: db);
+
+    expect((await repo.getConfig()).currentToday, isNull, reason: 'chưa chấm: bộ đệm của hôm qua');
+    final punch = await repo.punch(lat: 21.0, lng: 105.8);
+    expect(punch.id, lessThan(0), reason: 'máy chủ không với tới ⇒ chờ gửi');
+
+    final t = (await repo.getConfig()).currentToday;
+    expect(t?.nextActionLabel, 'Ra', reason: 'lỗi cũ: bộ đệm cũ ⇒ nút quay về «Chấm Vào»');
+    expect(t?.punchCount, 1);
   });
 }

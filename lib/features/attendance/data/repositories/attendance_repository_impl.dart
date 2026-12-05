@@ -86,7 +86,7 @@ class AttendanceRepositoryImpl implements AttendanceRepository {
       try {
         final model = await _apiService.getConfig(lat: lat, lng: lng);
         await _cacheIfStill(prefs, account, userCacheKey, jsonEncode(model.toJson()));
-        return model.toEntity();
+        return await _withQueuedPunches(model.toEntity());
       } catch (e) {
         debugPrint('[AttendanceRepo] Lỗi tải config từ server: $e');
         // 4xx trang proxy / WAF (không phải JSON của API, [nonApiResponseCode]) là lỗi TẠM của đường truyền, không phải lời
@@ -108,7 +108,7 @@ class AttendanceRepositoryImpl implements AttendanceRepository {
         final map = jsonDecode(cachedJson) as Map<String, dynamic>;
         final cached = AttendanceConfigModel.fromJson(map).toEntity();
         // Mất mạng: tự tính khoảng cách theo chỗ đứng HIỆN TẠI — bộ đệm mang khoảng cách của lần tải trước (#24698 lỗi 1).
-        return (lat != null && lng != null) ? cached.withDistancesFrom(lat, lng) : cached;
+        return await _withQueuedPunches((lat != null && lng != null) ? cached.withDistancesFrom(lat, lng) : cached);
       } catch (_) {}
     }
 
@@ -575,6 +575,26 @@ class AttendanceRepositoryImpl implements AttendanceRepository {
     } catch (_) {
       return const [];
     }
+  }
+
+  /// Khối «hôm nay» cộng các lượt chấm HÔM NAY còn chờ gửi trong hàng đợi — máy chủ (và bộ đệm) chưa có chúng; thiếu thì mở
+  /// lại màn / kéo làm mới / mở lại app là nút quay về «Chấm Vào», nhân viên bấm thêm lượt (rà soát 05/12/2026).
+  Future<AttendanceConfigEntity> _withQueuedPunches(AttendanceConfigEntity config) async {
+    if (database == null) return config;
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    var out = config;
+    try {
+      for (final e in (await database!.getQueuedAttendancePunches()).reversed) {
+        final payload = jsonDecode(e.payload) as Map<String, dynamic>;
+        final at = DateTime.tryParse(payload['client_time']?.toString() ?? '')?.toLocal() ??
+            DateTime.fromMillisecondsSinceEpoch(e.createdAt);
+        if (DateFormat('yyyy-MM-dd').format(at) != today) continue;
+        out = out.withPendingPunch(DateFormat('yyyy-MM-dd HH:mm:ss').format(at));
+      }
+    } catch (err) {
+      debugPrint('[AttendanceRepo] Không cộng được lượt chấm chờ gửi vào khối hôm nay: $err');
+    }
+    return out;
   }
 
   /// Các lượt chấm CÒN CHỜ GỬI trong hàng đợi ([queued], của người đang đăng nhập, mới → cũ) mà [base] chưa có.

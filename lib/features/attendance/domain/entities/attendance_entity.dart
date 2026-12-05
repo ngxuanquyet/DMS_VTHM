@@ -178,7 +178,8 @@ class AttendanceConfigEntity {
         lastOutAt: firstIn == punchAt ? cur?.lastOutAt : punchAt,
         nextAction: 'out',
         nextActionLabel: 'Ra',
-        shift: cur?.shift ?? today?.shift,
+        // Chỉ ca của khối HÔM NAY — khối cũ (bộ đệm hôm qua) mang ca của ngày khác.
+        shift: cur?.shift,
       ),
     );
   }
