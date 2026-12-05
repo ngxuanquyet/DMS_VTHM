@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vthm_dms/core/widgets/erp_partner_field_widget.dart';
 import 'package:vthm_dms/core/services/erp_partner_options_service.dart';
 import 'package:vthm_dms/features/forms/domain/entities/market_form_entity.dart';
 import 'package:vthm_dms/features/forms/presentation/screens/market_form_fill_screen.dart';
@@ -84,7 +85,8 @@ void main() {
     await tester.tap(find.text('mở'));
     await tester.pumpAndSettle();
     expect(find.text('NPP Minh Phát (01200001)'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.clear).first);
+    // Ô chọn nhiều không còn nút xoá TẤT CẢ (0b436bf) — gỡ thẻ bằng nút X của thẻ.
+    await tester.tap(find.descendant(of: find.byType(ErpPartnerFieldWidget), matching: find.byIcon(Icons.close_rounded)));
     await tester.pumpAndSettle();
     expect(find.text('Chưa xác định NPP'), findsOneWidget, reason: 'bỏ hết NPP ⇒ ô tick hiện lại');
     await tester.binding.handlePopRoute();
