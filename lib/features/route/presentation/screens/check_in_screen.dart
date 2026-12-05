@@ -1307,6 +1307,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     );
 
     Future<void> openForm(MarketFormConfigEntity item) async {
+      // Máy chủ chỉ nhận MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mở lại để nộp lần hai chỉ
+      // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF: bấm 9 lần, 05/12/2026). Đã nộp thì báo, không mở form.
+      if (state.submittedSurveyConfigIds.contains(item.configId)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Phiếu này đã nộp cho lượt viếng thăm, mỗi lượt chỉ nộp một lần.')),
+        );
+        return;
+      }
       final result = await context.push<bool>(
         '/forms/fill',
         extra: MarketFormFillArgs(
