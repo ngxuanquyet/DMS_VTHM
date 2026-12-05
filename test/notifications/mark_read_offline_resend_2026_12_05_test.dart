@@ -3,14 +3,16 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vthm_dms/core/constants/app_constants.dart';
+import 'package:vthm_dms/core/errors/app_exceptions.dart';
 import 'package:vthm_dms/core/network/api_client.dart';
 import 'package:vthm_dms/features/notifications/data/models/notification_model.dart';
 import 'package:vthm_dms/features/notifications/data/repositories/notifications_repository_impl.dart';
 import 'package:vthm_dms/features/notifications/data/services/notifications_api_service.dart';
 
-/// Máy chủ giả: [online] quyết định các lệnh đánh dấu đã đọc có tới được không; ghi lại lệnh đã nhận.
+/// Máy chủ giả: [online] quyết định lệnh có tới được không; [serverIds] = thông báo máy chủ đang có (chưa đọc).
 class _Api extends NotificationsApiService {
   bool online = false;
+  List<String> serverIds = const [];
   final reads = <String>[];
   int readAll = 0;
   _Api() : super(_NoClient());
@@ -18,7 +20,10 @@ class _Api extends NotificationsApiService {
   @override
   Future<NotificationDataModel> getNotifications({int page = 1, int perPage = 20}) async {
     if (!online) throw Exception('offline');
-    return NotificationDataModel.fromJson(const {'today': [], 'earlier': []});
+    return NotificationDataModel.fromJson({
+      'today': [for (final id in serverIds) {'id': id, 'title': id, 'isRead': false}],
+      'earlier': [],
+    });
   }
 
   @override
@@ -41,6 +46,19 @@ class _NoClient implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
+/// Máy chủ trả [error] cho mọi lệnh; đếm lệnh POST.
+class _ErrClient implements ApiClient {
+  final Object error;
+  int posts = 0;
+  _ErrClient(this.error);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #post) posts++;
+    return Future<dynamic>.error(error);
+  }
+}
+
 /// #26462 — đánh dấu thông báo đã đọc lúc mất mạng chỉ ghi trong máy, máy chủ vẫn coi là chưa đọc (lệch web / máy khác).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,14 +78,28 @@ void main() {
     expect(api.reads, ['n1', 'n2'], reason: 'đã gửi xong thì không gửi lại');
   });
 
-  test('«đọc tất cả» lúc mất mạng ⇒ gửi bù read-all, không gửi từng cái', () async {
-    final api = _Api();
+  test('«đọc tất cả» lúc mất mạng ⇒ gửi bù ĐÚNG các thông báo đang thấy, không read-all (thông báo mới không bị đánh đọc)',
+      () async {
+    final api = _Api()
+      ..online = true
+      ..serverIds = ['s1', 's2'];
     final repo = NotificationsRepositoryImpl(api);
-    await repo.markAsRead('n1');
-    await repo.markAllAsRead();
-    api.online = true;
     await repo.getNotifications();
-    expect(api.readAll, 1);
-    expect(api.reads, isEmpty);
+    api.online = false;
+    await repo.markAllAsRead();
+
+    api
+      ..online = true
+      ..serverIds = ['s1', 's2', 's3-moi'];
+    await repo.getNotifications();
+    expect(api.readAll, 0, reason: 'review: read-all muộn đánh đọc cả s3-moi chưa ai xem');
+    expect(api.reads..sort(), ['s1', 's2']);
+  });
+
+  test('máy chủ từ chối (404 — thông báo chỉ có trên máy) ⇒ KHÔNG ghi lại để gửi bù mãi', () async {
+    final client = _ErrClient(const ServerException('Không tìm thấy', 404));
+    expect(await NotificationsApiService(client).markAsRead('visit_1733380000000'), isTrue);
+    final temp = _ErrClient(const ServerException('Đang đổi bản', 503));
+    expect(await NotificationsApiService(temp).markAsRead('12'), isFalse, reason: 'lỗi tạm vẫn gửi bù');
   });
 }

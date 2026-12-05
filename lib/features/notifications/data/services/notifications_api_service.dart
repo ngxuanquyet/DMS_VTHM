@@ -1,3 +1,4 @@
+import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../models/notification_model.dart';
 
@@ -22,23 +23,22 @@ class NotificationsApiService {
     return NotificationDataModel.fromJson(response as Map<String, dynamic>);
   }
 
-  /// `false` khi máy chủ chưa nhận (mất mạng / lỗi) — kho ghi lại để gửi bù (#26462).
-  Future<bool> markAsRead(String id) async {
-    try {
-      await _apiClient.post('/notification/notifications/$id/read', queryParameters: _appQuery);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  /// `false` CHỈ khi lỗi tạm (mất mạng, 5xx, 408/429, trang không phải của API) — kho ghi lại để gửi bù (#26462). Máy chủ
+  /// trả lời từ chối (4xx: thông báo chỉ có trên máy — id `<loại>_<ms>` —, đã xoá, không phải của mình) ⇒ `true`: gửi lại
+  /// vẫn hỏng, giữ lại là gửi bù mãi mỗi lần mở màn.
+  Future<bool> markAsRead(String id) =>
+      _sentOrRejected(() => _apiClient.post('/notification/notifications/$id/read', queryParameters: _appQuery));
 
-  /// `false` khi máy chủ chưa nhận (mất mạng / lỗi) — kho ghi lại để gửi bù (#26462).
-  Future<bool> markAllAsRead() async {
+  /// Như [markAsRead].
+  Future<bool> markAllAsRead() =>
+      _sentOrRejected(() => _apiClient.post('/notification/notifications/read-all', queryParameters: _appQuery));
+
+  Future<bool> _sentOrRejected(Future<dynamic> Function() call) async {
     try {
-      await _apiClient.post('/notification/notifications/read-all', queryParameters: _appQuery);
+      await call();
       return true;
-    } catch (_) {
-      return false;
+    } catch (e) {
+      return isPermanentRejection(e);
     }
   }
 

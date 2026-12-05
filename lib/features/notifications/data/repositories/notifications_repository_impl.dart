@@ -57,16 +57,16 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
     return _cachedData!;
   }
 
-  /// Khoá lưu các lượt «đã đọc» máy chủ chưa nhận, theo tài khoản; [_allMarker] = «đọc tất cả». Đăng xuất xoá theo tiền tố.
+  /// Khoá lưu các id thông báo đã đọc mà máy chủ chưa nhận, theo tài khoản — đăng xuất GIỮ (đúng người đăng nhập lại thì gửi
+  /// bù), người khác không đọc được vì khoá theo tài khoản.
   static const String unsyncedReadsPrefix = 'dms_notif_unsynced_reads';
-  static const String _allMarker = '*';
 
-  Future<void> _rememberUnsynced(String id) async {
+  Future<void> _rememberUnsynced(Iterable<String> newIds) async {
     final prefs = await SharedPreferences.getInstance();
     final account = cacheAccountKey(prefs);
     if (account == null) return;
     final key = '${unsyncedReadsPrefix}_$account';
-    final ids = {...?prefs.getStringList(key), id};
+    final ids = {...?prefs.getStringList(key), ...newIds};
     await prefs.setStringList(key, ids.toList());
   }
 
@@ -78,13 +78,8 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
     final ids = prefs.getStringList(key);
     if (ids == null || ids.isEmpty) return;
     final left = <String>[];
-    if (ids.contains(_allMarker)) {
-      // «Đọc tất cả» gồm mọi lượt đọc lẻ trước nó.
-      if (!await _apiService.markAllAsRead()) left.add(_allMarker);
-    } else {
-      for (final id in ids) {
-        if (!await _apiService.markAsRead(id)) left.add(id);
-      }
+    for (final id in ids) {
+      if (!await _apiService.markAsRead(id)) left.add(id);
     }
     if (cacheAccountKey(prefs) != account) return; // đổi người trong lúc gửi
     if (left.isEmpty) {
@@ -97,7 +92,7 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
   @override
   Future<void> markAsRead(String id) async {
     await _localService.markAsRead(id);
-    if (!await _apiService.markAsRead(id)) await _rememberUnsynced(id);
+    if (!await _apiService.markAsRead(id)) await _rememberUnsynced([id]);
     if (_cachedData != null) {
       _cachedData = NotificationDataEntity(
         today: _cachedData!.today.map((e) => e.id == id ? e.copyWith(isRead: true) : e).toList(),
@@ -109,7 +104,12 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
   @override
   Future<void> markAllAsRead() async {
     await _localService.markAllAsRead();
-    if (!await _apiService.markAllAsRead()) await _rememberUnsynced(_allMarker);
+    // Chưa tới máy chủ ⇒ gửi bù ĐÚNG các thông báo đang thấy lúc bấm, KHÔNG gửi «đọc tất cả» muộn — thông báo máy chủ phát
+    // trong lúc mất mạng (người dùng chưa xem) sẽ bị đánh đã đọc (review #26462).
+    if (!await _apiService.markAllAsRead() && _cachedData != null) {
+      await _rememberUnsynced(
+          [..._cachedData!.today, ..._cachedData!.earlier].where((e) => !e.isRead).map((e) => e.id));
+    }
     if (_cachedData != null) {
       _cachedData = NotificationDataEntity(
         today: _cachedData!.today.map((e) => e.copyWith(isRead: true)).toList(),
