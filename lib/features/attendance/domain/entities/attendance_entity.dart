@@ -157,6 +157,32 @@ class AttendanceConfigEntity {
         ],
       );
 
+  /// Bản sao với khối `today` đã tính thêm một lượt CHỜ GỬI chấm lúc [punchAt] (`yyyy-MM-dd HH:mm:ss`, giờ máy) — máy chủ
+  /// chưa biết lượt này nên không trả khối mới; giữ khối cũ thì nút vẫn «Chấm Vào», nhân viên tưởng chưa ghi được và bấm
+  /// thêm (rà soát 05/12/2026). Cùng luật máy chủ (`PunchDirectionResolver`): lượt sớm nhất = Vào, mọi lượt sau = Ra.
+  AttendanceConfigEntity withPendingPunch(String punchAt) {
+    final cur = currentToday;
+    final count = (cur?.punchCount ?? 0) + 1;
+    final firstIn = cur?.firstInAt ?? (count == 1 ? punchAt : null);
+    return AttendanceConfigEntity(
+      canPunch: canPunch,
+      blockedReason: blockedReason,
+      group: group,
+      photo: photo,
+      gps: gps,
+      locations: locations,
+      today: AttendanceTodayEntity(
+        workDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        punchCount: count,
+        firstInAt: firstIn,
+        lastOutAt: firstIn == punchAt ? cur?.lastOutAt : punchAt,
+        nextAction: 'out',
+        nextActionLabel: 'Ra',
+        shift: cur?.shift ?? today?.shift,
+      ),
+    );
+  }
+
   /// Khoảng cách tính trên máy ghi vào địa điểm: làm tròn LÊN — server so số lẻ `distance <= radius_m`
   /// (`GeofenceMatcher`), app giữ số nguyên; `round()` cho 200,4 m thành 200 ≤ 200 là app cho qua rồi server 422; `ceil()`
   /// cho 201 > 200 ⇒ chặn đúng như server, còn 199,6 ⇒ 200 ≤ 200 vẫn qua như server. Khoảng cách không hữu hạn (toạ độ GPS

@@ -523,9 +523,19 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
   /// Lượt vừa chấm đã lên máy chủ ⇒ tải lại cấu hình (khối "hôm nay": nút Vào/Ra, giờ Vào/Ra) theo vị trí lúc chấm, chạy
   /// nền — không thì nút / giờ đứng nguyên tới lần tải sau (#24698 nhóm 4). Như [updateUserLocation] (khớp lại địa điểm
   /// đang chọn) + dựng lại đồng hồ giờ làm theo giờ Vào, và GIỮ câu báo đang hiện (copyWith xoá nếu không truyền).
-  /// Lượt chờ gửi: máy chủ chưa tính, giữ nguyên tới lần tải sau.
+  /// Lượt chờ gửi: máy chủ chưa tính ⇒ tự đẩy khối "hôm nay" trong máy (nút sang «Chấm Ra»), không gọi mạng.
   void _refreshTodayAfterPunch(AttendancePunchEntity punch, Position position) {
-    if (punch.id <= 0) return;
+    if (punch.id <= 0) {
+      final config = state.config;
+      if (config != null) {
+        state = state.copyWith(
+          config: config.withPendingPunch(punch.punchAt),
+          successMessage: state.successMessage,
+          errorMessage: state.errorMessage,
+        );
+      }
+      return;
+    }
     final seq = ++_todayRefreshSeq;
     unawaited(() async {
       try {
