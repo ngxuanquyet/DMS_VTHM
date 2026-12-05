@@ -1681,12 +1681,11 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         customer: dealer.customer ?? state.customer,
       );
 
-      final customerId =
-          newCId ??
-          (dealer.customer is CustomerEntity
-              ? (dealer.customer as CustomerEntity).id
-              : (int.tryParse(dealer.id.replaceAll(RegExp(r'[^\d]'), '')) ??
-                    0));
+      // Điểm bán tạo ngoại tuyến: dealer dựng trước lúc đồng bộ mang id 0 — 0 không được chặn đường tra sang id server mà
+      // lượt đã nhận (sync gán), không thì danh sách phiếu + cổng phiếu bắt buộc tải theo điểm bán 0 (rà soát 05/12/2026).
+      final customerId = (newCId ?? 0) > 0
+          ? newCId!
+          : (existingVisit.customerId > 0 ? existingVisit.customerId : (newCId ?? 0));
       final resumed = existingVisit;
       unawaited(() async {
         try {
