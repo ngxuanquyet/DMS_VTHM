@@ -109,10 +109,37 @@ void main() {
       expect(find.text('NPP Minh Phát (01200001)'), findsOneWidget);
       expect(find.text('NPP Hoàng Long (01200002)'), findsOneWidget);
       expect(find.text('Chưa xác định NPP'), findsNothing);
+      expect(find.byIcon(Icons.clear), findsNothing, reason: 'ô chọn nhiều không có nút xoá TẤT CẢ — gỡ từng thẻ');
 
-      await tester.tap(find.byIcon(Icons.clear).first);
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
       await tester.pumpAndSettle();
       expect(find.text('Chưa xác định NPP'), findsOneWidget);
+    });
+
+    testWidgets('đã có NPP đang nối ⇒ nút «Thêm liên kết» mở khung chọn, chọn thêm giữ NPP cũ', (tester) async {
+      final key = GlobalKey<MarketFormRendererState>();
+      await tester.pumpWidget(wrap(FakeErpPartnerOptionsService(partners), key, const {
+        'npp': ['01200001'],
+      }));
+      await tester.pumpAndSettle();
+      expect(find.text('Thêm liên kết'), findsOneWidget);
+
+      await tester.tap(find.text('Thêm liên kết'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('NPP Hoàng Long'));
+      await tester.pump();
+      await tester.tap(find.textContaining('Xong'));
+      await tester.pumpAndSettle();
+      expect(key.currentState?.validateAndGetAnswers()?['npp'], ['01200001', '01200002']);
+    });
+
+    testWidgets('chưa có NPP ⇒ không hiện nút «Thêm liên kết» (khung trống đã ghi «Chạm để tìm»)', (tester) async {
+      final key = GlobalKey<MarketFormRendererState>();
+      await tester.pumpWidget(wrap(FakeErpPartnerOptionsService(partners), key, const {}));
+      await tester.pumpAndSettle();
+      expect(find.text('Thêm liên kết'), findsNothing);
     });
 
     testWidgets('điểm bán mang cờ «Chưa xác định» ⇒ ô tick đã tick sẵn', (tester) async {

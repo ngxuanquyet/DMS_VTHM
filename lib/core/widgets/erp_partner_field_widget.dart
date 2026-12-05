@@ -270,7 +270,9 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
                           : _buildSingleValue(codes.first, isDark)),
                 ),
                 if (!isLocked) ...[
-                  if (hasValue) ...[
+                  // Ô chọn nhiều: mỗi thẻ đã có nút gỡ riêng — không bày nút xoá TẤT CẢ (điền sẵn NPP đang nối, một chạm là
+                  // gỡ hết liên kết thật trên server qua `target_base`).
+                  if (hasValue && !widget.multiple) ...[
                     IconButton(
                       icon: const Icon(Icons.clear, size: 18),
                       color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant,
@@ -289,6 +291,18 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
             ),
           ),
         ),
+        // Ô chọn nhiều đã có thẻ: khung đầy thẻ, người dùng không thấy chỗ thêm ⇒ nút thêm rõ ràng dưới khung.
+        if (!isLocked && widget.multiple && hasValue)
+          TextButton.icon(
+            key: Key('erp-partner-add-${widget.fieldCode}'),
+            onPressed: () => _openPicker(context),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Thêm liên kết'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
         // Ô khoá (chỉ xem) chỉ hiện ô tick khi đang tick — không bày ô tick trống không bấm được.
         if (unknown != null && !hasValue && (!isLocked || widget.selectedCodes.contains(unknown)))
           CheckboxListTile(
