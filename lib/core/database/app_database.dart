@@ -264,6 +264,12 @@ class AppDatabase extends _$AppDatabase {
   bool get userDataClearedSinceLogin => _userDataCleared;
   bool _userDataCleared = false;
 
+  /// Số lần [clearUserData] đã chạy trong lần chạy app này — KHÔNG về 0 khi đăng nhập lại (khác [userDataClearedSinceLogin]).
+  /// Luồng dài (tải ảnh khai báo) chụp lúc bấm rồi so: người bấm đã tự xoá dữ liệu giữa chừng thì không xếp lại dữ liệu của
+  /// họ, kể cả khi người khác đã đăng nhập sau đó (05/12/2026).
+  int get userDataClearCount => _userDataClearCount;
+  int _userDataClearCount = 0;
+
   /// Đặt người đang đăng nhập; dòng của bản app cũ ([_legacyOwner]) giao cho người đăng nhập đầu tiên sau nâng cấp
   /// (bản cũ vốn gửi chúng bằng token của bất kỳ ai — không tệ hơn).
   Future<void> setOwner(int? userId) async {
@@ -566,6 +572,7 @@ class AppDatabase extends _$AppDatabase {
     });
     if (cleared) {
       _userDataCleared = true;
+      _userDataClearCount++;
       await _deleteRowFiles(rows, customerUuids);
     }
     return cleared;

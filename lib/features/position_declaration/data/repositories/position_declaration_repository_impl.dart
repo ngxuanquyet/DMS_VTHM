@@ -147,8 +147,11 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     final prefs = await SharedPreferences.getInstance();
     final accountKeyAtStart = declarationsListKey(prefs);
     final ownerAtStart = _database.ownerOrLastUserId;
+    // Chụp số lần xoá dữ liệu — cờ «đã xoá kể từ lần đăng nhập» về false khi người sau đăng nhập, không dùng được ở đây.
+    final clearCountAtStart = _database.userDataClearCount;
+    bool userCleared() => _database.userDataClearCount != clearCountAtStart;
     bool accountChanged() {
-      if (_database.userDataClearedSinceLogin) return true;
+      if (userCleared()) return true;
       final current = declarationsListKey(prefs);
       return current != null && current != accountKeyAtStart;
     }
@@ -243,7 +246,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     // chép vào Documents ở bước 0 nên hàng đợi vẫn tải lại được (rà soát 24/11/2026).
     // Hàng đợi tách theo chủ ([AppDatabase.isMine]): dòng mang chủ = người bấm chỉ gửi khi CHÍNH họ đăng nhập lại, người sau
     // không thấy. Chỉ bỏ khi người bấm đã tự đăng xuất kèm xoá dữ liệu, hoặc không biết họ là ai.
-    if (accountChanged() && (_database.userDataClearedSinceLogin || ownerAtStart == null)) {
+    if (accountChanged() && (userCleared() || ownerAtStart == null)) {
       throw const _AccountChangedException();
     }
     await _enqueueOfflineDeclaration(declaration, ownerUserId: ownerAtStart);

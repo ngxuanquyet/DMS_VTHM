@@ -83,6 +83,18 @@ void main() {
     expect(await repo.getLocalDeclarations(), isEmpty, reason: 'lịch sử của 8 không có khai báo của 7');
   });
 
+  test('người bấm tự đăng xuất kèm XOÁ dữ liệu rồi người sau đăng nhập ⇒ bỏ khai báo, không xếp hàng (review vòng 2)', () async {
+    final repo = repoWith(() async {
+      expect(await db.clearUserData(), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keyUserData, jsonEncode({'id': 8}));
+      await db.setOwner(8); // cờ «đã xoá kể từ lần đăng nhập» về false ở đây
+    });
+
+    await expectLater(repo.submitDeclaration(_decl('d-c')), throwsA(isA<AppException>()));
+    expect(await db.getEntryByClientUuid('d-c'), isNull, reason: 'lỗi cũ: vẫn xếp dưới tên 7 dù 7 đã chọn xoá');
+  });
+
   test('không đổi người ⇒ xếp hàng, chủ dòng = người bấm', () async {
     final repo = repoWith(() async {});
     final out = await repo.submitDeclaration(_decl('d-b'));
