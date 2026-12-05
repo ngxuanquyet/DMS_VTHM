@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../../../core/constants/search_target.dart';
+import '../../../../core/map/goong_models.dart';
 import '../../../../core/map/goong_providers.dart';
 import '../../../../core/utils/string_utils.dart';
 import '../../../route/data/services/route_api_service.dart';
@@ -380,10 +381,37 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
   }
 }
 
+/// Gốc xếp theo khoảng cách của màn Điểm bán — cùng luật màn Tuyến ([RouteViewModel.resortMinDistanceM]): chỉ đổi (⇒ xếp
+/// lại, màn cuộn về đầu) khi chưa có gốc, lệch từ 200 m trở lên, hoặc người dùng bấm «Định vị» ([offer] `force`). GPS dao
+/// động vài mét / mỗi lần lấy vị trí mới không đảo thứ tự dưới tay nhân viên (rà soát 05/12/2026). Khoảng cách HIỂN THỊ
+/// vẫn theo vị trí mới nhất.
+class CustomerSortOriginNotifier extends StateNotifier<GoongLatLng?> {
+  CustomerSortOriginNotifier() : super(null);
+
+  void offer(GoongLatLng p, {bool force = false}) {
+    final o = state;
+    if (force ||
+        o == null ||
+        Geolocator.distanceBetween(o.lat, o.lng, p.lat, p.lng) >= RouteViewModel.resortMinDistanceM) {
+      state = p;
+    }
+  }
+}
+
+final customerSortOriginProvider = StateNotifierProvider<CustomerSortOriginNotifier, GoongLatLng?>((ref) {
+  final n = CustomerSortOriginNotifier();
+  ref.listen<AsyncValue<GoongLatLng?>>(currentPointProvider, (_, next) {
+    final p = next.value;
+    if (p != null) n.offer(p);
+  }, fireImmediately: true);
+  return n;
+});
+
 /// Provider trả về danh sách khách hàng đã được lọc và sắp xếp theo vị trí gần nhất
 final filteredCustomersProvider = Provider.autoDispose<List<CustomerWithDistance>>((ref) {
   final state = ref.watch(customerViewModelProvider);
   final livePoint = ref.watch(currentPointProvider).value;
+  final sortOrigin = ref.watch(customerSortOriginProvider);
 
   // 1. Loại trừ điểm bán bị từ chối duyệt (hiển thị riêng tại RejectedCustomersScreen) và lọc theo tab
   var list = state.allCustomers.where((c) => !c.isRejectedApproval).where((c) {
@@ -448,13 +476,30 @@ final filteredCustomersProvider = Provider.autoDispose<List<CustomerWithDistance
     return CustomerWithDistance(customer: customer, distanceMeters: distance);
   }).toList();
 
-  if (state.isSortedByDistance && livePoint != null) {
-    result.sort((a, b) {
-      if (a.distanceMeters == null && b.distanceMeters == null) return 0;
-      if (a.distanceMeters == null) return 1;
-      if (b.distanceMeters == null) return -1;
-      return a.distanceMeters!.compareTo(b.distanceMeters!);
+  if (state.isSortedByDistance && sortOrigin != null) {
+    // Xếp theo khoảng cách tới GỐC (không phải vị trí mới nhất); hoà nhau (cùng không toạ độ) giữ thứ tự gốc — List.sort
+    // không ổn định với danh sách > 32 phần tử, điểm không toạ độ bị xáo mỗi lần lọc.
+    final keyed = [
+      for (var i = 0; i < result.length; i++)
+        (
+          i,
+          result[i],
+          result[i].customer.hasCoordinates
+              ? Geolocator.distanceBetween(
+                  sortOrigin.lat, sortOrigin.lng, result[i].customer.lat!, result[i].customer.lng!)
+              : null,
+        ),
+    ];
+    keyed.sort((a, b) {
+      final da = a.$3;
+      final db = b.$3;
+      if (da == null && db == null) return a.$1.compareTo(b.$1);
+      if (da == null) return 1;
+      if (db == null) return -1;
+      final c = da.compareTo(db);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
     });
+    return [for (final e in keyed) e.$2];
   }
 
   return result;

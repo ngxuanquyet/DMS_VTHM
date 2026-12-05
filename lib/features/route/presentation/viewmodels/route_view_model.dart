@@ -861,17 +861,25 @@ class RouteViewModel extends StateNotifier<RouteState> {
     // thứ tự tuyến. Điểm bán không toạ độ xuống cuối.
     if (state.userLat != null && state.userLng != null) {
       // Tính khoảng cách MỘT lần mỗi điểm rồi mới sắp — tính trong hàm so sánh là ~n·log n lượt (2.000 điểm ≈ 44.000).
+      // Hoà nhau (cùng không toạ độ / cùng khoảng cách) giữ thứ tự tuyến — List.sort không ổn định với > 32 phần tử.
       final withDist = [
-        for (final c in filtered)
-          (c, c.hasCoordinates ? Geolocator.distanceBetween(state.userLat!, state.userLng!, c.lat!, c.lng!) : null),
+        for (var i = 0; i < filtered.length; i++)
+          (
+            filtered[i],
+            filtered[i].hasCoordinates
+                ? Geolocator.distanceBetween(state.userLat!, state.userLng!, filtered[i].lat!, filtered[i].lng!)
+                : null,
+            i,
+          ),
       ];
       withDist.sort((a, b) {
         final distA = a.$2;
         final distB = b.$2;
-        if (distA == null && distB == null) return 0;
+        if (distA == null && distB == null) return a.$3.compareTo(b.$3);
         if (distA == null) return 1;
         if (distB == null) return -1;
-        return distA.compareTo(distB);
+        final c = distA.compareTo(distB);
+        return c != 0 ? c : a.$3.compareTo(b.$3);
       });
       filtered = [for (final e in withDist) e.$1];
     }

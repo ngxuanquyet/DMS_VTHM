@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/localization/language_provider.dart';
+import '../../../../core/map/goong_models.dart';
 import '../../../../core/map/goong_providers.dart';
 import '../../../../core/network/connectivity_provider.dart';
 import '../../../../core/services/location_service.dart';
@@ -286,6 +287,8 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
         await ref.read(locationServiceProvider).checkAndGetLocation(context);
     if (pos != null && mounted) {
       ref.invalidate(currentPointProvider);
+      // Người dùng chủ động bấm ⇒ xếp lại theo vị trí vừa lấy dù lệch dưới 200 m (như màn Tuyến).
+      ref.read(customerSortOriginProvider.notifier).offer(GoongLatLng(pos.latitude, pos.longitude), force: true);
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -431,6 +434,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     final state = ref.watch(customerViewModelProvider);
     final vm = ref.read(customerViewModelProvider.notifier);
     final customerList = ref.watch(filteredCustomersProvider);
+    final sortOrigin = ref.watch(customerSortOriginProvider);
     final strings = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pendingCount = ref.watch(pendingSyncCountProvider).valueOrNull ?? 0;
@@ -792,6 +796,39 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
               ),
 
 
+            // Bật «xếp theo khoảng cách» mà chưa có vị trí ⇒ danh sách đang theo thứ tự gốc — nói rõ, không để người dùng tưởng
+            // đang theo cự ly (rà soát 05/12/2026).
+            if (state.isSortedByDistance && sortOrigin == null && state.allCustomers.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.marginMobile, 6, AppSpacing.marginMobile, 0),
+                child: Row(
+                  children: [
+                    Icon(Icons.location_off_rounded,
+                        size: 16, color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Chưa có vị trí — danh sách chưa xếp theo khoảng cách.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('customer-sort-no-location-locate'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _handleRefreshGps,
+                      child: const Text('Định vị', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+
             // Customer List View / Status Area
             Expanded(
               child: state.isLoading && state.allCustomers.isEmpty
@@ -888,6 +925,9 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                                     state.selectedCustomerType,
                                     state.selectedChannel,
                                     state.isSortedByDistance,
+                                    // Gốc khoảng cách đổi = danh sách vừa xếp lại ⇒ về đầu (như màn Tuyến).
+                                    sortOrigin?.lat,
+                                    sortOrigin?.lng,
                                   ),
                                   padding: const EdgeInsets.fromLTRB(
                                     AppSpacing.marginMobile,
