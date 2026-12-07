@@ -35,6 +35,23 @@ void main() {
     expect(cu.containsKey('erp_link_unknown'), isFalse);
   });
 
+  test('#26264: khách One (mã KH…) chọn ở khung chọn đi qua payload tạo dưới khoá sales_customer_code — không bị lọc rơi', () {
+    // Lỗi build 21 (ERR-CUST-422-9BFA, 07/12/2026): chọn NPP mà server vẫn nhận `erp_links: []` ⇒ 422 «Chọn ít nhất một khách hàng».
+    final p = CustomerPayloadHelper.buildCustomerApiPayload(sourceData: {
+      'name': 'Cửa hàng KH',
+      'erp_links': [
+        {'sales_customer_code': ' KH000123 ', 'match_reason': 'manual'},
+        {'code': '01200001'},
+        {'sales_customer_code': ''},
+      ],
+      'erp_link_unknown': false,
+    });
+    expect(p['erp_links'], [
+      {'sales_customer_code': 'KH000123', 'match_reason': 'manual'},
+      {'code': '01200001'},
+    ]);
+  });
+
   test('danh mục: kênh rỗng = mọi kênh, tìm không dấu theo tên/mã/địa chỉ, khớp mã đứng đầu', () {
     final c = ErpCatalog.fromJson({
       'channels': [],
