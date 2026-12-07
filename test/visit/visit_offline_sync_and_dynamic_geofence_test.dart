@@ -420,9 +420,9 @@ void main() {
       expect(vm.state.requirements?.blockers.any((b) => b.contains('5 phút')), isFalse);
     });
 
-    // Miễn thời gian tối thiểu CHỈ ở lượt ĐẦU tại điểm bán NV mở trên app (luật server VisitCheckoutGuard, #23461) —
-    // rà soát 12/11/2026: bản cũ miễn MỌI lượt khi điểm bán còn chờ duyệt ⇒ check-out ngoại tuyến lượt thứ hai bị server
-    // 422. Ngoại tuyến máy chỉ chắc "lượt đầu" khi điểm bán còn chưa lên server (id 0).
+    // Điểm bán chờ duyệt (tạo ngoại tuyến hay đã có id server, lượt đầu hay lượt sau) KHÔNG được miễn thời gian tối thiểu —
+    // chốt 07/12/2026 bỏ miễn lượt đầu #23461 (tạo điểm bán đã tự tính một lượt). App miễn mà server không ⇒ check-out
+    // ngoại tuyến bị 422 thành «lỗi đồng bộ».
     Future<CheckInViewModel> checkinPendingStore({required int id, String? clientUuid}) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
@@ -462,9 +462,10 @@ void main() {
       return vm;
     }
 
-    test('Offline: lượt ĐẦU ở điểm bán tạo ngoại tuyến (chưa lên server) ⇒ miễn thời gian tối thiểu', () async {
+    // Chốt 07/12/2026 (bỏ miễn #23461): tạo điểm bán đã tự tính một lượt ⇒ lượt check-in đầu cũng chịu thời gian tối thiểu.
+    test('Offline: lượt ĐẦU ở điểm bán tạo ngoại tuyến (chưa lên server) ⇒ KHÔNG miễn thời gian tối thiểu', () async {
       final vm = await checkinPendingStore(id: 0, clientUuid: 'cu-offline-1');
-      expect(vm.state.requirements?.secondsRemaining, 0);
+      expect(vm.state.requirements?.secondsRemaining, 60);
     });
 
     test('Offline: lượt THỨ HAI ở điểm bán tạo ngoại tuyến ⇒ KHÔNG miễn', () async {

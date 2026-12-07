@@ -1279,10 +1279,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     final takenCount = state.photos.length;
     final photosMissing = math.max(0, targetMinPhotos - takenCount);
 
-    // §3b DUYET-DIEM-BAN-MOI-2026-10-15: miễn thời gian tối thiểu CHỈ ở lượt ĐẦU tại điểm bán NV mở trên app. Không tự
-    // suy từ "điểm bán chờ duyệt" ở đây: lượt ghé thứ hai của điểm bán vẫn chờ duyệt KHÔNG được miễn — app cho qua thì
-    // gói check-out ngoại tuyến bị server trả 422 rồi thành "lỗi đồng bộ". Lượt trực tuyến đọc `seconds_remaining` của
-    // server; lượt ngoại tuyến đã tính miễn hay không lúc dựng ([_isFirstVisitAtPendingStore]).
+    // Mọi lượt check-in chịu thời gian tối thiểu, kể cả lượt đầu ở điểm bán vừa mở (chốt 07/12/2026, bỏ miễn #23461 —
+    // tạo điểm bán đã tự tính một lượt). Lượt trực tuyến đọc `seconds_remaining` của server.
     // Giữ số giây CẢ khi đóng cửa (đóng cửa được miễn qua isClosed ở dưới, không qua con số): ghi 0 lúc đóng cửa thì đổi
     // lại "mở cửa" lúc ngoại tuyến đọc lại số 0 đó ⇒ mất hẳn thời gian tối thiểu, check-out bị server 422.
     var currentReq = state.requirements;
@@ -1898,23 +1896,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     return !neverSent.any(str.contains);
   }
 
-  /// Lượt NGOẠI TUYẾN có được miễn thời gian tối thiểu không — luật server (`VisitCheckoutGuard::secondsRemaining`, #23461):
-  /// lượt ĐẦU (không tính lượt "Tạo điểm bán") của BẤT KỲ AI ở điểm bán NV mở trên app. Máy chỉ biết lượt trong bộ nhớ
-  /// của chính nó, nên chỉ miễn khi chắc chắn: điểm bán còn chưa lên server (tạo ngoại tuyến, id ≤ 0 — chưa ai khác ghé
-  /// được) và máy chưa có lượt nào khác ở đó. Điểm bán đã có id server ⇒ không miễn: chặt hơn server thì chỉ phải chờ
-  /// thêm, lỏng hơn thì gói check-out bị server 422 thành "lỗi đồng bộ" và lượt treo mở.
-  Future<bool> _isFirstVisitAtPendingStore(int customerId, String? customerClientUuid) async {
-    final customer = state.customer;
-    if (customer is! CustomerEntity || !customer.isPendingApproval || customerId > 0) return false;
-    try {
-      final visits = await visitRepository.getAllLocalVisits();
-      return !visits.any((v) =>
-          v.cancelledAt == null && !v.isNewOutlet && v.isAtCustomer(customerId, customerClientUuid));
-    } catch (_) {
-      return false;
-    }
-  }
-
   VisitEntity _createOfflineVisit({
     required int customerId,
     double? lat,
@@ -1924,7 +1905,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     bool? isMockLocation,
     String? note,
     MobileRules? mobileRules,
-    bool exemptMinDuration = false,
   }) {
     final now = DateTime.now();
     final tempId = -now.millisecondsSinceEpoch;
@@ -1948,17 +1928,13 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
             ? (state.customer as CustomerEntity).address
             : state.checkinData?.dealer.address);
 
-    // §5b API-DUYET-DIEM-BAN-THAY-DOI-CHO-MOBILE-2026-10-15:
-    // Lượt đầu ở điểm bán vừa mở: KHÔNG chịu thời gian tối thiểu (seconds_remaining = 0)
-    final effectiveMinDuration = exemptMinDuration ? 0 : minDurationMinutes;
-
     final missingForms = isClosed ? <MissingFormEntity>[] : _offlineMissingForms();
 
     List<String> blockers = [];
     if (!isClosed) {
-      if (effectiveMinDuration > 0) {
+      if (minDurationMinutes > 0) {
         blockers.add(
-          'Bạn cần ở lại thêm $effectiveMinDuration phút nữa mới check-out được.',
+          'Bạn cần ở lại thêm $minDurationMinutes phút nữa mới check-out được.',
         );
       }
       if (missingForms.isNotEmpty) {
@@ -1997,8 +1973,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       customerApprovalStatus: customerApprovalStatus,
       customerApprovalNote: customerApprovalNote,
       requirements: VisitRequirementsEntity(
-        satisfied: photosMissing <= 0 && (isClosed || effectiveMinDuration <= 0) && missingForms.isEmpty,
-        secondsRemaining: effectiveMinDuration * 60,
+        satisfied: photosMissing <= 0 && (isClosed || minDurationMinutes <= 0) && missingForms.isEmpty,
+        secondsRemaining: minDurationMinutes * 60,
         photosMissing: photosMissing,
         missingForms: missingForms,
         blockers: blockers,
@@ -2208,7 +2184,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     } catch (e) {
       if (_isNetworkError(e)) {
         // TẠO PHIÊN VIẾNG THĂM NGOẠI TUYẾN
-        final exemptMinDuration = await _isFirstVisitAtPendingStore(customerId, customerClientUuid);
         var offlineVisit = _createOfflineVisit(
           customerId: customerId,
           lat: lat,
@@ -2218,7 +2193,6 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
           isMockLocation: isMockLocation,
           note: note,
           mobileRules: mobileRules,
-          exemptMinDuration: exemptMinDuration,
         );
         if (customerId <= 0 && (customerClientUuid?.isNotEmpty ?? false)) {
           offlineVisit = offlineVisit.copyWith(customerClientUuid: customerClientUuid);
@@ -2363,8 +2337,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     }
   }
 
-  /// Mốc hết thời gian tối thiểu của lượt KHÔI PHỤC (mở lại app / vào lại lượt đang mở) — `null` = không đếm (lượt miễn,
-  /// hoặc số giây lưu đã về 0). Không đặt mốc thì đồng hồ đếm lại từ [savedSecondsRemaining] lưu lúc nào đó trước khi tắt
+  /// Mốc hết thời gian tối thiểu của lượt KHÔI PHỤC (mở lại app / vào lại lượt đang mở) — `null` = không đếm (số giây lưu
+  /// đã về 0). Không đặt mốc thì đồng hồ đếm lại từ [savedSecondsRemaining] lưu lúc nào đó trước khi tắt
   /// app, lượt ngoại tuyến phải chờ lại cả quãng đã ở (rà soát 24/11/2026). Mốc = giờ check-in + thời gian tối thiểu (cách
   /// server tính), nhưng KHÔNG muộn hơn now + số giây đã lưu: thời gian chỉ trôi thêm nên số thật không thể lớn hơn bản lưu
   /// (bản lưu của server đúng hơn luật cục bộ khi hai bên lệch).
