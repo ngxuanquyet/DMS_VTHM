@@ -398,32 +398,87 @@ class FormChipGroup extends StatelessWidget {
   }
 }
 
-/// Có/không — công tắc trong khung, nhãn ([title]) nằm trong khung.
-class FormSwitchTile extends StatelessWidget {
+/// Ô Đúng/Sai dạng HAI NÚT (chốt 08/12/2026, thay công tắc): tên ô bên trái (tự xuống dòng), hai nút cố định bên phải.
+/// Nút đã chọn tô màu — «Có/Đúng» xanh, «Không/Sai» đỏ nhạt; [value] `null` = chưa trả lời (cả hai trắng) — công tắc cũ không
+/// phân biệt được «Không» với «chưa chọn». Nhãn theo `bool_labels` của ô ([BoolLabels]).
+class FormBoolChoiceTile extends StatelessWidget {
   final Widget title;
-  final bool value;
+  final bool? value;
+  final String yesLabel;
+  final String noLabel;
   final ValueChanged<bool>? onChanged;
   final bool hasError;
 
-  const FormSwitchTile({super.key, required this.title, required this.value, required this.onChanged, this.hasError = false});
+  const FormBoolChoiceTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.yesLabel,
+    required this.noLabel,
+    required this.onChanged,
+    this.hasError = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: hasError ? AppColors.error : (isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant),
         ),
       ),
-      child: SwitchListTile(
-        tileColor: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        title: title,
-        value: value,
-        activeThumbColor: AppColors.primary,
-        onChanged: onChanged,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(child: title),
+          const SizedBox(width: 8),
+          _pill(context, isDark, yesLabel, value == true, true),
+          const SizedBox(width: 6),
+          _pill(context, isDark, noLabel, value == false, false),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(BuildContext context, bool isDark, String label, bool selected, bool isYes) {
+    final Color bg;
+    final Color fg;
+    final Color border;
+    if (selected && isYes) {
+      bg = AppColors.primary;
+      fg = AppColors.onPrimary;
+      border = AppColors.primary;
+    } else if (selected) {
+      bg = AppColors.errorContainer;
+      fg = AppColors.error;
+      border = AppColors.error;
+    } else {
+      bg = Colors.transparent;
+      fg = isDark ? AppColors.darkOnSurface : AppColors.onSurface;
+      border = hasError ? AppColors.error : (isDark ? AppColors.darkOutline : AppColors.outline);
+    }
+    return Material(
+      color: bg,
+      shape: StadiumBorder(side: BorderSide(color: border)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onChanged == null ? null : () => onChanged!(isYes),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 56, minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[Icon(Icons.check, size: 16, color: fg), const SizedBox(width: 4)],
+              Text(label, style: AppTypography.labelLarge(color: fg)),
+            ],
+          ),
+        ),
       ),
     );
   }

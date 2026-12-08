@@ -3,10 +3,10 @@ import '../../widgets/form_fields/form_field_parts.dart';
 import '../models/dynamic_form_field.dart';
 import 'dynamic_form_field_wrapper.dart';
 
-/// Ô Có/Không — công tắc trong khung, nhãn nằm trong khung (cách vẽ biểu mẫu khảo sát/thu thập, #24756).
+/// Ô Đúng/Sai — hai nút Có/Không · Đúng/Sai bên phải tên ô ([FormBoolChoiceTile], chốt 08/12/2026); `null` = chưa chọn.
 class DynamicBooleanFieldWidget extends StatelessWidget {
   final DynamicFormField field;
-  final bool value;
+  final bool? value;
   final ValueChanged<bool> onChanged;
   final String? errorText;
 
@@ -25,7 +25,7 @@ class DynamicBooleanFieldWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FormSwitchTile(
+          FormBoolChoiceTile(
             title: FormFieldLabel(
               label: field.label,
               isRequired: field.isRequired,
@@ -34,6 +34,8 @@ class DynamicBooleanFieldWidget extends StatelessWidget {
               trailing: DynamicFieldBadge.of(field),
             ),
             value: value,
+            yesLabel: field.boolLabels.$1,
+            noLabel: field.boolLabels.$2,
             hasError: errorText != null,
             onChanged: field.isReadOnly ? null : onChanged,
           ),

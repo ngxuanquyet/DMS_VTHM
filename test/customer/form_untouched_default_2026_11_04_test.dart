@@ -19,6 +19,7 @@ void main() {
                 DynamicFormField(code: 'co_tu_lanh', label: 'Có tủ lạnh', type: DynamicFormFieldType.boolean),
                 DynamicFormField(code: 'co_ke', label: 'Có kệ', type: DynamicFormFieldType.boolean),
                 DynamicFormField(code: 'co_bien', label: 'Có biển', type: DynamicFormFieldType.boolean, initialValue: true),
+                DynamicFormField(code: 'an_tren_app', label: 'Ẩn trên app', type: DynamicFormFieldType.boolean, isRequired: true, hiddenOnApp: true),
               ],
               initialData: const {'co_ke': true},
             ),
@@ -28,7 +29,10 @@ void main() {
     ));
     final s = key.currentState!;
     expect(s.isUntouchedDefault('co_tu_lanh'), isTrue);
-    expect(s.getFormData()['co_tu_lanh'], false);
+    // Từ 08/12/2026 ô Đúng/Sai chưa bấm = chưa trả lời (`null`, hai nút đều trắng), không còn mặc định «Không».
+    expect(s.getFormData()['co_tu_lanh'], isNull);
+    // Ô ẨN trên app không ai bấm được ⇒ giữ mặc định `false` như trước (không thì ô bắt buộc bị bật lên chặn lưu — review 08/12).
+    expect(s.getFormData()['an_tren_app'], false);
     expect(s.isUntouchedDefault('co_ke'), isFalse);
     expect(s.isUntouchedDefault('co_bien'), isFalse, reason: 'giá trị điền sẵn theo cấu hình là giá trị thật — gửi');
 

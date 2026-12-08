@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../bool_labels.dart';
 import '../choice_other.dart';
 import '../formula_evaluator.dart';
 import '../../network/outlet_contract.dart';
@@ -346,6 +347,9 @@ class DynamicFormField {
   /// `config.allow_other`) — xem [ChoiceOther].
   final bool allowOther;
 
+  /// Ô Đúng/Sai: cặp nhãn hai nút [đúng, sai] — khoá phẳng `bool_labels` hoặc `config.bool_labels` ([BoolLabels]).
+  final (String, String) boolLabels;
+
   /// Mã ô CHA mà ô này lọc theo (`depends_on[0].field_code` của schema — ô Xã → ô Tỉnh, #24072); `null` = không phụ thuộc.
   final String? dependsOn;
 
@@ -425,6 +429,7 @@ class DynamicFormField {
     this.choiceMultiple,
     this.choiceDisplay,
     this.allowOther = false,
+    this.boolLabels = ('Có', 'Không'),
     this.dependsOn,
     this.showIf,
     this.requiredIf,
@@ -587,6 +592,7 @@ class DynamicFormField {
           : null,
       choiceDisplay: json['choice'] is Map ? (json['choice'] as Map)['display']?.toString() : null,
       allowOther: ChoiceOther.enabledIn(json),
+      boolLabels: BoolLabels.of(json),
       dependsOn: json['depends_on'] is List && (json['depends_on'] as List).isNotEmpty && (json['depends_on'] as List).first is Map
           ? ((json['depends_on'] as List).first as Map)['field_code']?.toString()
           : null,
@@ -629,6 +635,7 @@ class DynamicFormField {
     bool? choiceMultiple,
     String? choiceDisplay,
     bool? allowOther,
+    (String, String)? boolLabels,
     String? dependsOn,
     dynamic showIf,
     dynamic requiredIf,
@@ -668,6 +675,7 @@ class DynamicFormField {
       choiceMultiple: choiceMultiple ?? this.choiceMultiple,
       choiceDisplay: choiceDisplay ?? this.choiceDisplay,
       allowOther: allowOther ?? this.allowOther,
+      boolLabels: boolLabels ?? this.boolLabels,
       dependsOn: dependsOn ?? this.dependsOn,
       showIf: showIf ?? this.showIf,
       requiredIf: requiredIf ?? this.requiredIf,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import '../widgets/app_button.dart';
 import '../widgets/app_snackbar.dart';
+import 'bool_labels.dart';
 import 'choice_other.dart';
 import 'formula_evaluator.dart';
 import 'models/dynamic_form_field.dart';
@@ -186,7 +187,9 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
             _formData[field.code] = <String>[];
             break;
           case DynamicFormFieldType.boolean:
-            _formData[field.code] = false;
+            // Chưa bấm = chưa trả lời (`null`), không phải «Không» — ô bắt buộc phải chọn (chốt 08/12/2026). Ô ẨN trên app
+            // (vẫn gửi dữ liệu) không ai bấm được ⇒ giữ `false` như trước, không thì ô bắt buộc bị bật lên chặn lưu.
+            _formData[field.code] = field.hiddenOnApp ? false : null;
             break;
           case DynamicFormFieldType.rating:
             // Số sao hiện đầy trên form — người dùng thấy và chấp nhận ⇒ giá trị thật, không coi là mặc định chưa đụng.
@@ -1162,10 +1165,9 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
         );
 
       case DynamicFormFieldType.boolean:
-        final boolVal = value == true || value == 1 || value == '1' || value == 'true';
         return DynamicBooleanFieldWidget(
           field: field,
-          value: boolVal,
+          value: BoolLabels.valueOf(value),
           errorText: errorText,
           onChanged: (val) => updateFieldValue(field.code, val),
         );

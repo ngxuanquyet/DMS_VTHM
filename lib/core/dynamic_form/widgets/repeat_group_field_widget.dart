@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../widgets/geo_select_field_widget.dart';
+import '../bool_labels.dart';
 import '../choice_other.dart';
 import '../models/dynamic_form_field.dart';
 import '../repeat_group.dart';
@@ -136,8 +137,11 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
   /// Khoá «Khác…» của ô con: theo `line_id`; dòng thiếu `line_id` (dữ liệu lạ) theo vị trí — không để nhiều dòng dùng chung.
   String _otherKey(int i, String code) => '${_rows[i]['line_id'] ?? '#$i'}|$code';
 
-  /// Dòng mới: `line_id` mới + ô có/không mặc định `false` (công tắc đang hiện "Không" phải là giá trị thật — như ô có/không
-  /// cấp ngoài của form).
+  /// Dòng mới: `line_id` mới + ô Đúng/Sai con mặc định `false` (nút «Không» sáng sẵn) — GIỮ NGUYÊN hành vi trước 08/12/2026, KHÁC
+  /// ô cấp ngoài (chưa bấm = trống) có chủ đích. Trong nhóm lặp, `false` vẫn mang nghĩa cũ «chưa đụng»: luật bỏ dòng trống của app
+  /// (`pruneEmpty`/`sameRows`) và server (`FormValidator`) coi `false` là trống (dòng chỉ trả lời «Không» bị bỏ — có từ trước), và
+  /// ô bắt buộc qua kiểm nhờ `false` này. Tách «Không» khỏi «chưa trả lời» trong nhóm lặp phải đổi luật bỏ dòng ở CẢ app lẫn server
+  /// cùng lúc — chỉ làm khi app build cũ (tự điền `false` mọi dòng mới) đã hết lưu hành.
   Map<String, dynamic> _newRow() => {
         'line_id': RepeatGroupSpec.newLineId(),
         for (final c in widget.spec.columns)
@@ -336,7 +340,7 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
       case DynamicFormFieldType.boolean:
         return DynamicBooleanFieldWidget(
           field: c,
-          value: v == true || v == 1 || v == '1' || v == 'true',
+          value: BoolLabels.valueOf(v),
           onChanged: set,
         );
       default:

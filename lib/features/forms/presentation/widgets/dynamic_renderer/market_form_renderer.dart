@@ -28,6 +28,7 @@ import '../../../../../core/widgets/location_field_widget.dart';
 import '../../../../../core/widgets/erp_partner_field_widget.dart';
 import '../../../../../core/services/erp_partner_options_service.dart';
 import '../../../../../core/widgets/geo_select_field_widget.dart';
+import '../../../../../core/dynamic_form/bool_labels.dart';
 import '../../../../../core/dynamic_form/choice_other.dart';
 import '../../../../../core/dynamic_form/formula_evaluator.dart';
 import '../../../../../core/dynamic_form/models/dynamic_form_field.dart';
@@ -1719,9 +1720,12 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
 
   Widget _buildBooleanField(MarketFormBlockEntity block, bool isDark) {
     final code = block.resolved.code;
-    return FormSwitchTile(
+    final (yes, no) = BoolLabels.of({'config': block.resolved.config});
+    return FormBoolChoiceTile(
       title: _buildLabel(block, isDark),
-      value: _answers[code] == true,
+      value: BoolLabels.valueOf(_answers[code]),
+      yesLabel: yes,
+      noLabel: no,
       hasError: _errors.containsKey(code),
       onChanged: (val) => _updateValue(code, val),
     );
