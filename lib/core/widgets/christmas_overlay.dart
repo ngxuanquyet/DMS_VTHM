@@ -3,10 +3,12 @@ import 'package:lottie/lottie.dart';
 
 import '../constants/app_assets.dart';
 
-/// Lottie «Merry Christmas» phát MỘT lượt ngay TRÊN bottom bar mỗi lần vào tab Trang chủ (09/12/2026).
+/// Lottie «Merry Christmas» phát MỘT lượt ngay TRÊN bottom bar mỗi lần QUAY LẠI tab Trang chủ (09/12/2026).
+///
+/// Lần đầu dựng khung (mở app vào Trang chủ) KHÔNG phát — lúc đó thanh đồng bộ tự động đang hiện (chủ hệ thống chốt).
 ///
 /// Bọc thân khung 5 tab (`MainShellScaffold`, `extendBody: true` ⇒ `MediaQuery.padding.bottom` của thân = chiều cao bottom
-/// bar): `active` chuyển sang `true` (mở app vào Trang chủ, hoặc quay lại tab Trang chủ) ⇒ phát lại từ đầu, hết lượt thì tự
+/// bar): `active` chuyển `false` → `true` (từ tab khác quay lại Trang chủ) ⇒ phát lại từ đầu, hết lượt thì tự
 /// gỡ khỏi cây; rời tab ⇒ tắt ngay. Không chặn chạm vào nội dung bên dưới; file hỏng/thiếu ⇒ không hiện gì.
 class ChristmasOverlay extends StatefulWidget {
   final bool active;
@@ -26,13 +28,7 @@ class _ChristmasOverlayState extends State<ChristmasOverlay> with SingleTickerPr
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) setState(() => _playing = false);
     });
-  bool _playing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _playing = widget.active;
-  }
+  bool _playing = false; // lần dựng đầu KHÔNG phát, kể cả khi đang ở Trang chủ
 
   @override
   void didUpdateWidget(ChristmasOverlay old) {

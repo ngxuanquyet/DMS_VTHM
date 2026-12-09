@@ -4,8 +4,8 @@ import 'package:lottie/lottie.dart';
 import 'package:vthm_dms/core/constants/app_assets.dart';
 import 'package:vthm_dms/core/widgets/christmas_overlay.dart';
 
-/// «Merry Christmas» ở Trang chủ (09/12/2026): phát 1 lượt ngay trên bottom bar mỗi lần vào tab Trang chủ, hết lượt tự ẩn,
-/// rời tab tắt ngay, không làm khung tab dựng lại.
+/// «Merry Christmas» ở Trang chủ (09/12/2026): mở app KHÔNG phát (thanh đồng bộ đang hiện); phát 1 lượt ngay trên bottom bar
+/// mỗi lần quay lại tab Trang chủ, hết lượt tự ẩn, rời tab tắt ngay, không làm khung tab dựng lại.
 class _Dem extends StatefulWidget {
   const _Dem();
   static int lanTao = 0;
@@ -43,7 +43,8 @@ void main() {
     }
   });
 
-  testWidgets('vào Trang chủ ⇒ hiện ngay trên bottom bar, hết lượt tự ẩn', (tester) async {
+  testWidgets('quay lại Trang chủ ⇒ hiện ngay trên bottom bar, hết lượt tự ẩn', (tester) async {
+    await tester.pumpWidget(app(false));
     await tester.pumpWidget(app(true));
     expect(noel, findsOneWidget);
     expect(tester.getBottomLeft(find.ancestor(of: noel, matching: find.byType(ClipRect)).first).dy, tester.getSize(find.byType(ChristmasOverlay)).height - thanhDuoi, reason: 'đáy cảnh = mép trên bottom bar');
@@ -63,6 +64,7 @@ void main() {
 
   testWidgets('rời tab tắt ngay; quay lại Trang chủ hiện lại; khung tab KHÔNG dựng lại', (tester) async {
     _Dem.lanTao = 0;
+    await tester.pumpWidget(app(false));
     await tester.pumpWidget(app(true));
     expect(noel, findsOneWidget);
     await tester.pumpWidget(app(false));
@@ -72,7 +74,11 @@ void main() {
     expect(_Dem.lanTao, 1, reason: 'bật/tắt cảnh không được đổi cha của khung tab');
   });
 
-  testWidgets('mở app ở tab khác ⇒ không hiện', (tester) async {
+  testWidgets('mở app vào Trang chủ ⇒ KHÔNG hiện (thanh đồng bộ đang hiện); mở ở tab khác cũng không', (tester) async {
+    await tester.pumpWidget(app(true));
+    await tester.pump(const Duration(seconds: 1));
+    expect(noel, findsNothing);
+    await tester.pumpWidget(Container());
     await tester.pumpWidget(app(false));
     expect(noel, findsNothing);
   });

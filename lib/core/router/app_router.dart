@@ -49,7 +49,7 @@ class MainShellScaffold extends StatelessWidget {
       // Topbar thuộc KHUNG CHUNG của 5 tab, không thuộc từng màn: chuyển tab chỉ nội dung trượt, topbar đứng yên, không vẽ
       // lại (avatar không tải lại) — chủ hệ thống yêu cầu 21/10/2026.
       appBar: const VthmTopAppBar(),
-      // «Merry Christmas» phát 1 lượt ngay trên bottom bar mỗi lần vào tab Trang chủ (nhánh 0).
+      // «Merry Christmas» phát 1 lượt ngay trên bottom bar mỗi lần QUAY LẠI tab Trang chủ (nhánh 0); mở app không phát.
       body: ChristmasOverlay(active: navigationShell.currentIndex == 0, child: navigationShell),
       bottomNavigationBar: VthmBottomNavBar(
         currentIndex: navigationShell.currentIndex,
