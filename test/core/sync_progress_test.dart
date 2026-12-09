@@ -96,7 +96,7 @@ void main() {
     }
   });
 
-  testWidgets('file mèo hỏng/thiếu ⇒ thanh vẫn hiện chữ + %, không có ô mèo', (tester) async {
+  testWidgets('file mèo hỏng/thiếu ⇒ thanh vẫn hiện chữ + %, không chừa chỗ mèo', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(
         body: SyncProgressBar(done: 1, total: 2, label: 'Tải tuyến', animation: 'assets/animation_when_sync/khong_co.json'),
@@ -110,16 +110,17 @@ void main() {
     expect(tester.getSize(find.byType(SyncProgressBar)).height, lessThan(SyncProgressBar.animationSize));
   });
 
-  testWidgets('có mèo ⇒ ô ${SyncProgressBar.animationSize.toInt()}px phía trên chữ', (tester) async {
+  testWidgets('có mèo ⇒ mèo ${SyncProgressBar.animationSize.toInt()}px ngồi trên mép trên khối xanh (đè mép, vẽ trên khối)', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SyncProgressBar(done: 0, total: 2, label: 'Tải tuyến', animation: SyncProgress.animations.first),
       ),
     ));
     expect(tester.getSize(find.byType(SyncProgressBar)).height, greaterThan(SyncProgressBar.animationSize));
-    expect(
-      tester.getTopLeft(find.byType(LottieBuilder)).dy,
-      lessThan(tester.getTopLeft(find.text('Tải tuyến…')).dy),
-    );
+    final khoi = find.descendant(of: find.byType(SyncProgressBar), matching: find.byType(Container)).first;
+    final dayMeo = tester.getBottomLeft(find.byType(LottieBuilder)).dy;
+    final mepKhoi = tester.getTopLeft(khoi).dy;
+    expect(dayMeo, greaterThan(mepKhoi), reason: 'đáy mèo đè xuống dưới mép trên khối');
+    expect(tester.getTopLeft(find.byType(LottieBuilder)).dy, lessThan(mepKhoi), reason: 'thân mèo ở NGOÀI khối, phía trên');
   });
 }

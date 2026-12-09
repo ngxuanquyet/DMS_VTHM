@@ -10,8 +10,8 @@ import 'package:lottie/lottie.dart';
 /// Cách dùng: `final p = SyncProgress.show(context, total: 3);` → mỗi bước `await p.step('Tải điểm bán', () => …)`
 /// (bước bỏ qua theo điều kiện thì `p.skip()`) → `await p.finish()` trước khi hiện thông báo kết quả.
 ///
-/// Phía trên chữ là một con mèo Lottie chọn NGẪU NHIÊN mỗi lần mở thanh, không trùng con của lần trước (chủ hệ thống yêu
-/// cầu 09/12/2026); giữ nguyên tới khi đóng.
+/// Một con mèo Lottie NGỒI TRÊN MÉP thanh xanh (ngoài khối, không nền) — chọn NGẪU NHIÊN mỗi lần mở thanh, không trùng con
+/// của lần trước (chủ hệ thống yêu cầu + duyệt kiểu 09/12/2026); giữ nguyên tới khi đóng.
 class SyncProgress {
   SyncProgress._(this._messenger, this.total);
 
@@ -60,7 +60,10 @@ class SyncProgress {
           valueListenable: p._state,
           builder: (_, s, __) => SyncProgressBar(done: s.done, total: p.total, label: s.label, animation: animation),
         ),
-        backgroundColor: const Color(0xFF0284C7),
+        // Nền SnackBar trong suốt: khối xanh do [SyncProgressBar] tự vẽ để mèo ngồi được NGOÀI khối, trên mép.
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        padding: EdgeInsets.zero,
         behavior: SnackBarBehavior.floating,
         // Đóng bằng [finish]; trần dài để mạng yếu không làm thanh biến mất giữa chừng.
         duration: const Duration(minutes: 10),
@@ -102,30 +105,51 @@ class SyncProgress {
   }
 }
 
-/// Nội dung thanh tiến trình: hình động (nếu có) + "tên bước … 40%" + thanh ngang. Tách riêng để test vẽ được.
+/// Thanh tiến trình: khối xanh "tên bước … 40%" + thanh ngang, hình động (nếu có) ngồi trên mép trên của khối. Tách riêng để
+/// test vẽ được.
 class SyncProgressBar extends StatelessWidget {
   const SyncProgressBar({super.key, required this.done, required this.total, required this.label, this.animation});
 
-  /// Kích thước ô hình động.
-  static const animationSize = 96.0;
+  /// Kích thước hình động.
+  static const animationSize = 120.0;
+
+  /// Phần đáy hình động đè lên mép trên khối xanh (khung Lottie có lề trong suốt ở đáy — không đè thì mèo lơ lửng).
+  static const animationOverlap = 20.0;
+
+  /// Màu khối xanh.
+  static const background = Color(0xFF0284C7);
 
   final int done;
   final int total;
   final String label;
 
-  /// Đường dẫn asset Lottie vẽ phía trên chữ; `null` = không có. Nạp lỗi ⇒ bỏ hình, thanh vẫn hiện như cũ.
+  /// Đường dẫn asset Lottie ngồi trên mép khối; `null` = không có. Nạp lỗi ⇒ bỏ hình, thanh vẫn hiện như cũ.
   final String? animation;
 
   @override
   Widget build(BuildContext context) {
     final value = total <= 0 ? 1.0 : (done / total).clamp(0.0, 1.0);
     final pct = (value * 100).round();
+    final box = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 3))],
+      ),
+      child: _content(value, pct),
+    );
+    if (animation == null) return box;
+    // Xếp từ DƯỚI lên: khối xanh trước, mèo sau ⇒ mèo vẽ ĐÈ lên mép khối (dịch xuống [animationOverlap]).
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      verticalDirection: VerticalDirection.up,
       children: [
-        if (animation != null)
-          Center(
+        box,
+        Center(
+          child: Transform.translate(
+            offset: const Offset(0, animationOverlap),
             child: Lottie.asset(
               animation!,
               width: animationSize,
@@ -134,6 +158,16 @@ class SyncProgressBar extends StatelessWidget {
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _content(double value, int pct) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Row(
           children: [
             const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
