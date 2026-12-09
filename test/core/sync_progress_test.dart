@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 import 'package:vthm_dms/core/widgets/sync_progress.dart';
 
 /// Thanh tiến trình đồng bộ 0→100% theo bước (10/11/2026): % tăng khi bước XONG (kể cả lỗi, lỗi ném tiếp), bước bỏ qua vẫn
@@ -71,5 +73,53 @@ void main() {
     await xong;
     await tester.pumpAndSettle();
     expect(find.text('Đã có mạng lại'), findsOneWidget, reason: 'không đóng snackbar của người khác');
+  });
+
+  test('mèo ngẫu nhiên: không trùng con lần trước, đủ cả 4 con', () {
+    final r = Random(7);
+    final gap = <String>{};
+    var truoc = SyncProgress.pickAnimation(r);
+    for (var i = 0; i < 200; i++) {
+      final con = SyncProgress.pickAnimation(r);
+      expect(con, isNot(truoc));
+      gap.add(con);
+      truoc = con;
+    }
+    expect(gap, SyncProgress.animations.toSet());
+  });
+
+  testWidgets('cả 4 file mèo nạp được từ asset', (tester) async {
+    for (final a in SyncProgress.animations) {
+      final c = await tester.runAsync(() => AssetLottie(a).load());
+      expect(c, isNotNull, reason: a);
+      expect(c!.duration, greaterThan(Duration.zero), reason: a);
+    }
+  });
+
+  testWidgets('file mèo hỏng/thiếu ⇒ thanh vẫn hiện chữ + %, không có ô mèo', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SyncProgressBar(done: 1, total: 2, label: 'Tải tuyến', animation: 'assets/animation_when_sync/khong_co.json'),
+      ),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    expect(find.text('Tải tuyến…'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(SyncProgressBar)).height, lessThan(SyncProgressBar.animationSize));
+  });
+
+  testWidgets('có mèo ⇒ ô ${SyncProgressBar.animationSize.toInt()}px phía trên chữ', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SyncProgressBar(done: 0, total: 2, label: 'Tải tuyến', animation: SyncProgress.animations.first),
+      ),
+    ));
+    expect(tester.getSize(find.byType(SyncProgressBar)).height, greaterThan(SyncProgressBar.animationSize));
+    expect(
+      tester.getTopLeft(find.byType(LottieBuilder)).dy,
+      lessThan(tester.getTopLeft(find.text('Tải tuyến…')).dy),
+    );
   });
 }

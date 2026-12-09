@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 
 /// Thanh tiến trình ĐỒNG BỘ 0→100% theo BƯỚC — dùng chung cho mọi nút "Đồng bộ" (Trang chủ, Điểm bán, Tuyến, Biểu mẫu;
 /// chủ hệ thống yêu cầu 10/11/2026). Hiện ở SnackBar nổi: tên bước đang chạy + % + thanh ngang; % tăng khi một bước XONG
@@ -8,8 +9,30 @@ import 'package:flutter/material.dart';
 ///
 /// Cách dùng: `final p = SyncProgress.show(context, total: 3);` → mỗi bước `await p.step('Tải điểm bán', () => …)`
 /// (bước bỏ qua theo điều kiện thì `p.skip()`) → `await p.finish()` trước khi hiện thông báo kết quả.
+///
+/// Phía trên chữ là một con mèo Lottie chọn NGẪU NHIÊN mỗi lần mở thanh, không trùng con của lần trước (chủ hệ thống yêu
+/// cầu 09/12/2026); giữ nguyên tới khi đóng.
 class SyncProgress {
   SyncProgress._(this._messenger, this.total);
+
+  /// Các hình động hiện trên thanh (`assets/animation_when_sync/`).
+  static const animations = [
+    'assets/animation_when_sync/Cat_in_Box.json',
+    'assets/animation_when_sync/Lurking_Cat.json',
+    'assets/animation_when_sync/cat_dance.json',
+    'assets/animation_when_sync/cat_walk.json',
+  ];
+
+  static final _random = math.Random();
+  static String? _lastAnimation;
+
+  /// Chọn ngẫu nhiên một hình động, khác hình của lần trước.
+  @visibleForTesting
+  static String pickAnimation([math.Random? random]) {
+    final r = random ?? _random;
+    final pool = animations.where((a) => a != _lastAnimation).toList();
+    return _lastAnimation = pool[r.nextInt(pool.length)];
+  }
 
   final ScaffoldMessengerState _messenger;
 
@@ -30,11 +53,12 @@ class SyncProgress {
     final messenger = ScaffoldMessenger.of(context);
     final p = SyncProgress._(messenger, math.max(1, total));
     messenger.hideCurrentSnackBar();
+    final animation = pickAnimation();
     final controller = messenger.showSnackBar(
       SnackBar(
         content: ValueListenableBuilder<({int done, String label})>(
           valueListenable: p._state,
-          builder: (_, s, __) => SyncProgressBar(done: s.done, total: p.total, label: s.label),
+          builder: (_, s, __) => SyncProgressBar(done: s.done, total: p.total, label: s.label, animation: animation),
         ),
         backgroundColor: const Color(0xFF0284C7),
         behavior: SnackBarBehavior.floating,
@@ -78,13 +102,19 @@ class SyncProgress {
   }
 }
 
-/// Nội dung thanh tiến trình: "tên bước … 40%" + thanh ngang. Tách riêng để test vẽ được.
+/// Nội dung thanh tiến trình: hình động (nếu có) + "tên bước … 40%" + thanh ngang. Tách riêng để test vẽ được.
 class SyncProgressBar extends StatelessWidget {
-  const SyncProgressBar({super.key, required this.done, required this.total, required this.label});
+  const SyncProgressBar({super.key, required this.done, required this.total, required this.label, this.animation});
+
+  /// Kích thước ô hình động.
+  static const animationSize = 96.0;
 
   final int done;
   final int total;
   final String label;
+
+  /// Đường dẫn asset Lottie vẽ phía trên chữ; `null` = không có. Nạp lỗi ⇒ bỏ hình, thanh vẫn hiện như cũ.
+  final String? animation;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +124,16 @@ class SyncProgressBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (animation != null)
+          Center(
+            child: Lottie.asset(
+              animation!,
+              width: animationSize,
+              height: animationSize,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
         Row(
           children: [
             const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
