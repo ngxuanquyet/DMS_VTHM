@@ -1316,7 +1316,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     try {
       final detail = await ref.read(getCustomerVisitHistoryDetailUseCaseProvider).call(customerId, state.visitId);
       if (!mounted) return;
-      // Chi tiết lượt chưa mang mã cấu hình ⇒ so mã biểu mẫu: hai cấu hình cùng một biểu mẫu trong một lượt thì mở phiếu nộp sau.
+      // Máy chủ giữ MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mã biểu mẫu + loại khảo sát là đúng phiếu.
       final form = detail.forms.lastWhere((f) => f.formId == item.formId && (f.kind ?? 'survey') == 'survey', orElse: () => const VisitHistoryFormEntity(id: 0, formId: 0, formName: ''));
       final opened = form.id > 0 &&
           await MarketFormViewScreen.openSubmitted(

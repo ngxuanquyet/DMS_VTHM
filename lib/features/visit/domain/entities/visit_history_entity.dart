@@ -162,6 +162,10 @@ class VisitHistoryFormEntity {
   final Map<String, dynamic>? answerLabels; // id -> "Tên (mã)"
   final Map<String, dynamic>? answerPhotos; // token -> relative path
 
+  /// Hiện trạng điểm bán NGAY SAU khi áp phiếu (ô ma trận «Cập nhật hiện trạng điểm bán»: mã ô hồ sơ → giá trị) — số hiện
+  /// trạng cho ô không sửa khi xem lại phiếu; `null` khi phiếu không cập nhật hiện trạng / máy chủ cũ.
+  final Map<String, dynamic>? outletData;
+
   const VisitHistoryFormEntity({
     required this.id,
     required this.formId,
@@ -172,6 +176,7 @@ class VisitHistoryFormEntity {
     this.formSchemaSnapshot,
     this.answerLabels,
     this.answerPhotos,
+    this.outletData,
   });
 
   factory VisitHistoryFormEntity.fromJson(Map<String, dynamic> json) {
@@ -193,6 +198,7 @@ class VisitHistoryFormEntity {
       answerPhotos: json['answer_photos'] is Map<String, dynamic>
           ? Map<String, dynamic>.from(json['answer_photos'] as Map)
           : null,
+      outletData: json['outlet_data'] is Map ? Map<String, dynamic>.from(json['outlet_data'] as Map) : null,
     );
   }
 }

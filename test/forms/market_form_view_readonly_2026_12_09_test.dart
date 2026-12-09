@@ -6,6 +6,7 @@ import 'package:vthm_dms/core/database/app_database.dart';
 import 'package:vthm_dms/features/forms/domain/entities/market_form_entity.dart';
 import 'package:vthm_dms/features/forms/presentation/screens/market_form_view_screen.dart';
 import 'package:vthm_dms/features/forms/presentation/widgets/dynamic_renderer/market_form_renderer.dart';
+import 'package:vthm_dms/features/visit/domain/entities/visit_history_entity.dart';
 
 /// «Xem phiếu» đã nộp (chốt 09/12/2026): form như lúc điền, các ô đã điền, KHÔNG sửa được.
 void main() {
@@ -138,6 +139,93 @@ void main() {
     );
     final out = MarketFormViewScreen.withAnsweredOptions(const [khac], const {'nhom': 'Đại lý cấp 2'});
     expect(identical(out.single, khac), isTrue);
+  });
+
+  test('phiếu chờ gửi: lựa chọn đã gỡ của ô chọn con trong nhóm lặp được thêm lại (giá trị từ mọi dòng)', () {
+    const nhom = MarketFormBlockEntity(
+      ref: 'lien_he',
+      type: 'group',
+      required: false,
+      resolved: MarketFormResolvedEntity(
+        code: 'lien_he',
+        label: 'Liên hệ',
+        inputType: 'group_table',
+        groupItems: [
+          {
+            'ref': 'vai',
+            'required': false,
+            'resolved': {
+              'code': 'vai',
+              'label': 'Vai',
+              'input_type': 'select',
+              'config': {
+                'options': [
+                  {'value': 'cs', 'label': 'Chủ shop'},
+                ],
+              },
+            },
+          },
+          {
+            'ref': 'ten',
+            'required': false,
+            'resolved': {'code': 'ten', 'label': 'Tên', 'input_type': 'text', 'config': {}},
+          },
+        ],
+      ),
+    );
+    final out = MarketFormViewScreen.withAnsweredOptions(const [nhom], const {
+      'lien_he': [
+        {'vai': 'cs', 'ten': 'A'},
+        {'vai': 'nv', 'ten': 'B'},
+      ],
+    }).single;
+    final vai = (out.resolved.groupItems.first as Map)['resolved']['config']['options'] as List;
+    expect(vai.map((o) => o['value']), ['cs', 'nv']);
+    expect(out.resolved.repeatGroup.columns.first.options.map((o) => o.value), ['cs', 'nv']);
+    expect(identical(MarketFormViewScreen.withAnsweredOptions(const [nhom], const {'lien_he': [{'vai': 'cs'}]}).single, nhom), isTrue);
+  });
+
+  test('nhóm lặp: ô con cho nhập «Khác…» — chữ gõ tay thêm thành lựa chọn (nhóm khoá không hiện «Khác…»)', () {
+    const nhom = MarketFormBlockEntity(
+      ref: 'g',
+      type: 'group',
+      required: false,
+      resolved: MarketFormResolvedEntity(code: 'g', label: 'G', inputType: 'group_table', groupItems: [
+        {
+          'ref': 'vai',
+          'required': false,
+          'resolved': {
+            'code': 'vai',
+            'label': 'Vai',
+            'input_type': 'select',
+            'config': {
+              'allow_other': true,
+              'options': [
+                {'value': 'cs', 'label': 'Chủ shop'},
+              ],
+            },
+          },
+        },
+      ]),
+    );
+    final out = MarketFormViewScreen.withAnsweredOptions(const [nhom], const {
+      'g': [
+        {'vai': 'Quản lý kho'},
+      ],
+    }).single;
+    expect(out.resolved.repeatGroup.columns.first.options.map((o) => o.value), ['cs', 'Quản lý kho']);
+  });
+
+  test('chi tiết lượt: đọc outlet_data (hiện trạng lúc nộp)', () {
+    final f = VisitHistoryFormEntity.fromJson({
+      'id': 1,
+      'form_id': 2,
+      'outlet_data': {
+        'ma_tran': {'counts': {}},
+      },
+    });
+    expect(f.outletData?.keys, ['ma_tran']);
+    expect(VisitHistoryFormEntity.fromJson({'id': 1, 'form_id': 2, 'outlet_data': null}).outletData, isNull);
   });
 
   test('phiếu chờ gửi: tìm đúng dòng theo lượt + cấu hình, ghép ảnh trong máy vào ô ảnh', () {

@@ -103,6 +103,10 @@ class MarketFormRenderer extends StatefulWidget {
   /// hiển thị (tính theo ngữ cảnh lúc xem, có thể thiếu) cho là ẩn.
   final bool readOnly;
 
+  /// Chế độ xem: tên LÚC NỘP của điểm bán đã chọn ở ô `ref_customer` (`answer_labels` của chi tiết lượt, id → «Tên (mã)») —
+  /// điểm ngoài danh sách tuyến hôm nay vẫn hiện tên thay «Điểm bán #id».
+  final Map<String, dynamic> answerLabels;
+
   const MarketFormRenderer({
     super.key,
     required this.blocks,
@@ -121,6 +125,7 @@ class MarketFormRenderer extends StatefulWidget {
     this.suggestions = const {},
     this.onSuggestionSelected,
     this.readOnly = false,
+    this.answerLabels = const {},
   });
 
   @override
@@ -758,7 +763,11 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   /// ô vị trí.
   Widget _lockForView(MarketFormBlockEntity block, Widget child) {
     if (!widget.readOnly) return child;
-    const tuKhoa = {'image', 'file', 'display_matrix', 'text', 'textarea', 'phone', 'number', 'location', 'address', 'dia_chi', 'gps'};
+    // Nhóm lặp giữ chặn chạm: ô con không có ảnh để phóng, mỗi loại ô con tự giữ `isReadOnly` là thêm chỗ có thể sót.
+    const tuKhoa = {
+      'image', 'file', 'display_matrix', 'text', 'textarea', 'phone', 'number', 'currency', 'location', 'address', 'dia_chi',
+      'gps',
+    };
     if (tuKhoa.contains(block.resolved.inputType.toLowerCase())) return child;
     return IgnorePointer(child: ExcludeFocus(child: child));
   }
@@ -1295,6 +1304,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           isRequired: _req(block),
           initialValue: _answers[block.resolved.code] as num?,
           errorText: _errors[block.resolved.code],
+          readOnly: widget.readOnly,
           onChanged: (val) => _updateValue(block.resolved.code, val),
         );
       case 'boolean':
@@ -1356,7 +1366,9 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               ? selectedId
               : selectedId ?? (widget.lockCustomer ? widget.defaultCustomerId : null),
           errorText: _errors[block.resolved.code],
-          defaultCustomerName: laDiemCuaLuot ? widget.defaultCustomerName : null,
+          defaultCustomerName: laDiemCuaLuot
+              ? widget.defaultCustomerName
+              : widget.answerLabels['$selectedId']?.toString(),
           defaultCustomerCode: laDiemCuaLuot ? widget.defaultCustomerCode : null,
           defaultCustomerAddress: laDiemCuaLuot ? widget.defaultCustomerAddress : null,
           isReadOnly: widget.lockCustomer || widget.readOnly,
@@ -1917,7 +1929,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
                 child: Text(ChoiceOther.label),
               ),
           ],
-          hintText: 'Chọn một giá trị...',
+          hintText: widget.readOnly ? '—' : 'Chọn một giá trị...',
           errorText: _errors[code],
           onChanged: (val) {
             if (val == ChoiceOther.key) {
@@ -1979,7 +1991,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         _buildLabel(block, isDark),
         const SizedBox(height: kFormLabelGap),
         FormTapField(
-          text: current ?? 'Chưa chọn ngày',
+          text: current ?? (widget.readOnly ? '—' : 'Chưa chọn ngày'),
           hasValue: current != null,
           errorText: _errors[code],
           suffixIcon: const Icon(Icons.calendar_today_rounded, size: 20),

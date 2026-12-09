@@ -55,6 +55,9 @@ class CurrencyFieldWidget extends StatefulWidget {
   /// Bắt buộc HIỆU LỰC (cờ khối hoặc `required_if` đang đúng — #25067); vắng = theo cờ khối.
   final bool? isRequired;
 
+  /// Chỉ xem (màn «Xem phiếu»): ô không gõ được, ô trống hiện «—» thay lời mời nhập.
+  final bool readOnly;
+
   const CurrencyFieldWidget({
     super.key,
     required this.block,
@@ -62,6 +65,7 @@ class CurrencyFieldWidget extends StatefulWidget {
     required this.onChanged,
     this.errorText,
     this.isRequired,
+    this.readOnly = false,
   });
 
   @override
@@ -161,6 +165,7 @@ class _CurrencyFieldWidgetState extends State<CurrencyFieldWidget> {
         const SizedBox(height: 8),
         TextFormField(
           controller: _controller,
+          readOnly: widget.readOnly,
           keyboardType: TextInputType.number,
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
@@ -170,7 +175,7 @@ class _CurrencyFieldWidgetState extends State<CurrencyFieldWidget> {
             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
           ).copyWith(fontWeight: FontWeight.w600),
           decoration: InputDecoration(
-            hintText: 'Nhập số tiền...',
+            hintText: widget.readOnly ? '—' : 'Nhập số tiền...',
             hintStyle: AppTypography.bodyMedium(
               color: isDark ? AppColors.darkOutline : AppColors.outlineVariant,
             ),

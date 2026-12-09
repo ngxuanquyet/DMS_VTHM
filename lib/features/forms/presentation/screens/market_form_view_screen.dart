@@ -37,6 +37,9 @@ class MarketFormViewScreen extends StatelessWidget {
   /// Điểm bán của lượt (ô điểm bán không có câu trả lời thì hiện điểm bán này).
   final int? customerId;
 
+  /// Tên lúc nộp của điểm bán đã chọn ở ô điểm bán (id → «Tên (mã)», `answer_labels` của chi tiết lượt).
+  final Map<String, dynamic> answerLabels;
+
   final bool isSurvey;
 
   const MarketFormViewScreen({
@@ -49,6 +52,7 @@ class MarketFormViewScreen extends StatelessWidget {
     this.customerData = const {},
     this.dealerName,
     this.customerId,
+    this.answerLabels = const {},
     this.isSurvey = true,
   });
 
@@ -73,9 +77,11 @@ class MarketFormViewScreen extends StatelessWidget {
         blocks: blocks,
         answers: form.answers,
         customerContext: customerContext,
-        customerData: customerData,
+        // Số hiện trạng LÚC NỘP của máy chủ (ô ma trận «cập nhật hiện trạng»); thiếu ⇒ hồ sơ nơi gọi đưa (hiện tại).
+        customerData: {...customerData, ...?form.outletData},
         dealerName: dealerName,
         customerId: customerId,
+        answerLabels: form.answerLabels ?? const {},
         isSurvey: form.kind != 'collect',
       ),
     ));
@@ -101,50 +107,97 @@ class MarketFormViewScreen extends StatelessWidget {
   }
 
   /// Phiếu chờ gửi vẽ bằng cấu hình ĐANG có trên máy: lựa chọn admin đã gỡ SAU lúc nộp vẫn là câu trả lời sẽ gửi đi ⇒ thêm lại
-  /// thành lựa chọn (nhãn = giá trị) để ô chọn hiện đúng, không trống.
+  /// thành lựa chọn (nhãn = giá trị) để ô chọn hiện đúng, không trống — cả ô chọn con của nhóm lặp (giá trị từ mọi dòng). Ô
+  /// ngoài nhóm cho nhập «Khác…» bỏ qua: giá trị ngoài danh sách là chữ người dùng gõ, renderer tự chọn «Khác…» + điền chữ. Ô
+  /// con của nhóm thì KHÔNG bỏ qua: nhóm khoá không hiện «Khác…» (`RepeatGroupFieldWidget`) ⇒ chữ gõ tay cũng thêm thành lựa chọn.
   static List<MarketFormBlockEntity> withAnsweredOptions(
     List<MarketFormBlockEntity> blocks,
     Map<String, dynamic> answers,
-  ) {
-    const chon = {'select', 'radio', 'multiselect', 'checkbox'};
-    return [
-      for (final b in blocks)
-        // Ô cho nhập «Khác…»: giá trị ngoài danh sách là chữ người dùng gõ — renderer tự chọn «Khác…» + điền chữ, không thêm lại.
-        if (!chon.contains(b.resolved.inputType.toLowerCase()) || b.resolved.allowOther)
-          b
-        else
-          () {
-            final v = answers[b.resolved.code];
-            final daCo = {for (final o in b.resolved.options) o.value};
-            final thieu = [
-              for (final x in (v is List ? v : [v]))
-                if (x != null && '$x'.trim().isNotEmpty && !daCo.contains('$x')) '$x',
-            ];
-            if (thieu.isEmpty) return b;
-            final r = b.resolved;
-            return MarketFormBlockEntity(
-              ref: b.ref,
-              type: b.type,
-              required: b.required,
-              colSpan: b.colSpan,
-              showIf: b.showIf,
-              requiredIf: b.requiredIf,
-              hiddenOnApp: b.hiddenOnApp,
-              resolved: MarketFormResolvedEntity(
-                code: r.code,
-                label: r.label,
-                inputType: r.inputType,
-                config: r.config,
-                description: r.description,
-                options: [...r.options, for (final x in thieu) MarketFormOptionEntity(value: x, label: x)],
-                validation: r.validation,
-                maxFiles: r.maxFiles,
-                minFiles: r.minFiles,
-                groupItems: r.groupItems,
-              ),
-            );
-          }(),
+  ) =>
+      [
+        for (final b in blocks)
+          if (b.resolved.isRepeatGroup)
+            _withGroupOptions(b, answers[b.resolved.code])
+          else if (_laOChon(b.resolved.inputType) && !b.resolved.allowOther)
+            () {
+              final thieu = _giaTriThieu([answers[b.resolved.code]], b.resolved.options.map((o) => o.value));
+              return thieu.isEmpty
+                  ? b
+                  : _copy(b, options: [...b.resolved.options, for (final x in thieu) MarketFormOptionEntity(value: x, label: x)]);
+            }()
+          else
+            b,
+      ];
+
+  static bool _laOChon(String inputType) => const {'select', 'radio', 'multiselect', 'checkbox'}.contains(inputType.toLowerCase());
+
+  /// Giá trị (đơn hoặc danh sách) trong [values] không có trong [options].
+  static List<String> _giaTriThieu(Iterable<dynamic> values, Iterable<dynamic> options) {
+    final daCo = {for (final o in options) '$o'};
+    final out = <String>[];
+    for (final v in values) {
+      for (final x in (v is List ? v : [v])) {
+        if (x != null && '$x'.trim().isNotEmpty && !daCo.contains('$x') && !out.contains('$x')) out.add('$x');
+      }
+    }
+    return out;
+  }
+
+  /// Ô con của nhóm lặp (`{ref, required, resolved: {code, input_type, config: {options, allow_other}}}`).
+  static MarketFormBlockEntity _withGroupOptions(MarketFormBlockEntity b, dynamic rows) {
+    if (rows is! List || rows.isEmpty) return b;
+    var doi = false;
+    final items = [
+      for (final it in b.resolved.groupItems)
+        () {
+          final r = it is Map && it['resolved'] is Map ? it['resolved'] as Map : null;
+          final cfg = r?['config'] is Map ? r!['config'] as Map : null;
+          if (r == null || cfg == null || !_laOChon('${r['input_type']}')) return it;
+          final opts = cfg['options'] is List ? cfg['options'] as List : const [];
+          final thieu = _giaTriThieu(
+            [for (final row in rows) if (row is Map) row[r['code']]],
+            opts.map((o) => o is Map ? o['value'] : o),
+          );
+          if (thieu.isEmpty) return it;
+          doi = true;
+          return {
+            ...Map<String, dynamic>.from(it as Map),
+            'resolved': {
+              ...Map<String, dynamic>.from(r),
+              'config': {
+                ...Map<String, dynamic>.from(cfg),
+                'options': [...opts, for (final x in thieu) {'value': x, 'label': x}],
+              },
+            },
+          };
+        }(),
     ];
+    return doi ? _copy(b, groupItems: items) : b;
+  }
+
+  static MarketFormBlockEntity _copy(MarketFormBlockEntity b, {List<MarketFormOptionEntity>? options, List<dynamic>? groupItems}) {
+    final r = b.resolved;
+    return MarketFormBlockEntity(
+      ref: b.ref,
+      type: b.type,
+      required: b.required,
+      colSpan: b.colSpan,
+      showIf: b.showIf,
+      requiredIf: b.requiredIf,
+      hiddenOnApp: b.hiddenOnApp,
+      resolved: MarketFormResolvedEntity(
+        code: r.code,
+        label: r.label,
+        inputType: r.inputType,
+        config: r.config,
+        description: r.description,
+        options: options ?? r.options,
+        validation: r.validation,
+        maxFiles: r.maxFiles,
+        minFiles: r.minFiles,
+        groupItems: groupItems ?? r.groupItems,
+      ),
+    );
   }
 
   /// Dòng hàng đợi của phiếu cấu hình [configId] trong lượt [visitClientUuid] (mới nhất trước), hoặc `null`.
@@ -192,6 +245,7 @@ class MarketFormViewScreen extends StatelessWidget {
               defaultCustomerId: customerId,
               defaultCustomerName: dealerName,
               lockCustomer: customerId != null,
+              answerLabels: answerLabels,
               readOnly: true,
             ),
             const SizedBox(height: 24),
