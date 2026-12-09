@@ -93,6 +93,7 @@ flutter:
     - assets/images/
     - assets/animations/
     - assets/animation_when_sync/
+    - assets/animation_splash/
     - shorebird.yaml
 
   # An image asset can refer to one or more resolution-specific "variants", see

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lottie/lottie.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/network/connectivity_provider.dart';
@@ -128,132 +129,145 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.surfaceBright,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const Spacer(flex: 3),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Tuyết rơi phủ toàn màn, nằm DƯỚI logo + chữ. File hỏng/thiếu ⇒ bỏ qua, splash vẫn như cũ.
+          IgnorePointer(
+            child: Lottie.asset(
+              AppAssets.splashSnowFall,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                const Spacer(flex: 3),
 
-            // Brand Identity Section
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Brand Logo
-                    SvgPicture.asset(
-                      AppAssets.logo,
-                      width: 120,
-                      height: 120,
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Primary Brand Name
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        AppConstants.appName.toUpperCase(),
-                        maxLines: 1,
-                        style: AppTypography.displayLarge(
-                          color: AppColors.primary,
-                        ).copyWith(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2.0,
+                // Brand Identity Section
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Brand Logo
+                        SvgPicture.asset(
+                          AppAssets.logo,
+                          width: 120,
+                          height: 120,
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
+                        const SizedBox(height: 18),
 
-                    // Subtitle
-                    Text(
-                      'VTHM GROUP',
-                      style: AppTypography.labelSmall(
-                        color: AppColors.onSurfaceVariant,
-                      ).copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.8,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const Spacer(flex: 3),
-
-            // Brand Tagline
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                'Đi để đồng hành — giúp mỗi đối tác tự tin ra quyết định tốt nhất '
-                'của chính họ, và mỗi quyết định ấy xây thêm một viên gạch cho '
-                'thịnh vượng chung',
-                textAlign: TextAlign.center,
-                style: AppTypography.labelSmall(
-                  color: AppColors.onSurfaceVariant,
-                ).copyWith(
-                  fontSize: 13,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w500,
-                  height: 1.5,
-                ),
-              ),
-            ),
-
-            // Bottom Progress & Version Section
-            Padding(
-              padding: const EdgeInsets.fromLTRB(48, 24, 48, 36),
-              child: Column(
-                children: [
-                  // Animated Progress Bar (width: 220px, height: 5px)
-                  Container(
-                    width: 220,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE0E3E0),
-                      borderRadius: AppRadius.roundedFull,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: AnimatedBuilder(
-                      animation: _progressAnimation,
-                      builder: (context, child) {
-                        return Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: _progressAnimation.value.clamp(0.0, 1.0),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    AppColors.primaryContainer,
-                                    AppColors.primary,
-                                  ],
-                                ),
-                                borderRadius: AppRadius.roundedFull,
-                              ),
+                        // Primary Brand Name
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            AppConstants.appName.toUpperCase(),
+                            maxLines: 1,
+                            style: AppTypography.displayLarge(
+                              color: AppColors.primary,
+                            ).copyWith(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 2.0,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 14),
+                        ),
+                        const SizedBox(height: 4),
 
-                  // Version Text
-                  Text(
-                    AppConstants.appVersionSimple,
-                    style: AppTypography.labelSmall(color: AppColors.outline).copyWith(
-                      letterSpacing: 0.8,
-                      fontWeight: FontWeight.w500,
+                        // Subtitle
+                        Text(
+                          'VTHM GROUP',
+                          style: AppTypography.labelSmall(
+                            color: AppColors.onSurfaceVariant,
+                          ).copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.8,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+
+                const Spacer(flex: 3),
+
+                // Brand Tagline
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Text(
+                    'Đi để đồng hành — giúp mỗi đối tác tự tin ra quyết định tốt nhất '
+                    'của chính họ, và mỗi quyết định ấy xây thêm một viên gạch cho '
+                    'thịnh vượng chung',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.labelSmall(
+                      color: AppColors.onSurfaceVariant,
+                    ).copyWith(
+                      fontSize: 13,
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w500,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+
+                // Bottom Progress & Version Section
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 24, 48, 36),
+                  child: Column(
+                    children: [
+                      // Animated Progress Bar (width: 220px, height: 5px)
+                      Container(
+                        width: 220,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0E3E0),
+                          borderRadius: AppRadius.roundedFull,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: AnimatedBuilder(
+                          animation: _progressAnimation,
+                          builder: (context, child) {
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: _progressAnimation.value.clamp(0.0, 1.0),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        AppColors.primaryContainer,
+                                        AppColors.primary,
+                                      ],
+                                    ),
+                                    borderRadius: AppRadius.roundedFull,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Version Text
+                      Text(
+                        AppConstants.appVersionSimple,
+                        style: AppTypography.labelSmall(color: AppColors.outline).copyWith(
+                          letterSpacing: 0.8,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
