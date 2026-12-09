@@ -30,13 +30,16 @@ import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/rules/geofence_rule_helper.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
 import '../../../../core/utils/photo_temp_files.dart';
-import '../../../visit/presentation/widgets/visit_history_detail_sheet.dart';
+import '../../../visit/domain/entities/visit_history_entity.dart';
+import '../../../visit/domain/usecases/visit_usecases.dart';
+import '../../../../core/database/database_provider.dart';
 import '../widgets/active_visit_blocking_dialog.dart';
 import '../widgets/checkin_distance_warning_dialog.dart';
 import '../widgets/checkout_confirmation_dialog.dart';
 import '../widgets/checkout_success_dialog.dart';
 import '../widgets/visit_exit_options_dialog.dart';
 import '../../../forms/presentation/screens/market_form_fill_screen.dart';
+import '../../../forms/presentation/screens/market_form_view_screen.dart';
 import '../../../forms/domain/entities/market_form_entity.dart';
 import '../../../forms/presentation/widgets/market_form_card.dart';
 import '../../../customer/domain/entities/customer_entity.dart';
@@ -1275,6 +1278,68 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
   }
 
+  /// «Xem phiếu» của phiếu khảo sát đã nộp trong lượt: mở form KHOÁ với các ô đã điền ([MarketFormViewScreen]). Phiếu còn
+  /// trong hàng đợi (nộp lúc mất mạng / chưa gửi xong) ⇒ đọc từ máy, khuôn = cấu hình đang có; đã lên máy chủ ⇒ lấy từ chi
+  /// tiết lượt (`/dms/outlets/{id}/visit-history/{visitId}`, nhân viên thị trường được gọi) kèm ảnh chụp schema lúc nộp.
+  Future<void> _openSubmittedSurvey(
+    MarketFormConfigEntity item,
+    CheckInState state,
+    CheckInViewModel vm, {
+    required int customerId,
+    required String dealerName,
+    required Map<String, dynamic> customerContext,
+    required Map<String, dynamic> customerData,
+  }) async {
+    final entries = await ref.read(appDatabaseProvider).getFormSubmissionEntries();
+    final queued = MarketFormViewScreen.findQueued(entries, vm.sessionClientUuid, item.configId);
+    if (!mounted) return;
+    if (queued != null && queued.state != 'done') {
+      final queuedAnswers = MarketFormViewScreen.queuedAnswers(queued);
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => MarketFormViewScreen(
+          title: item.name,
+          subtitle: queued.state == 'dead' ? 'Gửi lên máy chủ bị lỗi' : 'Đang chờ gửi lên máy chủ',
+          blocks: MarketFormViewScreen.withAnsweredOptions(item.schema.blocks, queuedAnswers),
+          answers: queuedAnswers,
+          customerContext: customerContext,
+          customerData: customerData,
+          dealerName: dealerName,
+          customerId: customerId == 0 ? null : customerId,
+        ),
+      ));
+      return;
+    }
+    if (state.visitId <= 0 || customerId <= 0) {
+      AppSnackBar.showError(context, 'Chưa xem được phiếu — phiếu đang chờ đồng bộ, thử lại sau khi gửi xong.');
+      return;
+    }
+    try {
+      final detail = await ref.read(getCustomerVisitHistoryDetailUseCaseProvider).call(customerId, state.visitId);
+      if (!mounted) return;
+      // Chi tiết lượt chưa mang mã cấu hình ⇒ so mã biểu mẫu: hai cấu hình cùng một biểu mẫu trong một lượt thì mở phiếu nộp sau.
+      final form = detail.forms.lastWhere((f) => f.formId == item.formId && (f.kind ?? 'survey') == 'survey', orElse: () => const VisitHistoryFormEntity(id: 0, formId: 0, formName: ''));
+      final opened = form.id > 0 &&
+          await MarketFormViewScreen.openSubmitted(
+            context,
+            form,
+            dealerName: dealerName,
+            customerId: customerId,
+            customerContext: customerContext,
+            customerData: customerData,
+          );
+      if (!opened && mounted) {
+        AppSnackBar.showError(
+          context,
+          form.id > 0
+              ? 'Phiếu này không còn khuôn biểu mẫu lúc nộp — xem câu trả lời ở Lịch sử viếng thăm.'
+              : 'Không tìm thấy nội dung phiếu đã nộp trên máy chủ.',
+        );
+      }
+    } catch (_) {
+      if (mounted) AppSnackBar.showError(context, 'Không tải được phiếu — kiểm tra kết nối mạng rồi thử lại.');
+    }
+  }
+
   void _openSurveyFormsSheet(BuildContext context, CheckInState state, CheckInViewModel vm) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surveys = state.surveyForms;
@@ -1309,17 +1374,18 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
     Future<void> openForm(MarketFormConfigEntity item) async {
       // Máy chủ chỉ nhận MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mở lại để nộp lần hai chỉ
-      // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF: bấm 9 lần, 05/12/2026). Đã nộp thì XEM phiếu (chỉ đọc) qua chi tiết lượt —
-      // cửa `/dms/outlets/{id}/visit-history/{visitId}` nhân viên thị trường được gọi, trả cả lượt đang mở kèm biểu mẫu đã nộp.
+      // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF, 05/12/2026). Đã nộp thì XEM phiếu: form khoá với các ô đã điền (chốt
+      // 09/12/2026, thay mở cả chi tiết lượt).
       if (state.submittedSurveyConfigIds.contains(item.configId)) {
-        if (state.visitId > 0 && customerId > 0) {
-          await showVisitHistoryDetailSheet(context, customerId: customerId, visitId: state.visitId);
-        } else {
-          // Lượt / điểm bán tạo ngoại tuyến chưa có mã máy chủ ⇒ phiếu còn trong hàng đợi, chưa có gì để xem trên máy chủ.
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Phiếu đã nộp, đang chờ gửi lên máy chủ — xem lại được sau khi đồng bộ.')),
-          );
-        }
+        await _openSubmittedSurvey(
+          item,
+          state,
+          vm,
+          customerId: customerId,
+          dealerName: dealerName,
+          customerContext: customerContext,
+          customerData: customer?.dynamicFields ?? const {},
+        );
         return;
       }
       final result = await context.push<bool>(

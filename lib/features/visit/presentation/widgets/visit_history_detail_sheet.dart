@@ -4,6 +4,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/dynamic_form/formula_evaluator.dart';
 import '../../../../core/widgets/app_fullscreen_image_viewer.dart';
 import '../../../forms/data/models/market_form_model.dart';
+import '../../../forms/presentation/screens/market_form_view_screen.dart';
 import '../../domain/entities/visit_history_entity.dart';
 import '../../domain/usecases/visit_usecases.dart';
 import 'visit_kind_badge.dart';
@@ -764,6 +765,29 @@ class _VisitHistoryDetailSheetState
 
           // Render các câu hỏi và câu trả lời
           ..._buildAnswersList(form, isDark),
+
+          // Xem lại ĐÚNG form như lúc điền, các ô khoá (chốt 09/12/2026) — cần ảnh chụp schema lúc nộp.
+          if (form.formSchemaSnapshot != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.visibility_outlined, size: 18),
+                label: const Text('Xem phiếu'),
+                onPressed: () async {
+                  final opened = await MarketFormViewScreen.openSubmitted(
+                    context,
+                    form,
+                    customerId: widget.customerId > 0 ? widget.customerId : null,
+                    dealerName: _detail?.item.customerName,
+                  );
+                  if (!opened && mounted) {
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      const SnackBar(content: Text('Phiếu này không còn khuôn biểu mẫu lúc nộp — xem câu trả lời ở danh sách trên.')),
+                    );
+                  }
+                },
+              ),
+            ),
         ],
       ),
     );

@@ -98,6 +98,11 @@ class MarketFormRenderer extends StatefulWidget {
   /// Người dùng CHẠM một gợi ý của ô [code] (không phải gõ tay trùng chữ) — màn chứa tự điền cả phiếu theo phiếu cũ.
   final void Function(String code, String value)? onSuggestionSelected;
 
+  /// XEM phiếu đã nộp (chốt 09/12/2026): vẽ đúng form như lúc điền với câu trả lời [initialAnswers], mọi ô KHOÁ — không gõ,
+  /// không chọn, không chụp / xoá ảnh (vẫn bấm phóng ảnh, vẫn cuộn bảng ma trận). Ô có câu trả lời luôn hiện dù điều kiện
+  /// hiển thị (tính theo ngữ cảnh lúc xem, có thể thiếu) cho là ẩn.
+  final bool readOnly;
+
   const MarketFormRenderer({
     super.key,
     required this.blocks,
@@ -115,6 +120,7 @@ class MarketFormRenderer extends StatefulWidget {
     this.onUploadPhoto,
     this.suggestions = const {},
     this.onSuggestionSelected,
+    this.readOnly = false,
   });
 
   @override
@@ -334,7 +340,8 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   void initState() {
     super.initState();
     _answers.addAll(widget.initialAnswers);
-    _dropRemovedOptions();
+    // Chế độ xem: hiện ĐÚNG câu trả lời đã nộp — không gỡ lựa chọn admin đã bỏ, không tự điền mặc định / điểm bán.
+    if (!widget.readOnly) _dropRemovedOptions();
 
     // Khởi tạo danh sách ảnh cho các ô ảnh / tệp từ initialAnswers
     for (final block in widget.blocks) {
@@ -410,7 +417,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
     }
 
     // Tự động gán defaultCustomerId cho các ô ref_customer hoặc ô khách hàng
-    if (widget.defaultCustomerId != null) {
+    if (widget.defaultCustomerId != null && !widget.readOnly) {
       for (final block in widget.blocks) {
         if (_isCustomerBlock(block)) {
           final code = block.resolved.code;
@@ -423,7 +430,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       }
     }
 
-    if (widget.lockCustomer) {
+    if (widget.lockCustomer && !widget.readOnly) {
       for (final block in widget.blocks) {
         if (_isCustomerNameBlock(block) && widget.defaultCustomerName != null) {
           final code = block.resolved.code;
@@ -446,7 +453,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
     for (final block in widget.blocks) {
       final cfg = block.resolved.config;
       final code = block.resolved.code;
-      if (code.isEmpty || cfg is! Map || cfg['default'] == null) continue;
+      if (widget.readOnly || code.isEmpty || cfg is! Map || cfg['default'] == null) continue;
       final current = _answers[code];
       final trong =
           current == null ||
@@ -477,6 +484,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       if (other != null) _otherText[block.resolved.code] = other;
     }
 
+    if (widget.readOnly) _headingsForAnswers = _headingsOfAnsweredBlocks();
     _recomputeVisibility();
     _autoDefaults = {
       for (final e in _answers.entries)
@@ -710,7 +718,49 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   bool _isBlockVisible(MarketFormBlockEntity block) {
     final code = block.resolved.code;
     final ref = block.ref;
+    if (widget.readOnly && (_coGiaTri(_answers[code]) || _headingsForAnswers.contains(code))) return true;
     return _visibilityMap[code] ?? _visibilityMap[ref] ?? true;
+  }
+
+  /// Chế độ xem: tiêu đề (cấp 1 và cấp 2) đứng trên một ô có câu trả lời — ô đó hiện thì tiêu đề của nó cũng hiện, không thì ô
+  /// rơi vào thẻ của mục trước.
+  Set<String> _headingsForAnswers = const {};
+
+  Set<String> _headingsOfAnsweredBlocks() {
+    final out = <String>{};
+    String? muc;
+    String? mucCon;
+    for (final b in widget.blocks) {
+      if (b.resolved.inputType.toLowerCase() == 'heading') {
+        if (DynamicFormField.headingLevelOf({'config': b.resolved.configMap}) == 2) {
+          mucCon = b.resolved.code;
+        } else {
+          muc = b.resolved.code;
+          mucCon = null;
+        }
+      } else if (!b.isPresentation && _coGiaTri(_answers[b.resolved.code])) {
+        if (muc != null) out.add(muc);
+        if (mucCon != null) out.add(mucCon);
+      }
+    }
+    return out;
+  }
+
+  /// Câu trả lời có nội dung (không null / chuỗi trắng / danh sách hay map rỗng).
+  static bool _coGiaTri(dynamic v) =>
+      v != null &&
+      !(v is String && v.trim().isEmpty) &&
+      !(v is Iterable && v.isEmpty) &&
+      !(v is Map && v.isEmpty);
+
+  /// Chế độ xem ([MarketFormRenderer.readOnly]): chặn chạm + focus của ô. Ô tự khoá phần sửa thì để nguyên — ô ảnh / ma trận
+  /// (ẩn nút chụp / xoá, ô số chỉ đọc: còn bấm phóng ảnh, cuộn ngang bảng), ô chữ / số (ô chỉ đọc: còn cuộn đọc hết chữ dài),
+  /// ô vị trí.
+  Widget _lockForView(MarketFormBlockEntity block, Widget child) {
+    if (!widget.readOnly) return child;
+    const tuKhoa = {'image', 'file', 'display_matrix', 'text', 'textarea', 'phone', 'number', 'location', 'address', 'dia_chi', 'gps'};
+    if (tuKhoa.contains(block.resolved.inputType.toLowerCase())) return child;
+    return IgnorePointer(child: ExcludeFocus(child: child));
   }
 
   /// Validate toàn bộ form và trả về câu trả lời đã làm sạch (hoặc null nếu có lỗi)
@@ -987,6 +1037,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   /// Ô gõ chữ / số: nội dung do chính ô giữ (controller theo mã ô / initialValue) ⇒ KHÔNG dựng lại cả biểu mẫu ở mỗi
   /// phím (biểu mẫu là một Column dựng hết mọi ô); chỉ dựng lại khi ẩn/hiện các ô khác thay đổi hoặc cần xoá lỗi đang hiện.
   void _updateTypedValue(String code, dynamic value) {
+    if (widget.readOnly) return; // chế độ xem: câu trả lời đứng yên (ô ẩn vẫn sống ngoài màn hình, có thể tự điền)
     if (value == null || (value is String && value.isEmpty)) {
       _answers.remove(code);
     } else {
@@ -1008,6 +1059,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   }
 
   void _updateValue(String code, dynamic value) {
+    if (widget.readOnly) return; // chế độ xem: câu trả lời đứng yên
     setState(() {
       if (value == null || (value is String && value.isEmpty)) {
         _answers.remove(code);
@@ -1139,7 +1191,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               padding: const EdgeInsets.only(bottom: AppSpacing.stackMd),
               child: KeyedSubtree(
                 key: _blockKeys.putIfAbsent(block.resolved.code, GlobalKey.new),
-                child: _buildBlock(context, block, isDark),
+                child: _lockForView(block, _buildBlock(context, block, isDark)),
               ),
             ),
           ),
@@ -1271,6 +1323,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             type: DynamicFormFieldType.repeatGroup,
             helperText: block.resolved.description,
             isRequired: _req(block),
+            isReadOnly: widget.readOnly,
           ),
           spec: block.resolved.repeatGroup,
           value: _answers[block.resolved.code],
@@ -1285,26 +1338,29 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         return _buildLocationField(block, isDark);
       case 'ref_customer':
         final currentVal = _answers[block.resolved.code];
-        final int? selectedId =
-            (widget.lockCustomer && widget.defaultCustomerId != null)
+        final int? answerId = currentVal is int
+            ? currentVal
+            : (currentVal != null ? int.tryParse(currentVal.toString()) : null);
+        // Chế độ xem: đúng điểm bán ĐÃ NỘP (ô thu thập có thể chọn điểm khác điểm của lượt, hoặc để trống).
+        final int? selectedId = widget.readOnly
+            ? answerId
+            : (widget.lockCustomer && widget.defaultCustomerId != null)
             ? widget.defaultCustomerId
-            : (currentVal is int
-                  ? currentVal
-                  : (currentVal != null
-                        ? int.tryParse(currentVal.toString())
-                        : null));
+            : answerId;
+        // Tên / mã / địa chỉ mặc định là của điểm bán của lượt — chỉ gắn khi ô đang hiện đúng điểm đó.
+        final laDiemCuaLuot = !widget.readOnly || selectedId == widget.defaultCustomerId;
         return RefCustomerFieldWidget(
           block: block,
           isRequired: _req(block),
-          selectedId:
-              selectedId ??
-              (widget.lockCustomer ? widget.defaultCustomerId : null),
+          selectedId: widget.readOnly
+              ? selectedId
+              : selectedId ?? (widget.lockCustomer ? widget.defaultCustomerId : null),
           errorText: _errors[block.resolved.code],
-          defaultCustomerName: widget.defaultCustomerName,
-          defaultCustomerCode: widget.defaultCustomerCode,
-          defaultCustomerAddress: widget.defaultCustomerAddress,
-          isReadOnly: widget.lockCustomer,
-          onChanged: widget.lockCustomer
+          defaultCustomerName: laDiemCuaLuot ? widget.defaultCustomerName : null,
+          defaultCustomerCode: laDiemCuaLuot ? widget.defaultCustomerCode : null,
+          defaultCustomerAddress: laDiemCuaLuot ? widget.defaultCustomerAddress : null,
+          isReadOnly: widget.lockCustomer || widget.readOnly,
+          onChanged: widget.lockCustomer || widget.readOnly
               ? (_) {}
               : (val) => _updateValue(block.resolved.code, val),
         );
@@ -1424,8 +1480,10 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       locMap = {'address': val.trim()};
     }
 
-    // Nếu trường chưa có toạ độ nhưng context điểm bán có toạ độ, tự điền khởi tạo
-    if (locMap != null && locMap['lat'] == null) {
+    // Nếu trường chưa có toạ độ nhưng context điểm bán có toạ độ, tự điền khởi tạo (chế độ xem: hiện đúng câu trả lời)
+    if (widget.readOnly) {
+      // giữ nguyên locMap
+    } else if (locMap != null && locMap['lat'] == null) {
       final custLat = widget.customerContext['lat'];
       final custLng = widget.customerContext['lng'];
       if (custLat != null && custLng != null) {
@@ -1444,16 +1502,20 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       };
     }
 
+    final coDiaChi = (locMap?['address'] ?? '').toString().trim().isNotEmpty;
     return LocationFieldWidget(
       label: block.resolved.label.isNotEmpty ? block.resolved.label : code,
       isRequired: _req(block),
-      isReadOnly: false,
+      isReadOnly: widget.readOnly,
+      // Chế độ xem: phiếu nộp chỉ có toạ độ ⇒ không hiện ô địa chỉ (ô tự dò địa chỉ từ toạ độ, hiện như người dùng đã nhập).
+      showAddressInput: !widget.readOnly || coDiaChi,
       description: block.resolved.description,
       maxLength: block.resolved.validation?.maxLength ?? 500,
       errorText: _errors[code],
       value: locMap,
+      // Chế độ xem: ô tự dò địa chỉ từ toạ độ lúc dựng — không ghi vào câu trả lời.
       onChanged: (newMap) {
-        _updateValue(code, newMap);
+        if (!widget.readOnly) _updateValue(code, newMap);
       },
     );
   }
@@ -1482,7 +1544,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         _isCustomerBlock(block) ||
         _isCustomerNameBlock(block) ||
         _isCustomerCodeBlock(block);
-    final isLocked = widget.lockCustomer && isCustomerField;
+    final isLocked = widget.readOnly || (widget.lockCustomer && isCustomerField);
 
     final code = block.resolved.code;
     final initial = _answers[code]?.toString() ?? '';
@@ -1506,7 +1568,9 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
           ),
           decoration: formFieldDecoration(
-            hintText: isPhone
+            hintText: widget.readOnly
+                ? '—'
+                : isPhone
                 ? 'Nhập số điện thoại...'
                 : 'Nhập ${block.resolved.label.toLowerCase()}...',
             isDark: isDark,
@@ -1681,7 +1745,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   // ==========================================
 
   Widget _buildNumberField(MarketFormBlockEntity block, bool isDark) {
-    final isLocked = widget.lockCustomer && _isCustomerBlock(block);
+    final isLocked = widget.readOnly || (widget.lockCustomer && _isCustomerBlock(block));
     final code = block.resolved.code;
     final initial = _answers[code]?.toString() ?? '';
 
@@ -1699,7 +1763,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
           ),
           decoration: formFieldDecoration(
-            hintText: 'Nhập số...',
+            hintText: widget.readOnly ? '—' : 'Nhập số...',
             isDark: isDark,
             errorText: _errors[code],
           ),
@@ -2013,8 +2077,13 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
                 const SizedBox(height: 12),
               ],
 
+              if (widget.readOnly)
+                ...[
+                  if (entries.isEmpty)
+                    Text('Không có ảnh', style: TextStyle(fontSize: 13, color: isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant)),
+                ]
               // Nút chụp ảnh
-              if (canAddMore)
+              else if (canAddMore)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: isDark
@@ -2114,6 +2183,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       // ma trận; câu trả lời chỉ mang ô đã sửa (chốt 06/11/2026).
       hintCounts: _hintCountsOf(block.resolved.configMap),
       custom: custom,
+      readOnly: widget.readOnly,
       errorText: _errors[code],
       errorKey: _matrixErrorKeys.putIfAbsent(code, GlobalKey.new),
       onChanged: (counts, invalid) {
@@ -2133,8 +2203,8 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           ),
         );
       },
-      // Thêm / bỏ mục gõ tay, xoá hàng / cột: ghép lại câu trả lời rồi lọc ảnh theo cấu hình mới.
-      onCustomChanged: (c, counts, invalid) {
+      // Thêm / bỏ mục gõ tay, xoá hàng / cột: ghép lại câu trả lời rồi lọc ảnh theo cấu hình mới. Chế độ xem: không nút thêm/xoá.
+      onCustomChanged: widget.readOnly ? null : (c, counts, invalid) {
         _matrixInvalid[code] = invalid;
         // Ảnh của cột vừa gỡ bỏ luôn — thêm lại loại cùng tên không hiện lại ảnh cũ, bản nháp không mang ảnh mồ côi.
         final con = {
@@ -2169,6 +2239,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         label:
             'Mã SKU hàng ${DisplayMatrixFieldWidget.ownBrandNames(cfg)} — ${t.name}',
         isRequired: true,
+        readOnly: widget.readOnly,
         value: _matrixSkusOf(block)[t.code] ?? const [],
         onChanged: (list) {
           final cur = _answers[code];
@@ -2463,6 +2534,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         ),
 
         // Nút xoá ảnh
+        if (!widget.readOnly)
         Positioned(
           top: -6,
           right: -6,
