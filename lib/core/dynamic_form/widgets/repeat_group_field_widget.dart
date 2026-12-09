@@ -137,16 +137,9 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
   /// Khoá «Khác…» của ô con: theo `line_id`; dòng thiếu `line_id` (dữ liệu lạ) theo vị trí — không để nhiều dòng dùng chung.
   String _otherKey(int i, String code) => '${_rows[i]['line_id'] ?? '#$i'}|$code';
 
-  /// Dòng mới: `line_id` mới + ô Đúng/Sai con mặc định `false` (nút «Không» sáng sẵn) — GIỮ NGUYÊN hành vi trước 08/12/2026, KHÁC
-  /// ô cấp ngoài (chưa bấm = trống) có chủ đích. Trong nhóm lặp, `false` vẫn mang nghĩa cũ «chưa đụng»: luật bỏ dòng trống của app
-  /// (`pruneEmpty`/`sameRows`) và server (`FormValidator`) coi `false` là trống (dòng chỉ trả lời «Không» bị bỏ — có từ trước), và
-  /// ô bắt buộc qua kiểm nhờ `false` này. Tách «Không» khỏi «chưa trả lời» trong nhóm lặp phải đổi luật bỏ dòng ở CẢ app lẫn server
-  /// cùng lúc — chỉ làm khi app build cũ (tự điền `false` mọi dòng mới) đã hết lưu hành.
-  Map<String, dynamic> _newRow() => {
-        'line_id': RepeatGroupSpec.newLineId(),
-        for (final c in widget.spec.columns)
-          if (c.type == DynamicFormFieldType.boolean) c.code: false,
-      };
+  /// Dòng mới: chỉ `line_id` — ô Đúng/Sai con để TRỐNG như ô cấp ngoài (chưa bấm = chưa trả lời, ô bắt buộc phải bấm; #26680).
+  /// «Không» (`false`) là câu trả lời thật: [RepeatGroupSpec.pruneEmpty]/[RepeatGroupSpec.sameRows] không coi nó là trống.
+  Map<String, dynamic> _newRow() => {'line_id': RepeatGroupSpec.newLineId()};
 
   @override
   Widget build(BuildContext context) {

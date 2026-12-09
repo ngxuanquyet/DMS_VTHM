@@ -110,8 +110,10 @@ void main() {
     expect(RepeatGroupSpec.sameRows([{'line_id': 'a', 'ho_ten': 'A', 'sdt': ''}], [{'line_id': 'a', 'ho_ten': 'A'}]), isTrue);
     expect(RepeatGroupSpec.sameRows(null, const []), isTrue);
     expect(RepeatGroupSpec.sameRows([{'line_id': 'a', 'ho_ten': 'A'}], [{'line_id': 'a', 'ho_ten': 'B'}]), isFalse);
-    expect(RepeatGroupSpec.sameRows([{'line_id': 'a', 'sl': '5', 'co': false}], [{'line_id': 'a', 'sl': 5}]), isTrue,
-        reason: 'số dạng chuỗi vs số, công tắc false = chưa điền');
+    expect(RepeatGroupSpec.sameRows([{'line_id': 'a', 'sl': '5', 'co': null}], [{'line_id': 'a', 'sl': 5}]), isTrue,
+        reason: 'số dạng chuỗi vs số, ô Đúng/Sai null = chưa trả lời');
+    // #26680: «Không» là câu trả lời thật — khác «chưa trả lời».
+    expect(RepeatGroupSpec.sameRows([{'line_id': 'a', 'sl': 5, 'co': false}], [{'line_id': 'a', 'sl': 5}]), isFalse);
 
     final market = RepeatGroupSpec.fromEngineItems(
       (marketBlock['resolved'] as Map)['items'],
@@ -289,10 +291,12 @@ void main() {
       'N, dòng 1: Số ĐT liên hệ tối đa 5 ký tự',
     );
     final rows = [
-      {'line_id': 'a', 'ok': false},
+      {'line_id': 'a', 'ok': null},
       {'line_id': 'b', 'sdt': '091'},
+      {'line_id': 'c', 'ok': false},
     ];
-    expect(spec.pruneEmpty(rows).map((r) => r['line_id']), ['b'], reason: 'dòng chỉ có công tắc "Không" = chưa điền');
+    expect(spec.pruneEmpty(rows).map((r) => r['line_id']), ['b', 'c'],
+        reason: '#26680: ô Đúng/Sai chưa trả lời = trống; dòng chỉ trả lời «Không» vẫn giữ');
     final du = [
       {'line_id': 'b', 'sdt': '091'},
     ];
@@ -346,7 +350,7 @@ void main() {
     expect(key2.currentState!.validate(focusFirstError: false), isTrue);
   });
 
-  testWidgets('thẻ mới: ô có/không mang sẵn false (bắt buộc vẫn qua); gõ ô A rồi ô B không mất chữ ô A', (tester) async {
+  testWidgets('thẻ mới: ô Đúng/Sai để TRỐNG (bắt buộc phải bấm, #26680); gõ ô A rồi ô B không mất chữ ô A', (tester) async {
     final key = GlobalKey<DynamicFormBuilderState>();
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: SingleChildScrollView(child: DynamicFormBuilder(key: key, fields: [nhomDayDu]))),
@@ -357,6 +361,10 @@ void main() {
     final o = find.byType(TextField);
     await tester.enterText(o.at(0), 'Nguyễn Văn A');
     await tester.enterText(o.at(1), '0912');
+    await tester.pumpAndSettle();
+    expect((key.currentState!.getFormData()['nlh'] as List).single['dong_y'], isNull, reason: 'dòng mới không điền sẵn «Không»');
+    expect(key.currentState!.validate(focusFirstError: false), isFalse, reason: 'ô Đúng/Sai bắt buộc chưa bấm ⇒ chặn');
+    await tester.tap(find.text('Không'));
     await tester.pumpAndSettle();
     expect(key.currentState!.validate(focusFirstError: false), isTrue);
     final rows = key.currentState!.getFormData()['nlh'] as List;
@@ -410,7 +418,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thêm Người liên hệ'));
     await tester.pumpAndSettle();
-    // Thẻ chỉ có công tắc "Không" = chưa điền ⇒ dữ liệu gửi đi bỏ thẻ, nội dung trùng "chưa có" đang lưu.
+    // Thẻ chưa điền gì (ô Đúng/Sai chưa bấm) ⇒ dữ liệu gửi đi bỏ thẻ, nội dung trùng "chưa có" đang lưu.
     final data = key.currentState!.getFormData();
     expect(RepeatGroupSpec.sameRows(data['nlh'], null), isTrue);
     expect(key.currentState!.isRepeatGroup('nlh'), isTrue);
@@ -445,7 +453,7 @@ void main() {
             initialData: {
               'nlh': [
                 ...luu,
-                {'line_id': 'moi', 'dong_y': false},
+                {'line_id': 'moi', 'dong_y': null},
               ],
             },
             savedData: {'nlh': luu},

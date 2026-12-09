@@ -149,14 +149,14 @@ class RepeatGroupSpec {
   /// thứ tự của nó) hay tham chiếu danh sách. `null` và `[]` là một. Màn sửa dùng để biết nhóm có đổi không: so tham
   /// chiếu thì mảng chép lại cùng nội dung cũng bị gửi đi và server kiểm lại cả nhóm theo luật mới.
   static bool sameRows(dynamic a, dynamic b) {
-    // Chuẩn hoá giống [pruneEmpty]: ô trống và công tắc `false` = chưa điền; vô hướng so dạng CHỮ đã cắt khoảng trắng (web /
+    // Chuẩn hoá giống [pruneEmpty]: ô trống = chưa điền (ô Đúng/Sai `false` = «Không», là giá trị thật — #26680); vô hướng so dạng CHỮ đã cắt khoảng trắng (web /
     // Excel có thể lưu số dạng chuỗi "5", app giữ số 5). Dòng không còn gì (chỉ `line_id`) bị bỏ.
     dynamic so(dynamic x) => x is List ? x.map(so).toList() : (x is Map ? x : x.toString().trim());
     String chuan(dynamic v) => jsonEncode([
           for (final r in rowsOf(v))
-            if (r.entries.any((e) => e.key != 'line_id' && !isBlank(e.value) && e.value != false))
+            if (r.entries.any((e) => e.key != 'line_id' && !isBlank(e.value)))
               Map.fromEntries(
-                (r.entries.where((e) => !isBlank(e.value) && e.value != false).map((e) => MapEntry(e.key, so(e.value))).toList()
+                (r.entries.where((e) => !isBlank(e.value)).map((e) => MapEntry(e.key, so(e.value))).toList()
                   ..sort((x, y) => x.key.compareTo(y.key))),
               ),
         ]);
@@ -175,17 +175,13 @@ class RepeatGroupSpec {
     return dong.isEmpty ? '—' : dong.join('\n');
   }
 
-  /// Bỏ các dòng KHÔNG điền gì (mọi ô con trống, ô có/không chưa bật) — bấm nhầm "+ Thêm" không thành một đối tượng rỗng
+  /// Bỏ các dòng KHÔNG điền gì (mọi ô con trống, ô Đúng/Sai chưa bấm) — bấm nhầm "+ Thêm" không thành một đối tượng rỗng
   /// lưu lên server. Không bỏ dòng nào ⇒ trả CHÍNH danh sách cũ (màn sửa điểm bán so tham chiếu để biết ô có đổi không).
   List<Map<String, dynamic>> pruneEmpty(List<Map<String, dynamic>> rows) {
     // Không có định nghĩa ô con (nhóm hỏng / schema cũ) ⇒ không biết dòng nào trống — giữ nguyên, đừng xoá sạch dữ liệu.
     if (columns.isEmpty) return rows;
-    final con = rows
-        .where((r) => columns.any((c) {
-              final v = r[c.code];
-              return !isBlank(v) && v != false;
-            }))
-        .toList();
+    // Ô Đúng/Sai `false` = trả lời «Không», KHÔNG phải trống — dòng chỉ trả lời «Không» được giữ (#26680).
+    final con = rows.where((r) => columns.any((c) => !isBlank(r[c.code]))).toList();
     return con.length == rows.length ? rows : con;
   }
 
