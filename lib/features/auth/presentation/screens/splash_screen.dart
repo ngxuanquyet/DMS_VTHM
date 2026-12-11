@@ -9,6 +9,7 @@ import '../../../../core/network/connectivity_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/christmas_hat.dart';
 import '../../../profile/presentation/viewmodels/profile_view_model.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../consent/data/privacy_consent_service.dart';
@@ -152,11 +153,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Brand Logo
-                        SvgPicture.asset(
-                          AppAssets.logo,
-                          width: 120,
-                          height: 120,
+                        // Brand Logo — đội mũ Noel ở góc trên-phải
+                        ChristmasHat(
+                          hatWidth: 62,
+                          anchor: const Offset(74, -14),
+                          child: SvgPicture.asset(
+                            AppAssets.logo,
+                            width: 120,
+                            height: 120,
+                          ),
                         ),
                         const SizedBox(height: 18),
 
