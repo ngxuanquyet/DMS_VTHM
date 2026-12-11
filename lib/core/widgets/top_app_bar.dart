@@ -10,7 +10,6 @@ import '../constants/app_constants.dart';
 import '../localization/language_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
-import 'christmas_hat.dart';
 import 'offline_sync_badge.dart';
 import 'user_avatar.dart';
 
@@ -86,24 +85,20 @@ class VthmTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
           ] else if (showAvatar) ...[
             GestureDetector(
               onTap: () => context.go('/profile'),
-              child: ChristmasHat(
-                hatWidth: 25,
-                anchor: const Offset(17, -4),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant,
-                      width: 1.5,
-                    ),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant,
+                    width: 1.5,
                   ),
-                  child: ClipOval(
-                    child: UserAvatar(
-                      url: avatarUrl,
-                      name: avatarName,
-                    ),
+                ),
+                child: ClipOval(
+                  child: UserAvatar(
+                    url: avatarUrl,
+                    name: avatarName,
                   ),
                 ),
               ),

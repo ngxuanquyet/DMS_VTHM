@@ -28,7 +28,6 @@ import '../../features/travel/presentation/screens/my_travel_screen.dart';
 import '../../features/travel/presentation/screens/travel_leg_detail_screen.dart';
 import '../../features/employee_tracking/presentation/screens/location_access_log_screen.dart';
 import '../widgets/bottom_nav_bar.dart';
-import '../widgets/christmas_overlay.dart';
 import '../widgets/top_app_bar.dart';
 import '../services/route_restoration_service.dart';
 import 'branch_animated_slide_container.dart';
@@ -49,8 +48,7 @@ class MainShellScaffold extends StatelessWidget {
       // Topbar thuộc KHUNG CHUNG của 5 tab, không thuộc từng màn: chuyển tab chỉ nội dung trượt, topbar đứng yên, không vẽ
       // lại (avatar không tải lại) — chủ hệ thống yêu cầu 21/10/2026.
       appBar: const VthmTopAppBar(),
-      // «Merry Christmas» phát 1 lượt ngay trên bottom bar mỗi lần QUAY LẠI tab Trang chủ (nhánh 0); mở app không phát.
-      body: ChristmasOverlay(active: navigationShell.currentIndex == 0, child: navigationShell),
+      body: navigationShell,
       bottomNavigationBar: VthmBottomNavBar(
         currentIndex: navigationShell.currentIndex,
         onTap: (index) {

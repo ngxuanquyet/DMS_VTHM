@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
 
 /// Thanh tiến trình ĐỒNG BỘ 0→100% theo BƯỚC — dùng chung cho mọi nút "Đồng bộ" (Trang chủ, Điểm bán, Tuyến, Biểu mẫu;
 /// chủ hệ thống yêu cầu 10/11/2026). Hiện ở SnackBar nổi: tên bước đang chạy + % + thanh ngang; % tăng khi một bước XONG
@@ -9,30 +8,8 @@ import 'package:lottie/lottie.dart';
 ///
 /// Cách dùng: `final p = SyncProgress.show(context, total: 3);` → mỗi bước `await p.step('Tải điểm bán', () => …)`
 /// (bước bỏ qua theo điều kiện thì `p.skip()`) → `await p.finish()` trước khi hiện thông báo kết quả.
-///
-/// Một con mèo Lottie NGỒI TRÊN MÉP thanh xanh (ngoài khối, không nền) — chọn NGẪU NHIÊN mỗi lần mở thanh, không trùng con
-/// của lần trước (chủ hệ thống yêu cầu + duyệt kiểu 09/12/2026); giữ nguyên tới khi đóng.
 class SyncProgress {
   SyncProgress._(this._messenger, this.total);
-
-  /// Các hình động hiện trên thanh (`assets/animation_when_sync/`).
-  static const animations = [
-    'assets/animation_when_sync/Cat_in_Box.json',
-    'assets/animation_when_sync/Lurking_Cat.json',
-    'assets/animation_when_sync/cat_dance.json',
-    'assets/animation_when_sync/cat_walk.json',
-  ];
-
-  static final _random = math.Random();
-  static String? _lastAnimation;
-
-  /// Chọn ngẫu nhiên một hình động, khác hình của lần trước.
-  @visibleForTesting
-  static String pickAnimation([math.Random? random]) {
-    final r = random ?? _random;
-    final pool = animations.where((a) => a != _lastAnimation).toList();
-    return _lastAnimation = pool[r.nextInt(pool.length)];
-  }
 
   final ScaffoldMessengerState _messenger;
 
@@ -53,17 +30,13 @@ class SyncProgress {
     final messenger = ScaffoldMessenger.of(context);
     final p = SyncProgress._(messenger, math.max(1, total));
     messenger.hideCurrentSnackBar();
-    final animation = pickAnimation();
     final controller = messenger.showSnackBar(
       SnackBar(
         content: ValueListenableBuilder<({int done, String label})>(
           valueListenable: p._state,
-          builder: (_, s, __) => SyncProgressBar(done: s.done, total: p.total, label: s.label, animation: animation),
+          builder: (_, s, __) => SyncProgressBar(done: s.done, total: p.total, label: s.label),
         ),
-        // Nền SnackBar trong suốt: khối xanh do [SyncProgressBar] tự vẽ để mèo ngồi được NGOÀI khối, trên mép.
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        padding: EdgeInsets.zero,
+        backgroundColor: const Color(0xFF0284C7),
         behavior: SnackBarBehavior.floating,
         // Đóng bằng [finish]; trần dài để mạng yếu không làm thanh biến mất giữa chừng.
         duration: const Duration(minutes: 10),
@@ -105,65 +78,18 @@ class SyncProgress {
   }
 }
 
-/// Thanh tiến trình: khối xanh "tên bước … 40%" + thanh ngang, hình động (nếu có) ngồi trên mép trên của khối. Tách riêng để
-/// test vẽ được.
+/// Nội dung thanh tiến trình: "tên bước … 40%" + thanh ngang. Tách riêng để test vẽ được.
 class SyncProgressBar extends StatelessWidget {
-  const SyncProgressBar({super.key, required this.done, required this.total, required this.label, this.animation});
-
-  /// Kích thước hình động.
-  static const animationSize = 120.0;
-
-  /// Phần đáy hình động đè lên mép trên khối xanh (khung Lottie có lề trong suốt ở đáy — không đè thì mèo lơ lửng).
-  static const animationOverlap = 20.0;
-
-  /// Màu khối xanh.
-  static const background = Color(0xFF0284C7);
+  const SyncProgressBar({super.key, required this.done, required this.total, required this.label});
 
   final int done;
   final int total;
   final String label;
 
-  /// Đường dẫn asset Lottie ngồi trên mép khối; `null` = không có. Nạp lỗi ⇒ bỏ hình, thanh vẫn hiện như cũ.
-  final String? animation;
-
   @override
   Widget build(BuildContext context) {
     final value = total <= 0 ? 1.0 : (done / total).clamp(0.0, 1.0);
     final pct = (value * 100).round();
-    final box = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(4),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 3))],
-      ),
-      child: _content(value, pct),
-    );
-    if (animation == null) return box;
-    // Xếp từ DƯỚI lên: khối xanh trước, mèo sau ⇒ mèo vẽ ĐÈ lên mép khối (dịch xuống [animationOverlap]).
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      verticalDirection: VerticalDirection.up,
-      children: [
-        box,
-        Center(
-          child: Transform.translate(
-            offset: const Offset(0, animationOverlap),
-            child: Lottie.asset(
-              animation!,
-              width: animationSize,
-              height: animationSize,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _content(double value, int pct) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
