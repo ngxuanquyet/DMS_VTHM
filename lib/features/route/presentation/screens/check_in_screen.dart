@@ -1340,15 +1340,28 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
   }
 
-  void _openSurveyFormsSheet(BuildContext context, CheckInState state, CheckInViewModel vm) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surveys = state.surveyForms;
-    final customer = state.customer is CustomerEntity ? (state.customer as CustomerEntity) : null;
+  Future<void> _openSurveyFormsSheet(BuildContext context, CheckInState state, CheckInViewModel vm) async {
+    var customer = state.customer is CustomerEntity ? (state.customer as CustomerEntity) : null;
     final customerId = surveyCustomerIdOf(
       customerId: customer?.id,
       visitCustomerId: state.visitEntity?.customerId,
       dealerId: state.checkinData?.dealer.id,
     );
+    // Danh sách trong máy RỖNG ⇒ hỏi lại máy chủ trước khi kết luận «không có biểu mẫu». Lượt #62155 (11/12/2026): máy chủ
+    // trả đủ biểu mẫu (có phiếu bắt buộc) nhưng màn giữ danh sách rỗng, không đường nào tải lại — cổng check-out vẫn đòi
+    // phiếu ⇒ nhân viên kẹt, phải chọn «Đóng cửa» để thoát.
+    if (state.surveyForms.isEmpty && customerId > 0) {
+      await vm.loadSurveyForms(customerId);
+      if (!context.mounted) return;
+      state = ref.read(checkInViewModelProvider);
+      if (state.surveyForms.isEmpty && !state.surveyFormsLoaded) {
+        AppSnackBar.showError(context, 'Không tải được danh sách biểu mẫu — kiểm tra kết nối mạng rồi thử lại.');
+        return;
+      }
+      customer = state.customer is CustomerEntity ? (state.customer as CustomerEntity) : null;
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surveys = state.surveyForms;
     final dealerName = customer?.name ??
         (state.visitEntity?.customerName.isNotEmpty == true ? state.visitEntity!.customerName : null) ??
         state.checkinData?.dealer.name ??
