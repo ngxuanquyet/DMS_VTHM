@@ -463,8 +463,11 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                             children: [
                                               Row(
                                                 children: [
-                                                  Text(
-                                                    'Tuyến',
+                                                  Flexible(
+                                                    child: Text(
+                                                    'Kế hoạch chăm sóc',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
                                                     style:
                                                         AppTypography.titleLarge(
                                                           color: isDark
@@ -473,6 +476,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                                         ).copyWith(
                                                           fontWeight: FontWeight.w700,
                                                         ),
+                                                  ),
                                                   ),
                                                   const SizedBox(width: 8),
                                                   Container(
