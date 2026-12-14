@@ -29,6 +29,7 @@ class LocationPermissionDialog extends StatelessWidget {
   static bool isShowing = false;
   static LocationDialogType? currentDialogType;
   static BuildContext? _activeDialogContext;
+  static Object? _activeToken;
 
   static Future<void> show(
     BuildContext context, {
@@ -47,6 +48,10 @@ class LocationPermissionDialog extends StatelessWidget {
 
     isShowing = true;
     currentDialogType = type;
+    // Mốc riêng của lượt hiện này: hộp thoại cũ bị [dismiss] để thay bằng loại khác thì `.then` của nó chạy MUỘN —
+    // không được xoá trạng thái của hộp thoại mới đang hiện (mất dismiss, chồng hộp thoại trùng).
+    final token = Object();
+    _activeToken = token;
 
     return showDialog(
       context: context,
@@ -57,9 +62,11 @@ class LocationPermissionDialog extends StatelessWidget {
         return PopScope(
           onPopInvokedWithResult: (didPop, result) {
             if (didPop) {
-              isShowing = false;
-              currentDialogType = null;
-              _activeDialogContext = null;
+              if (identical(_activeToken, token)) {
+                isShowing = false;
+                currentDialogType = null;
+                _activeDialogContext = null;
+              }
               onDismiss?.call();
             }
           },
@@ -77,6 +84,7 @@ class LocationPermissionDialog extends StatelessWidget {
         );
       },
     ).then((_) {
+      if (!identical(_activeToken, token)) return;
       isShowing = false;
       currentDialogType = null;
       _activeDialogContext = null;
