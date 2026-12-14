@@ -371,7 +371,12 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     });
 
     if (!mounted) return;
-    final pos = await ref.read(locationServiceProvider).checkAndGetLocation(context);
+    // Vị trí MỚI từ GPS: `checkAndGetLocation` trả bản cache (có thể là vị trí ở điểm bán trước / từ hàng giờ trước) ⇒
+    // người đứng tại điểm bán vẫn bị báo "cách xa". Không lấy được (chưa quyền / tắt GPS / quá hạn) mới qua đường cache.
+    final locationService = ref.read(locationServiceProvider);
+    final pos = await locationService.getFreshPosition() ??
+        (mounted ? await locationService.checkAndGetLocation(context) : null);
+    if (!mounted) return;
 
     // 🔴 KIỂM TRA CHỐNG GIAN LẬN TRƯỚC KHI CHECK-IN VIẾNG THĂM
     if (mounted) {

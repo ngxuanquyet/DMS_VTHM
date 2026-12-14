@@ -235,7 +235,7 @@ class RouteDealerTimeline extends ConsumerWidget {
     // Theo đặc tả §3: Điểm bán không có toạ độ trong hồ sơ -> Luật 4 luôn cho qua
     final cachedPos = LocationService.currentCachedPosition;
     if (dealer.lat != null && dealer.lng != null && cachedPos != null) {
-      final actualDistance = haversineMeters(
+      var actualDistance = haversineMeters(
         cachedPos.latitude,
         cachedPos.longitude,
         dealer.lat!,
@@ -249,6 +249,15 @@ class RouteDealerTimeline extends ConsumerWidget {
               ? (dealer.customer as CustomerEntity).geofenceRadiusM
               : null) ??
           mobileRules.visit.defaultRadiusM;
+
+      // Bản cache có thể là vị trí ở điểm bán TRƯỚC / từ hàng giờ trước ⇒ báo "quá xa" oan khi người đã đứng tại điểm
+      // bán. Cache nói xa thì lấy vị trí MỚI rồi tính lại; không lấy được thì cho vào màn check-in (màn đó tự kiểm lại).
+      if (mobileRules.visit.requireGeofence && actualDistance > effectiveRadius) {
+        final fresh = await ref.read(locationServiceProvider).getFreshPosition();
+        actualDistance = fresh == null
+            ? 0
+            : haversineMeters(fresh.latitude, fresh.longitude, dealer.lat!, dealer.lng!);
+      }
 
       // Nếu yêu cầu geofence và khoảng cách > bán kính áp dụng -> Hiển thị popup cảnh báo
       if (mobileRules.visit.requireGeofence && actualDistance > effectiveRadius) {
