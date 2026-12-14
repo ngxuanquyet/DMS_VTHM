@@ -20,7 +20,7 @@ Future<void> openProductPanorama(BuildContext context, {required ProductAsset as
   );
 }
 
-/// Trình xem 360° (#26976): kéo để xoay, chụm hai ngón để phóng, nghiêng điện thoại nhìn quanh (nút bật/tắt), chia sẻ bản
+/// Trình xem 360° (#26976): CHỈ kéo tay để xoay (không xoay theo cảm biến — chủ hệ thống chốt 14/12/2026), chụm hai ngón để phóng, chia sẻ bản
 /// PHẲNG (`large_url`) như ảnh thường. Ảnh equirectangular (`view_url`, vài MB) CHỈ tải khi mở màn này.
 class ProductPanoramaScreen extends ConsumerStatefulWidget {
   final ProductAsset asset;
@@ -53,9 +53,6 @@ class _ProductPanoramaScreenState extends ConsumerState<ProductPanoramaScreen> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   ImageStreamCompleterHandle? _keepAlive;
-
-  /// Mặc định TẮT: cầm máy nằm ngang trên bàn (đưa khách xem) mà bật cảm biến thì khung nhìn chúi xuống sàn.
-  bool _sensor = false;
 
   @override
   void didChangeDependencies() {
@@ -132,10 +129,7 @@ class _ProductPanoramaScreenState extends ConsumerState<ProductPanoramaScreen> {
           children: [
             if (_state == _LoadState.ready)
               PanoramaViewer(
-                // Dựng lại khi bật/tắt cảm biến: gói chỉ khởi động vòng cập nhật khung nhìn ở initState (sensorControl khác
-                // none) — đổi sensorControl lúc đang chạy thì góc nhìn đứng hình.
-                key: ValueKey(_sensor),
-                sensorControl: _sensor ? SensorControl.orientation : SensorControl.none,
+                sensorControl: SensorControl.none, // chỉ kéo tay — không xoay theo cảm biến
                 minZoom: 1,
                 maxZoom: 5,
                 child: Image(image: _image!),
@@ -170,15 +164,6 @@ class _ProductPanoramaScreenState extends ConsumerState<ProductPanoramaScreen> {
                         style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
                       ),
                     ),
-                    if (_state == _LoadState.ready)
-                      IconButton(
-                        tooltip: _sensor ? strings.productPanoramaSensorOff : strings.productPanoramaSensorOn,
-                        onPressed: () => setState(() => _sensor = !_sensor),
-                        icon: Icon(
-                          _sensor ? Icons.screen_rotation_rounded : Icons.screen_lock_rotation_rounded,
-                          color: _sensor ? const Color(0xFF10B981) : Colors.white,
-                        ),
-                      ),
                     ProductShareButton(url: productImageUrl(widget.asset.imageUrl), fileBaseName: widget.shareBaseName),
                   ],
                 ),

@@ -73,8 +73,6 @@ extension ProductStrings on AppStrings {
   String get productPanoramaExpired =>
       _t('Ảnh đã hết hạn — đóng, kéo xuống để tải lại', 'Photo link expired — close, then pull down to reload');
   String get productPanoramaFailed => _t('Không tải được ảnh 360°', 'Could not load the 360° photo');
-  String get productPanoramaSensorOn => _t('Bật xoay theo điện thoại', 'Turn on motion look-around');
-  String get productPanoramaSensorOff => _t('Tắt xoay theo điện thoại', 'Turn off motion look-around');
   String get productOtherKind => _t('Ảnh khác', 'Other photos');
 
   String get productSpecs => _t('Thông số', 'Specifications');

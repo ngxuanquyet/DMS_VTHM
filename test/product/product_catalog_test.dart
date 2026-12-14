@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -436,13 +435,8 @@ void main() {
       expect(find.byType(ProductPanoramaScreen), findsNothing);
     });
 
-    testWidgets('bật cảm biến ⇒ trình xem 360° DỰNG LẠI với sensorControl đúng (gói chỉ chạy vòng cập nhật ở initState)',
-        (tester) async {
+    testWidgets('trình xem 360° chỉ kéo tay: sensorControl none, không có nút xoay theo điện thoại', (tester) async {
       SharedPreferences.setMockInitialValues({});
-      // Kênh cảm biến không có trong test — trả lời rỗng cho mọi lời gọi.
-      for (final ch in ['motion_sensors/method']) {
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
-      }
       final png = MemoryImage(img.encodePng(img.Image(width: 4, height: 2)));
       const asset = ProductAsset(id: 1, kind: 'panorama', largeUrl: '/p.jpg', viewUrl: '/v.jpg');
       await tester.pumpWidget(ProviderScope(
@@ -453,12 +447,9 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pump();
       await tester.pump();
-      final before = tester.state(find.byType(PanoramaViewer));
       expect(tester.widget<PanoramaViewer>(find.byType(PanoramaViewer)).sensorControl, SensorControl.none);
-      await tester.tap(find.byIcon(Icons.screen_lock_rotation_rounded));
-      await tester.pump();
-      expect(tester.widget<PanoramaViewer>(find.byType(PanoramaViewer)).sensorControl, SensorControl.orientation);
-      expect(tester.state(find.byType(PanoramaViewer)), isNot(same(before)), reason: 'phải là State mới (initState lại)');
+      expect(find.byIcon(Icons.screen_lock_rotation_rounded), findsNothing);
+      expect(find.byIcon(Icons.screen_rotation_rounded), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
