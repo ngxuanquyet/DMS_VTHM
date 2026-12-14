@@ -65,6 +65,7 @@ dependencies:
   flutter_widget_from_html_core: ^0.17.4
   ota_update: ^7.1.0
   share_plus: ^13.3.1
+  panorama_viewer: ^3.0.0
 
 dev_dependencies:
   flutter_test:

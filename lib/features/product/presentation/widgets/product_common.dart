@@ -124,6 +124,29 @@ class ProductImage extends StatelessWidget {
   }
 }
 
+/// Huy hiệu «360°» trên ô ảnh panorama ([ProductAsset.isPanorama]).
+class ProductPanoramaBadge extends StatelessWidget {
+  final double fontSize;
+
+  const ProductPanoramaBadge({super.key, this.fontSize = 11});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.threesixty_rounded, size: fontSize + 3, color: Colors.white),
+          const SizedBox(width: 3),
+          Text('360°', style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}
+
 /// Dòng cuối danh sách cuộn vô hạn: đang tải thêm / lỗi tải thêm (chạm thử lại).
 class ProductLoadMoreFooter extends StatelessWidget {
   final bool loading;

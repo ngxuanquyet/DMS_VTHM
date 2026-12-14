@@ -17,6 +17,7 @@ import '../widgets/product_card.dart';
 import '../widgets/product_common.dart';
 import '../widgets/product_detail_tabs.dart';
 import '../widgets/product_share_button.dart';
+import 'product_panorama_screen.dart';
 
 /// Chi tiết một mẫu (CHỈ XEM): băng ảnh to vuốt ngang + 3 tab Ảnh · Thông tin · Trưng bày.
 class ProductDetailScreen extends ConsumerStatefulWidget {
@@ -257,6 +258,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   @override
   Widget build(BuildContext context) {
     final assets = widget.product.viewableAssets;
+    final flat = assets.where((a) => !a.isPanorama).toList();
     final height = MediaQuery.sizeOf(context).width.clamp(0, 420).toDouble();
     if (assets.isEmpty) {
       return SizedBox(height: height * 0.6, child: const ProductImage(url: null, iconSize: 56));
@@ -269,23 +271,38 @@ class _HeroCarouselState extends State<_HeroCarousel> {
             itemCount: assets.length,
             onPageChanged: (i) => setState(() => _page = i),
             itemBuilder: (ctx, i) => GestureDetector(
-              onTap: () => openProductImageViewer(
-                context,
-                items: [
-                  for (final a in assets)
-                    FullScreenImageItem(url: a.viewUrl, title: widget.product.identifyCode, subtitle: a.kindName),
+              // Trang là ảnh panorama ⇒ trình xem 360°; ảnh thường ⇒ trình xem ảnh.
+              onTap: () => assets[i].isPanorama
+                  ? openProductPanorama(context, asset: assets[i], shareBaseName: widget.product.identifyCode)
+                  : openProductImageViewer(
+                      context,
+                      // Chỉ ảnh phẳng — ảnh panorama mở bằng trình xem 360°.
+                      items: [
+                        for (final a in flat)
+                          FullScreenImageItem(
+                            url: a.imageUrl,
+                            title: widget.product.identifyCode,
+                            subtitle: a.kindName,
+                          ),
+                      ],
+                      initialIndex: flat.indexOf(assets[i]),
+                      shareBaseName: widget.product.identifyCode,
+                    ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Khoá theo ảnh (id) + gapless: đổi link ký cùng ảnh không chớp; ảnh khác thì dựng mới.
+                  ProductImage(
+                    key: ValueKey(assets[i].id),
+                    url: assets[i].imageUrl,
+                    gapless: true,
+                    fit: BoxFit.cover,
+                    cacheWidth: 1080,
+                    iconSize: 56,
+                  ),
+                  if (assets[i].isPanorama)
+                    const Positioned(top: 12, right: 12, child: ProductPanoramaBadge(fontSize: 13)),
                 ],
-                initialIndex: i,
-                shareBaseName: widget.product.identifyCode,
-              ),
-              // Khoá theo ảnh (id) + gapless: đổi link ký cùng ảnh không chớp; ảnh khác thì dựng mới.
-              child: ProductImage(
-                key: ValueKey(assets[i].id),
-                url: assets[i].viewUrl,
-                gapless: true,
-                fit: BoxFit.cover,
-                cacheWidth: 1080,
-                iconSize: 56,
               ),
             ),
           ),

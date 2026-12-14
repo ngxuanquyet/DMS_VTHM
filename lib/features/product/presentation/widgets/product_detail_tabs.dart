@@ -12,6 +12,7 @@ import '../../domain/entities/product_entities.dart';
 import '../product_strings.dart';
 import '../providers/product_providers.dart';
 import 'product_common.dart';
+import '../screens/product_panorama_screen.dart';
 import 'product_share_button.dart';
 
 /// Bọc nội dung một tab trong NestedScrollView: giữ cuộn đồng bộ với phần đầu (băng ảnh) và có khoảng đệm đáy.
@@ -62,8 +63,10 @@ class ProductPhotosTab extends StatelessWidget {
     for (var i = 0; i < assets.length; i++) {
       groups.putIfAbsent(assets[i].kindName ?? strings.productOtherKind, () => []).add(i);
     }
+    // Trình xem ảnh thường chỉ vuốt qua ảnh phẳng — ảnh panorama mở bằng trình xem 360°.
+    final flat = assets.where((a) => !a.isPanorama).toList();
     final viewerItems = [
-      for (final a in assets) FullScreenImageItem(url: a.viewUrl, title: product.identifyCode, subtitle: a.kindName),
+      for (final a in flat) FullScreenImageItem(url: a.imageUrl, title: product.identifyCode, subtitle: a.kindName),
     ];
 
     return _tabScroll(storageKey: 'photos', slivers: [
@@ -85,11 +88,10 @@ class ProductPhotosTab extends StatelessWidget {
                 final idx = g.value[j];
                 final a = assets[idx];
                 return GestureDetector(
-                  onTap: () => openProductImageViewer(context,
-                      items: viewerItems,
-                      initialIndex: idx,
-                      shareBaseName: product.identifyCode,
-),
+                  onTap: () => a.isPanorama
+                      ? openProductPanorama(context, asset: a, shareBaseName: product.identifyCode)
+                      : openProductImageViewer(context,
+                          items: viewerItems, initialIndex: flat.indexOf(a), shareBaseName: product.identifyCode),
                   child: ClipRRect(
                     borderRadius: AppRadius.roundedMd,
                     child: Stack(
@@ -109,6 +111,7 @@ class ProductPhotosTab extends StatelessWidget {
                             child: Icon(Icons.star_rounded, size: 18, color: Color(0xFFFACC15),
                                 shadows: [Shadow(color: Colors.black45, blurRadius: 3)]),
                           ),
+                        if (a.isPanorama) const Positioned(right: 4, bottom: 4, child: ProductPanoramaBadge()),
                       ],
                     ),
                   ),

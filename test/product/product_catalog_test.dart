@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:panorama_viewer/panorama_viewer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vthm_dms/core/localization/app_language.dart';
 import 'package:vthm_dms/core/localization/app_strings.dart';
@@ -14,7 +17,9 @@ import 'package:vthm_dms/features/product/domain/product_access.dart';
 import 'package:vthm_dms/features/product/domain/product_filter.dart';
 import 'package:vthm_dms/features/product/presentation/product_strings.dart';
 import 'package:vthm_dms/features/product/presentation/providers/product_providers.dart';
+import 'package:vthm_dms/core/widgets/app_fullscreen_image_viewer.dart';
 import 'package:vthm_dms/features/product/presentation/screens/product_detail_screen.dart';
+import 'package:vthm_dms/features/product/presentation/screens/product_panorama_screen.dart';
 import 'package:vthm_dms/features/product/presentation/screens/products_screen.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_card.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_common.dart';
@@ -382,6 +387,92 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byIcon(Icons.clear_rounded), findsOneWidget);
     expect(tester.getSize(find.byType(TextField)).height, before);
+  });
+
+  group('Ảnh 360°', () {
+    test('đọc view_url; panorama CHỈ khi kind=panorama VÀ có view_url', () {
+      final pano = ProductAsset.fromJson(
+          {'id': 1, 'kind': 'panorama', 'kind_name': 'Ảnh panorama 360°', 'large_url': '/l.jpg', 'view_url': '/v.jpg'});
+      expect(pano.viewUrl, '/v.jpg');
+      expect(pano.imageUrl, '/l.jpg', reason: 'xem phẳng / chia sẻ dùng bản phẳng');
+      expect(pano.isPanorama, isTrue);
+      expect(ProductAsset.fromJson({'id': 2, 'kind': 'panorama', 'large_url': '/l.jpg'}).isPanorama, isFalse,
+          reason: 'thiếu view_url ⇒ ảnh thường');
+      expect(ProductAsset.fromJson({'id': 3, 'kind': 'face', 'view_url': '/v.jpg'}).isPanorama, isFalse);
+    });
+
+    Future<void> pumpDetail(WidgetTester tester, List<Map<String, dynamic>> assets) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(400, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final d = ProductDetail.fromJson({'id': 1, 'identify_code': 'X.1', 'assets': assets});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [productDetailProvider.overrideWith((ref, id) async => d)],
+        child: const MaterialApp(home: ProductDetailScreen(productId: 1)),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('tab Ảnh: chạm ô panorama ⇒ trình xem 360°; ô ảnh thường ⇒ trình xem ảnh', (tester) async {
+      await pumpDetail(tester, [
+        {'id': 1, 'kind': 'face', 'kind_name': 'Ảnh mặt', 'large_url': '/a.jpg'},
+        {'id': 2, 'kind': 'panorama', 'kind_name': 'Ảnh panorama 360°', 'large_url': '/p.jpg', 'view_url': '/v.jpg'},
+      ]);
+      expect(find.text('Ảnh panorama 360° (1)'), findsOneWidget);
+      // Huy hiệu: băng ảnh đầu (trang panorama — chưa hiện vì trang đầu là ảnh mặt) + ô tab Ảnh.
+      await tester.tap(find.byType(ProductPanoramaBadge).last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ProductPanoramaScreen), findsOneWidget);
+      expect(find.byType(AppFullScreenImageViewer), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byType(ProductImage).at(1)); // ô đầu của tab Ảnh (0 = băng ảnh)
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(AppFullScreenImageViewer), findsOneWidget);
+      expect(find.byType(ProductPanoramaScreen), findsNothing);
+    });
+
+    testWidgets('bật cảm biến ⇒ trình xem 360° DỰNG LẠI với sensorControl đúng (gói chỉ chạy vòng cập nhật ở initState)',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      // Kênh cảm biến không có trong test — trả lời rỗng cho mọi lời gọi.
+      for (final ch in ['motion_sensors/method']) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+      }
+      final png = MemoryImage(img.encodePng(img.Image(width: 4, height: 2)));
+      const asset = ProductAsset(id: 1, kind: 'panorama', largeUrl: '/p.jpg', viewUrl: '/v.jpg');
+      await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: ProductPanoramaScreen(asset: asset, shareBaseName: 'X', imageFor: (_) => png),
+        ),
+      ));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+      await tester.pump();
+      final before = tester.state(find.byType(PanoramaViewer));
+      expect(tester.widget<PanoramaViewer>(find.byType(PanoramaViewer)).sensorControl, SensorControl.none);
+      await tester.tap(find.byIcon(Icons.screen_lock_rotation_rounded));
+      await tester.pump();
+      expect(tester.widget<PanoramaViewer>(find.byType(PanoramaViewer)).sensorControl, SensorControl.orientation);
+      expect(tester.state(find.byType(PanoramaViewer)), isNot(same(before)), reason: 'phải là State mới (initState lại)');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('kind=panorama nhưng thiếu view_url ⇒ không huy hiệu, mở trình xem ảnh thường', (tester) async {
+      await pumpDetail(tester, [
+        {'id': 2, 'kind': 'panorama', 'kind_name': 'Ảnh panorama 360°', 'large_url': '/p.jpg'},
+      ]);
+      expect(find.byType(ProductPanoramaBadge), findsNothing);
+      await tester.tap(find.byType(ProductImage).last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(AppFullScreenImageViewer), findsOneWidget);
+      expect(find.byType(ProductPanoramaScreen), findsNothing);
+    });
   });
 }
 

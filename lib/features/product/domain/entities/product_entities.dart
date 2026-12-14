@@ -214,7 +214,18 @@ class ProductAsset {
   final String? thumbUrl;
   final String? largeUrl;
 
-  const ProductAsset({required this.id, this.kind, this.kindName, this.isPrimary = false, this.thumbUrl, this.largeUrl});
+  /// Bản equirectangular 4096×2048 cho trình xem 360° — CHỈ ảnh panorama có; ảnh thường null. thumb/large vẫn là bản phẳng.
+  final String? viewUrl;
+
+  const ProductAsset({
+    required this.id,
+    this.kind,
+    this.kindName,
+    this.isPrimary = false,
+    this.thumbUrl,
+    this.largeUrl,
+    this.viewUrl,
+  });
 
   factory ProductAsset.fromJson(Map<String, dynamic> j) => ProductAsset(
         id: _int(j['id']) ?? 0,
@@ -223,10 +234,14 @@ class ProductAsset {
         isPrimary: _bool(j['is_primary']),
         thumbUrl: _str(j['thumb_url']),
         largeUrl: _str(j['large_url']),
+        viewUrl: _str(j['view_url']),
       );
 
-  /// Ảnh để xem to: bản lớn, thiếu thì bản nhỏ.
-  String? get viewUrl => largeUrl ?? thumbUrl;
+  /// Ảnh phẳng để xem to / chia sẻ: bản lớn, thiếu thì bản nhỏ.
+  String? get imageUrl => largeUrl ?? thumbUrl;
+
+  /// Mở bằng trình xem 360°: loại panorama VÀ có bản equirectangular — thiếu `view_url` thì coi như ảnh thường.
+  bool get isPanorama => kind == 'panorama' && viewUrl != null;
 }
 
 /// `GET /dms/products/{id}`.
@@ -349,7 +364,7 @@ class ProductDetail {
   String get sizeLine => [identifyCode, sizeCode].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
 
   /// Ảnh có đường xem được, đúng thứ tự máy chủ trả (đã sắp theo loại, ảnh chính trước).
-  List<ProductAsset> get viewableAssets => assets.where((a) => a.viewUrl != null).toList();
+  List<ProductAsset> get viewableAssets => assets.where((a) => a.imageUrl != null).toList();
 }
 
 class ProductDisplayPhoto {
