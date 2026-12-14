@@ -225,7 +225,7 @@ void main() {
     expect(find.text('Thêm khách hàng'), findsNothing);
   });
 
-  testWidgets('RouteScreen renders header card with Tuyến and search bar matching customer template', (WidgetTester tester) async {
+  testWidgets('RouteScreen renders header card «Kế hoạch chăm sóc» and search bar matching customer template', (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
@@ -235,7 +235,7 @@ void main() {
     );
 
     await tester.pump();
-    expect(find.text('Tuyến'), findsOneWidget);
+    expect(find.text('Kế hoạch chăm sóc'), findsOneWidget);
     expect(find.text('Tìm theo tên, mã, tuyến, địa chỉ, SĐT...'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
