@@ -141,16 +141,44 @@ class ProductFilterOptions {
   }
 }
 
-/// Tồn kho một phẩm cấp — CHỈ có khoảng (`band`), không có số m² thật.
-class ProductStock {
+/// Một phẩm cấp trong một lô màu — CHỈ có khoảng tồn (`band`), không có số m² thật.
+class ProductStockGrade {
   final String? code;
   final String? name;
   final String? band;
 
-  const ProductStock({this.code, this.name, this.band});
+  const ProductStockGrade({this.code, this.name, this.band});
 
-  factory ProductStock.fromJson(Map<String, dynamic> j) =>
-      ProductStock(code: _str(j['code']), name: _str(j['name']), band: _str(j['band']));
+  factory ProductStockGrade.fromJson(Map<String, dynamic> j) =>
+      ProductStockGrade(code: _str(j['code']), name: _str(j['name']), band: _str(j['band']));
+}
+
+/// Một lô màu của mã hàng. [shade] rỗng = hàng không chia lô màu.
+class ProductStockShade {
+  final String shade;
+  final List<ProductStockGrade> grades;
+
+  const ProductStockShade({this.shade = '', this.grades = const []});
+
+  factory ProductStockShade.fromJson(Map<String, dynamic> j) => ProductStockShade(
+        shade: j['shade']?.toString().trim() ?? '',
+        grades: _maps(j['grades']).map(ProductStockGrade.fromJson).toList(),
+      );
+}
+
+/// Tồn kho một mã hàng ERP (khớp Connect cùng mã): mã + tên, chia theo lô màu → phẩm cấp.
+class ProductStockItem {
+  final String? itemCode;
+  final String? itemName;
+  final List<ProductStockShade> shades;
+
+  const ProductStockItem({this.itemCode, this.itemName, this.shades = const []});
+
+  factory ProductStockItem.fromJson(Map<String, dynamic> j) => ProductStockItem(
+        itemCode: _str(j['item_code']),
+        itemName: _str(j['item_name']),
+        shades: _maps(j['shades']).map(ProductStockShade.fromJson).where((sh) => sh.grades.isNotEmpty).toList(),
+      );
 }
 
 /// Mốc ngưỡng của khoảng tồn (m²).
@@ -276,8 +304,17 @@ class ProductDetail {
   final double? m2PerBox;
   final double? piecesPerBox;
   final double? kgPerM2;
-  final List<ProductStock> stock;
+  final List<ProductStockItem> stock;
   final ProductStockBands stockBands;
+
+  /// Lần đọc kho gần nhất (giờ máy chủ, «2026-12-14 13:07:34»).
+  final String? stockRefreshedAt;
+
+  /// Data Warehouse lỗi — đang hiện bản đọc được lần cuối.
+  final bool stockStale;
+
+  /// Chưa đọc được kho lần nào ⇒ không có số (khác «Hết hàng»).
+  final bool stockUnavailable;
   final List<List<ProductSetMember>> sets;
   final List<ProductAsset> assets;
   final ProductRef? mergedInto;
@@ -315,6 +352,9 @@ class ProductDetail {
     this.kgPerM2,
     this.stock = const [],
     this.stockBands = const ProductStockBands(),
+    this.stockRefreshedAt,
+    this.stockStale = false,
+    this.stockUnavailable = false,
     this.sets = const [],
     this.assets = const [],
     this.mergedInto,
@@ -351,8 +391,15 @@ class ProductDetail {
         m2PerBox: _double(j['m2_per_box']),
         piecesPerBox: _double(j['pieces_per_box']),
         kgPerM2: _double(j['kg_per_m2']),
-        stock: _maps(j['stock']).map(ProductStock.fromJson).toList(),
+        // Bỏ lô màu hết phẩm cấp, mã hàng hết lô màu / thiếu mã — «Hết hàng» xét trên danh sách đã lọc.
+        stock: _maps(j['stock'])
+            .map(ProductStockItem.fromJson)
+            .where((i) => i.itemCode != null && i.shades.isNotEmpty)
+            .toList(),
         stockBands: ProductStockBands.fromJson(_map(j['stock_bands'])),
+        stockRefreshedAt: _str(j['stock_refreshed_at']),
+        stockStale: _bool(j['stock_stale']),
+        stockUnavailable: _bool(j['stock_unavailable']),
         sets: (j['sets'] is List ? j['sets'] as List : const [])
             .map((s) => _maps(s).map(ProductSetMember.fromJson).toList())
             .where((s) => s.isNotEmpty)

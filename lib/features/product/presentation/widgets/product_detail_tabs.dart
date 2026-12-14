@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -182,19 +183,7 @@ class ProductInfoTab extends StatelessWidget {
         sliver: SliverList.list(children: [
           _Section(title: s.productSpecs, rows: specs),
           _Section(title: s.productPacking, rows: packing),
-          _Section(
-            title: s.productStockByGrade,
-            rows: p.stock.isEmpty
-                ? [(s.productStockByGrade, s.productOutOfStock)]
-                : [
-                    for (final st in p.stock)
-                      (
-                        st.name != null && st.code != null ? '${st.name} (${st.code})' : (st.name ?? st.code ?? '—'),
-                        s.stockBandLabel(st.band, p.stockBands),
-                      ),
-                  ],
-            hideLabelsWhenSingleEmpty: p.stock.isEmpty,
-          ),
+          ProductStockSection(product: p, strings: s),
           if (p.sets.isNotEmpty) _SetsSection(product: p, strings: s),
         ]),
       ),
@@ -206,10 +195,7 @@ class _Section extends StatelessWidget {
   final String title;
   final List<(String, String?)> rows;
 
-  /// Tồn kho rỗng: chỉ một dòng «Hết hàng», không lặp nhãn.
-  final bool hideLabelsWhenSingleEmpty;
-
-  const _Section({required this.title, required this.rows, this.hideLabelsWhenSingleEmpty = false});
+  const _Section({required this.title, required this.rows});
 
   @override
   Widget build(BuildContext context) {
@@ -226,27 +212,115 @@ class _Section extends StatelessWidget {
             if (i > 0) Divider(height: 1, color: muted.withValues(alpha: 0.15)),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: hideLabelsWhenSingleEmpty
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(visible[i].$2!, style: AppTypography.bodyMedium(color: muted)),
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 2, child: Text(visible[i].$1, style: AppTypography.bodySmall(color: muted))),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 3,
-                          child: Text(visible[i].$2!,
-                              textAlign: TextAlign.right,
-                              style: AppTypography.bodyMedium(color: onSurface).copyWith(fontWeight: FontWeight.w600)),
-                        ),
-                      ],
-                    ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: Text(visible[i].$1, style: AppTypography.bodySmall(color: muted))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: Text(visible[i].$2!,
+                        textAlign: TextAlign.right,
+                        style: AppTypography.bodyMedium(color: onSurface).copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Nhóm «Tồn kho» (khớp Connect cùng mã): mỗi mã hàng một khối (mã đậm + tên), mỗi lô màu MỘT dòng liệt kê phẩm cấp →
+/// khoảng tồn; chữ nhỏ cuối nhóm: lúc cập nhật / số liệu cũ. Một mã + một lô (hay gặp nhất) gọn 2 dòng.
+class ProductStockSection extends StatelessWidget {
+  final ProductDetail product;
+  final AppStrings strings;
+
+  const ProductStockSection({super.key, required this.product, required this.strings});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    final s = strings;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = isDark ? AppColors.darkOnSurface : AppColors.onSurface;
+    final muted = isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant;
+    // Có múi giờ (Dart trả UTC) ⇒ đổi về giờ máy; không múi giờ ⇒ giữ nguyên (giờ VN của máy chủ); không đọc được ⇒ chuỗi gốc.
+    final raw = p.stockRefreshedAt;
+    final parsed = raw == null ? null : DateTime.tryParse(raw);
+    final time = raw == null
+        ? null
+        : parsed == null
+            ? raw
+            : DateFormat('HH:mm dd/MM').format(parsed.isUtc ? parsed.toLocal() : parsed);
+    final footer = time != null
+        ? [s.productStockUpdatedAt(time), if (p.stockStale) s.productStockStale].join(' ')
+        : (p.stockStale ? s.productStockStaleNoTime : '');
+
+    final List<Widget> body;
+    if (p.stockUnavailable) {
+      body = [Text(s.productStockUnavailable, style: AppTypography.bodyMedium(color: muted))];
+    } else if (p.stock.isEmpty) {
+      body = [Text(s.productOutOfStock, style: AppTypography.bodyMedium(color: muted))];
+    } else {
+      body = [
+        for (var i = 0; i < p.stock.length; i++) ...[
+          if (i > 0) Divider(height: 16, color: muted.withValues(alpha: 0.15)),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: p.stock[i].itemCode ?? '—',
+                  style: AppTypography.bodyMedium(color: onSurface).copyWith(fontWeight: FontWeight.w700)),
+              if (p.stock[i].itemName != null)
+                TextSpan(text: '  ${p.stock[i].itemName}', style: AppTypography.bodySmall(color: muted)),
+            ]),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          // Cột nhãn lô màu rộng theo chữ dài nhất của mã (không cứng px — chữ to 2× vẫn không vỡ dòng xấu).
+          Table(
+            columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+            children: [
+              for (final sh in p.stock[i].shades)
+                TableRow(children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 12),
+                    child: Text(s.productStockShade(sh.shade), style: AppTypography.bodySmall(color: muted)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      sh.grades
+                          .map((g) => '${g.name ?? g.code ?? '—'}: ${s.stockBandLabel(g.band, p.stockBands)}')
+                          .join(' · '),
+                      style: AppTypography.bodySmall(color: onSurface).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ]),
+            ],
+          ),
+        ],
+      ];
+    }
+
+    return _Card(
+      title: s.productStock,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...body,
+            if (footer.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(footer, style: AppTypography.labelSmall(color: p.stockStale ? AppColors.warning : muted)),
+              ),
+          ],
+        ),
       ),
     );
   }

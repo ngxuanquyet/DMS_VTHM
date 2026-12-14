@@ -77,7 +77,14 @@ extension ProductStrings on AppStrings {
 
   String get productSpecs => _t('Thông số', 'Specifications');
   String get productPacking => _t('Đóng gói', 'Packing');
-  String get productStockByGrade => _t('Tồn kho theo phẩm cấp', 'Stock by grade');
+  String get productStock => _t('Tồn kho', 'Stock');
+  String productStockShade(String shade) =>
+      shade.isEmpty ? _t('Không lô màu', 'No shade lot') : _t('Lô màu $shade', 'Shade $shade');
+  String productStockUpdatedAt(String time) => _t('Cập nhật lúc $time', 'Updated at $time');
+  String get productStockStale => _t('(số liệu cũ — kho đang làm mới)', '(old figures — stock is refreshing)');
+  String get productStockStaleNoTime =>
+      _t('Số liệu tồn kho có thể đã cũ — kho đang làm mới', 'Stock figures may be out of date — stock is refreshing');
+  String get productStockUnavailable => _t('Chưa đọc được tồn kho, thử lại sau', 'Stock not available yet, try later');
   String get productSets => _t('Phối cùng bộ', 'Matching set');
   String productSetN(int n) => _t('Bộ $n', 'Set $n');
   String get productThisItem => _t('Mẫu này', 'This item');

@@ -22,6 +22,7 @@ import 'package:vthm_dms/features/product/presentation/screens/product_panorama_
 import 'package:vthm_dms/features/product/presentation/screens/products_screen.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_card.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_common.dart';
+import 'package:vthm_dms/features/product/presentation/widgets/product_detail_tabs.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_share_button.dart';
 
 import '../helpers/fake_inter_fonts.dart';
@@ -108,16 +109,114 @@ void main() {
       expect(const AppStrings(AppLanguage.en).stockBandLabel('low', bands), 'Running low');
     });
 
-    test('đọc stock_bands từ JSON', () {
+    test('đọc tồn kho theo mã hàng → lô màu → phẩm cấp (khớp Connect) + cờ cập nhật', () {
       final d = ProductDetail.fromJson({
         'id': 1,
         'identify_code': 'X',
-        'stock': [
-          {'code': 'A1', 'name': 'Loại 1', 'band': 'gt1000'}
-        ],
+        'stock': _stockJson,
         'stock_bands': {'high': 1000, 'mid': 500, 'low': 100},
+        'stock_refreshed_at': '2026-12-14 13:07:34',
+        'stock_stale': true,
+        'stock_unavailable': false,
       });
-      expect(vi.stockBandLabel(d.stock.single.band, d.stockBands), '≥ 1000 m²');
+      expect(d.stock.map((i) => i.itemCode), ['19101820677', '19139820670']);
+      expect(d.stock.first.itemName, 'Gạch 300X600, mã 82067');
+      expect(d.stock.first.shades.map((sh) => sh.shade), ['05', '']);
+      expect(d.stock.first.shades.first.grades.map((g) => g.code), ['L1', 'LB']);
+      expect(vi.stockBandLabel(d.stock.first.shades.first.grades.first.band, d.stockBands), '100–500 m²');
+      expect(vi.stockBandLabel(d.stock.last.shades.single.grades.single.band, d.stockBands), '≥ 1000 m²');
+      expect(d.stockRefreshedAt, '2026-12-14 13:07:34');
+      expect(d.stockStale, isTrue);
+      expect(d.stockUnavailable, isFalse);
+    });
+  });
+
+  group('Nhóm Tồn kho (tab Thông tin)', () {
+    Future<void> pumpStock(WidgetTester tester, Map<String, dynamic> extra, {double scale = 1}) async {
+      fakeInterFonts();
+      final d = ProductDetail.fromJson({
+        'id': 1,
+        'identify_code': 'X',
+        'stock_bands': {'high': 1000, 'mid': 500, 'low': 100},
+        ...extra,
+      });
+      await tester.pumpWidget(MaterialApp(
+        builder: (ctx, child) =>
+            MediaQuery(data: MediaQuery.of(ctx).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
+        home: Scaffold(
+          body: SingleChildScrollView(child: ProductStockSection(product: d, strings: const AppStrings(AppLanguage.vi))),
+        ),
+      ));
+    }
+
+    testWidgets('mã hàng + lô màu + phẩm cấp → khoảng; lô rỗng ⇒ «Không lô màu»; giờ cập nhật + số liệu cũ', (tester) async {
+      await pumpStock(tester, {'stock': _stockJson, 'stock_refreshed_at': '2026-12-14 13:07:34', 'stock_stale': true});
+      expect(find.textContaining('19101820677', findRichText: true), findsOneWidget);
+      expect(find.text('Lô màu 05'), findsOneWidget);
+      expect(find.text('Không lô màu'), findsOneWidget);
+      expect(find.text('Loại 1: 100–500 m² · Loại B: Sắp hết'), findsOneWidget);
+      expect(find.text('Loại 1: ≥ 1000 m²'), findsOneWidget);
+      expect(find.text('Cập nhật lúc 13:07 14/12 (số liệu cũ — kho đang làm mới)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('lô màu không còn phẩm cấp / mã không còn lô / mã thiếu item_code bị bỏ ⇒ «Hết hàng»', (tester) async {
+      await pumpStock(tester, {
+        'stock': [
+          {
+            'item_code': 'A',
+            'shades': [
+              {'shade': '05', 'grades': []}
+            ],
+          },
+          {'item_code': 'B', 'shades': []},
+          {
+            'item_name': 'thiếu mã',
+            'shades': [
+              {
+                'shade': '01',
+                'grades': [
+                  {'code': 'L1', 'band': 'low'}
+                ],
+              }
+            ],
+          },
+        ],
+      });
+      expect(find.text('Hết hàng'), findsOneWidget);
+      expect(find.textContaining('Lô màu', findRichText: true), findsNothing);
+    });
+
+    testWidgets('giờ cập nhật có múi giờ ⇒ đổi về giờ máy; không đọc được ⇒ chuỗi gốc; stale không giờ ⇒ câu riêng',
+        (tester) async {
+      await pumpStock(tester, {'stock': _stockJson, 'stock_refreshed_at': '2026-12-14 06:07:34+00'});
+      final local = DateTime.utc(2026, 12, 14, 6, 7, 34).toLocal();
+      String two(int v) => v.toString().padLeft(2, '0');
+      expect(find.text('Cập nhật lúc ${two(local.hour)}:${two(local.minute)} ${two(local.day)}/${two(local.month)}'),
+          findsOneWidget);
+      await pumpStock(tester, {'stock': _stockJson, 'stock_refreshed_at': 'hôm qua'});
+      expect(find.text('Cập nhật lúc hôm qua'), findsOneWidget);
+      await pumpStock(tester, {'stock': _stockJson, 'stock_stale': true});
+      expect(find.text('Số liệu tồn kho có thể đã cũ — kho đang làm mới'), findsOneWidget);
+      expect(find.textContaining('(số liệu cũ', findRichText: true), findsNothing);
+    });
+
+    testWidgets('chữ to 2× trên màn 390px ⇒ không tràn', (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpStock(tester, {'stock': _stockJson, 'stock_refreshed_at': '2026-12-14 13:07:34', 'stock_stale': true},
+          scale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Không lô màu'), findsOneWidget);
+    });
+
+    testWidgets('stock rỗng ⇒ «Hết hàng»; unavailable ⇒ «Chưa đọc được tồn kho»', (tester) async {
+      await pumpStock(tester, {'stock': []});
+      expect(find.text('Hết hàng'), findsOneWidget);
+      await pumpStock(tester, {'stock': [], 'stock_unavailable': true});
+      expect(find.text('Chưa đọc được tồn kho, thử lại sau'), findsOneWidget);
+      expect(find.text('Hết hàng'), findsNothing);
     });
   });
 
@@ -305,9 +404,7 @@ void main() {
     final d = ProductDetail.fromJson({
       'id': 1,
       'identify_code': 'VITTO.800X800UP.00801',
-      'stock': [
-        {'code': 'L1', 'name': 'Loại 1', 'band': 'low'}
-      ],
+      'stock': _stockJson,
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -476,3 +573,38 @@ class _NonLinearScaler extends TextScaler {
   @override
   double get textScaleFactor => 2;
 }
+
+/// Tồn kho mẫu theo hợp đồng mới (mã hàng → lô màu → phẩm cấp); lô thứ hai của mã đầu không chia lô màu.
+const _stockJson = [
+  {
+    'item_code': '19101820677',
+    'item_name': 'Gạch 300X600, mã 82067',
+    'shades': [
+      {
+        'shade': '05',
+        'grades': [
+          {'code': 'L1', 'name': 'Loại 1', 'band': 'lt500'},
+          {'code': 'LB', 'name': 'Loại B', 'band': 'low'},
+        ],
+      },
+      {
+        'shade': '',
+        'grades': [
+          {'code': 'L1', 'name': 'Loại 1', 'band': 'low'},
+        ],
+      },
+    ],
+  },
+  {
+    'item_code': '19139820670',
+    'item_name': 'Gạch 300X600, mã 82067 (lô B)',
+    'shades': [
+      {
+        'shade': '07',
+        'grades': [
+          {'code': 'L1', 'name': 'Loại 1', 'band': 'gt1000'},
+        ],
+      },
+    ],
+  },
+];
