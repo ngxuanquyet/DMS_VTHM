@@ -19,6 +19,9 @@ import '../viewmodels/route_view_model.dart';
 import 'active_visit_blocking_dialog.dart';
 import 'checkin_distance_warning_dialog.dart';
 
+/// Đang chờ GPS mới cho cảnh báo cách xa ⇒ chặn bấm check-in lần hai (mở màn check-in hai lần).
+bool _dangLayViTriMoi = false;
+
 class RouteDealerTimeline extends ConsumerWidget {
   final List<DealerEntity> dealers;
 
@@ -253,15 +256,32 @@ class RouteDealerTimeline extends ConsumerWidget {
       // Bản cache có thể là vị trí ở điểm bán TRƯỚC / từ hàng giờ trước ⇒ báo "quá xa" oan khi người đã đứng tại điểm
       // bán. Cache nói xa thì lấy vị trí MỚI rồi tính lại; không lấy được thì cho vào màn check-in (màn đó tự kiểm lại).
       if (mobileRules.visit.requireGeofence && actualDistance > effectiveRadius) {
-        final fresh = await ref.read(locationServiceProvider).getFreshPosition();
+        final locationService = ref.read(locationServiceProvider);
+        // Máy chỉ cấp vị trí GẦN ĐÚNG ⇒ "cách xa" là do làm mờ toạ độ (GPS mới cũng không cứu): dẫn bật vị trí chính xác
+        // ngay — kiểm TRƯỚC khi chờ GPS để khỏi bắt người dùng chờ tới 8 giây rồi mới thấy hộp thoại.
+        if (!context.mounted) return;
+        // Chỉ khi khoảng lệch còn trong tầm làm mờ (≤ 5 km): xa thật hàng chục km thì vẫn báo khoảng cách thật.
+        if (actualDistance <= 5000 && await locationService.warnIfReducedAccuracy(context)) return;
+        // Vị trí trên có thể đã cũ (vị trí ở điểm bán trước) ⇒ lấy vị trí MỚI tính lại; không lấy được thì cho vào màn
+        // check-in (màn đó tự kiểm lại). Đang chờ GPS mà bấm lần nữa ⇒ bỏ qua, không mở màn check-in hai lần.
+        if (!context.mounted || _dangLayViTriMoi) return;
+        _dangLayViTriMoi = true;
+        // Chờ GPS tới 8 giây ⇒ báo cho người dùng biết app đang làm gì (bấm thêm trong lúc này bị bỏ qua).
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Đang lấy vị trí GPS…'), duration: Duration(seconds: 8)));
+        final Position? fresh;
+        try {
+          fresh = await locationService.getFreshPosition();
+        } finally {
+          _dangLayViTriMoi = false;
+        }
+        if (context.mounted) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+        if (!context.mounted) return;
         actualDistance = fresh == null
             ? 0
             : haversineMeters(fresh.latitude, fresh.longitude, dealer.lat!, dealer.lng!);
-      }
-
-      // Nếu yêu cầu geofence và khoảng cách > bán kính áp dụng -> Hiển thị popup cảnh báo
-      if (mobileRules.visit.requireGeofence && actualDistance > effectiveRadius) {
-        if (context.mounted) {
+        if (actualDistance > effectiveRadius) {
           showCheckinDistanceWarningDialog(
             context,
             dealerName: dealer.name,
@@ -271,10 +291,12 @@ class RouteDealerTimeline extends ConsumerWidget {
             lng: dealer.lng,
             address: dealer.address,
           );
+          return;
         }
-        return;
       }
     }
+
+    if (!context.mounted) return;
 
     // 3. Khởi tạo sẵn dữ liệu điểm bán và vào màn check-in tức thì
     ref.read(checkInViewModelProvider.notifier).initCheckinWithDealer(dealer);

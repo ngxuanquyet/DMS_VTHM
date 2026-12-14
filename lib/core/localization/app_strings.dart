@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'app_language.dart';
 
 class AppStrings {
@@ -322,6 +323,16 @@ class AppStrings {
       isVietnamese ? 'CẤP QUYỀN VỊ TRÍ' : 'GRANT PERMISSION';
   String get openSettingsAction =>
       isVietnamese ? 'MỞ CÀI ĐẶT' : 'OPEN SETTINGS';
+  String get locationReducedAccuracyTitle =>
+      isVietnamese ? 'Chưa bật vị trí chính xác' : 'Precise location is off';
+  /// iPhone không có màn «Quyền»: Cài đặt → app → Vị trí → «Vị trí chính xác».
+  bool get _isIOS => defaultTargetPlatform == TargetPlatform.iOS;
+  String get locationReducedAccuracyDesc => isVietnamese
+      ? 'Máy đang chỉ cho ứng dụng biết vị trí GẦN ĐÚNG (lệch 1–3 km) nên luôn bị báo cách xa điểm bán. Bấm MỞ CÀI ĐẶT → ${_isIOS ? 'Vị trí → bật «Vị trí chính xác»' : 'Quyền → Vị trí → bật «Sử dụng vị trí chính xác»'}, rồi quay lại ứng dụng.'
+      : 'Your phone only shares an APPROXIMATE location (1–3 km off), so you always appear far from the store. Tap OPEN SETTINGS → ${_isIOS ? 'Location → turn on "Precise Location"' : 'Permissions → Location → turn on "Use precise location"'}, then come back.';
+  String get locationReducedAccuracyHint => isVietnamese
+      ? 'Máy đang chỉ cấp vị trí GẦN ĐÚNG (lệch 1–3 km). Vào Cài đặt → ${_isIOS ? 'VTHM Đồng hành → Vị trí → bật «Vị trí chính xác»' : 'Ứng dụng → VTHM Đồng hành → Quyền → Vị trí → bật «Sử dụng vị trí chính xác»'}.'
+      : 'Your phone only shares an APPROXIMATE location (1–3 km off). Go to Settings → ${_isIOS ? 'VTHM Đồng hành → Location → turn on "Precise Location"' : 'Apps → VTHM Đồng hành → Permissions → Location → turn on "Use precise location"'}.';
   String get locationEnabledToast => isVietnamese
       ? 'Đã bật định vị GPS thành công'
       : 'GPS location enabled successfully';

@@ -14,6 +14,14 @@ class _FakeGeolocator extends GeolocatorPlatform {
   Duration delay = Duration.zero;
   double accuracy = 5;
   Duration fixAge = Duration.zero;
+  LocationAccuracyStatus accuracyStatus = LocationAccuracyStatus.precise;
+  bool accuracyThrows = false;
+
+  @override
+  Future<LocationAccuracyStatus> getLocationAccuracy() async {
+    if (accuracyThrows) throw Exception('unsupported');
+    return accuracyStatus;
+  }
 
   @override
   Future<bool> isLocationServiceEnabled() async => serviceEnabled;
@@ -169,5 +177,14 @@ void main() {
       expect(pos?.latitude, 21.03, reason: 'không dùng cache hệ thống — có thể từ hàng giờ trước');
       expect(fake.currentCalls, 1);
     });
+  });
+
+  // Máy tắt «Vị trí chính xác» ⇒ toạ độ làm mờ lệch 1–3 km (VTG713 OPPO Reno13 F, 14/12): báo xa phải dẫn bật lại.
+  test('vị trí GẦN ĐÚNG ⇒ isReducedAccuracy true; chính xác / nền tảng không hỗ trợ ⇒ false', () async {
+    expect(await service.isReducedAccuracy(), isFalse);
+    fake.accuracyStatus = LocationAccuracyStatus.reduced;
+    expect(await service.isReducedAccuracy(), isTrue);
+    fake.accuracyThrows = true;
+    expect(await service.isReducedAccuracy(), isFalse, reason: 'lỗi kênh native không được chặn oan check-in');
   });
 }

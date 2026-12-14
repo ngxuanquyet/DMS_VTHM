@@ -61,6 +61,9 @@ class RouteMapView extends ConsumerStatefulWidget {
 }
 
 class _RouteMapViewState extends ConsumerState<RouteMapView> {
+  /// Đang chờ GPS mới cho cảnh báo cách xa ⇒ chặn bấm check-in lần hai (mở màn check-in hai lần).
+  bool _dangLayViTriMoi = false;
+
   MapLibreMapController? _controller;
   GoongMapStyle _currentStyle = GoongMapStyle.standard;
   bool _styleLoaded = false;
@@ -1342,7 +1345,34 @@ class _RouteMapViewState extends ConsumerState<RouteMapView> {
           mobileRules.visit.defaultRadiusM;
 
       if (mobileRules.visit.requireGeofence && actualDistance > allowedRadius) {
-        if (context.mounted) {
+        final locationService = ref.read(locationServiceProvider);
+        // Máy chỉ cấp vị trí GẦN ĐÚNG ⇒ "cách xa" là do làm mờ toạ độ (GPS mới cũng không cứu): dẫn bật vị trí chính xác
+        // ngay — kiểm TRƯỚC khi chờ GPS để khỏi bắt người dùng chờ tới 8 giây rồi mới thấy hộp thoại.
+        if (!context.mounted) return;
+        // Chỉ khi khoảng lệch còn trong tầm làm mờ (≤ 5 km): xa thật hàng chục km thì vẫn báo khoảng cách thật.
+        if (actualDistance <= 5000 && await locationService.warnIfReducedAccuracy(context)) return;
+        // Vị trí trên có thể đã cũ (vị trí ở điểm bán trước) ⇒ lấy vị trí MỚI tính lại; không lấy được thì cho vào màn
+        // check-in (màn đó tự kiểm lại). Đang chờ GPS mà bấm lần nữa ⇒ bỏ qua, không mở màn check-in hai lần.
+        if (!context.mounted || _dangLayViTriMoi) return;
+        _dangLayViTriMoi = true;
+        // Chờ GPS tới 8 giây ⇒ báo cho người dùng biết app đang làm gì (bấm thêm trong lúc này bị bỏ qua).
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Đang lấy vị trí GPS…'), duration: Duration(seconds: 8)));
+        final Position? fresh;
+        try {
+          fresh = await locationService.getFreshPosition();
+        } finally {
+          _dangLayViTriMoi = false;
+        }
+        if (context.mounted) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+        if (!mounted || !context.mounted) return;
+        // Trong lúc chờ đã đóng thẻ / chọn điểm bán khác ⇒ không mở màn check-in của điểm bán cũ.
+        if (_selectedDealer?.id != dealer.id) return;
+        actualDistance = fresh == null
+            ? 0
+            : haversineMeters(fresh.latitude, fresh.longitude, dealer.lat!, dealer.lng!);
+        if (actualDistance > allowedRadius) {
           showCheckinDistanceWarningDialog(
             context,
             dealerName: dealer.name,
@@ -1352,10 +1382,12 @@ class _RouteMapViewState extends ConsumerState<RouteMapView> {
             lng: dealer.lng,
             address: dealer.address,
           );
+          return;
         }
-        return;
       }
     }
+
+    if (!mounted || !context.mounted) return;
 
     ref.read(checkInViewModelProvider.notifier).initCheckinWithDealer(dealer);
     if (context.mounted) {

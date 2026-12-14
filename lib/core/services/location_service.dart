@@ -84,6 +84,32 @@ class LocationService {
     return getFreshPosition(timeLimit: timeLimit);
   }
 
+  /// Máy có quyền vị trí nhưng chỉ cấp vị trí GẦN ĐÚNG (Android 12+/iOS 14+ tắt «Vị trí chính xác») ⇒ toạ độ bị làm
+  /// mờ theo ô lưới, lệch 1–3 km (sai số báo về 2.000 m) — người đứng tại điểm bán vẫn luôn "cách xa" và GPS mới cũng
+  /// không cứu được. Gọi ở chỗ sắp báo "cách xa": đúng ca đó thì thay bằng hộp thoại dẫn tới Cài đặt và trả `true`.
+  Future<bool> isReducedAccuracy() async {
+    if (kIsWeb) return false;
+    try {
+      return await Geolocator.getLocationAccuracy() == LocationAccuracyStatus.reduced;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Như [isReducedAccuracy], đúng ca thì hiện hộp thoại «Chưa bật vị trí chính xác» (nút mở Cài đặt ứng dụng).
+  Future<bool> warnIfReducedAccuracy(BuildContext context) async {
+    if (!await isReducedAccuracy()) return false;
+    if (context.mounted) {
+      await LocationPermissionDialog.show(
+        context,
+        type: LocationDialogType.reducedAccuracy,
+        strings: _ref.read(stringsProvider),
+        onPrimaryAction: () => Geolocator.openAppSettings(),
+      );
+    }
+    return true;
+  }
+
   Future<Position?> _fetchFreshPosition(Duration timeLimit) async {
     if (kIsWeb) return null;
     try {

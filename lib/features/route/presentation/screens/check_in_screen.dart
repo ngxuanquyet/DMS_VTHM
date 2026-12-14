@@ -445,7 +445,12 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         }
         return;
       }
-      _showCheckinErrorDialog(error);
+      // Lỗi "cách xa" (câu của app lẫn server đều có «cách điểm bán») mà máy chỉ cấp vị trí gần đúng ⇒ kèm cách bật vị
+      // trí chính xác. Lỗi khác (mạng, gian lận, …) không kèm — dẫn người dùng đi sửa nhầm chỗ.
+      final laLoiCachXa = error.contains('cách điểm bán') || error.contains('away from the store');
+      final reduced = laLoiCachXa && await ref.read(locationServiceProvider).isReducedAccuracy();
+      if (!mounted) return;
+      _showCheckinErrorDialog(reduced ? '$error\n\n${ref.read(stringsProvider).locationReducedAccuracyHint}' : error);
     } else {
       final updatedState = ref.read(checkInViewModelProvider);
       if (updatedState.visitEntity != null) {

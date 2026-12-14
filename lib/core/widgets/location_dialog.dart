@@ -9,6 +9,7 @@ enum LocationDialogType {
   serviceDisabled, // GPS tắt trên thiết bị
   permissionDenied, // Chưa cấp quyền (có thể hiện popup xin quyền hệ thống)
   permissionDeniedForever, // Đã từ chối vĩnh viễn (cần mở Settings)
+  reducedAccuracy, // Có quyền nhưng chỉ vị trí GẦN ĐÚNG (tắt «Vị trí chính xác») — toạ độ lệch 1–3 km
 }
 
 class LocationPermissionDialog extends StatelessWidget {
@@ -130,6 +131,14 @@ class LocationPermissionDialog extends StatelessWidget {
         iconData = Icons.near_me_disabled_rounded;
         iconColor = AppColors.primary;
         iconBgColor = AppColors.primaryContainer.withValues(alpha: 0.25);
+        break;
+      case LocationDialogType.reducedAccuracy:
+        title = strings.locationReducedAccuracyTitle;
+        description = strings.locationReducedAccuracyDesc;
+        buttonText = strings.openSettingsAction;
+        iconData = Icons.gps_not_fixed_rounded;
+        iconColor = AppColors.error;
+        iconBgColor = AppColors.errorContainer.withValues(alpha: 0.35);
         break;
     }
 
