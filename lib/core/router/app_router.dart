@@ -15,6 +15,9 @@ import '../../features/forms/presentation/screens/forms_screen.dart';
 import '../../features/forms/presentation/screens/market_form_fill_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/product/presentation/providers/product_providers.dart';
+import '../../features/product/presentation/screens/product_detail_screen.dart';
+import '../../features/product/presentation/screens/products_screen.dart';
 import '../../features/position_declaration/presentation/screens/position_declaration_history_screen.dart';
 import '../../features/position_declaration/presentation/screens/position_declaration_screen.dart';
 import '../../features/profile/presentation/screens/personal_info_screen.dart';
@@ -36,16 +39,23 @@ import 'page_transitions.dart';
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 final rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
-class MainShellScaffold extends StatelessWidget {
+class MainShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   const MainShellScaffold({super.key, required this.navigationShell});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Mất quyền xem Sản phẩm giữa phiên (làm tươi quyền khi mở app, #26951) mà đang đứng ở nhánh đó ⇒ về Trang chủ: nút
+    // Sản phẩm đã ẩn khỏi thanh tab, không còn đường ra.
+    ref.listen<bool>(productCatalogAccessProvider, (prev, canView) {
+      if (!canView && navigationShell.currentIndex == NavBranch.products) {
+        navigationShell.goBranch(NavBranch.home);
+      }
+    });
     return Scaffold(
       extendBody: true,
-      // Topbar thuộc KHUNG CHUNG của 5 tab, không thuộc từng màn: chuyển tab chỉ nội dung trượt, topbar đứng yên, không vẽ
+      // Topbar thuộc KHUNG CHUNG của các tab, không thuộc từng màn: chuyển tab chỉ nội dung trượt, topbar đứng yên, không vẽ
       // lại (avatar không tải lại) — chủ hệ thống yêu cầu 21/10/2026.
       appBar: const VthmTopAppBar(),
       body: navigationShell,
@@ -112,6 +122,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/routes',
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: RouteScreen()),
+              ),
+            ],
+          ),
+          // Nhánh 3 = Sản phẩm (#26951) — LUÔN có trong cây để chỉ số nhánh cố định ([NavBranch]); người không có quyền
+          // không thấy nút, vào thẳng đường (deep link / khôi phục route) thì về Trang chủ.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/products',
+                redirect: (context, state) => ref.read(productCatalogAccessProvider) ? null : '/home',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ProductsScreen()),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => ZoomPageTransition(
+                      key: state.pageKey,
+                      child: ProductDetailScreen(
+                        productId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -18,4 +18,9 @@ abstract class AuthRepository {
 
   /// Kiểm tra tài khoản có quyền truy cập app DMS không (GET /dms/app-access)
   Future<bool> checkAppAccess();
+
+  /// Đọc lại danh sách quyền từ máy chủ (GET /auth/me) và ghi vào hồ sơ đã lưu trên máy — CHỈ khi hồ sơ đã lưu và người
+  /// của /auth/me đều là [userId]. Trả null khi không đọc được (mất mạng, lỗi, phản hồi lạ) hoặc khác tài khoản — nơi gọi
+  /// giữ nguyên quyền cũ.
+  Future<List<String>?> refreshPermissions(String userId);
 }

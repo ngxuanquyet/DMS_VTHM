@@ -44,10 +44,14 @@ class AppFullScreenImageViewer extends StatefulWidget {
   final List<FullScreenImageItem> items;
   final int initialIndex;
 
+  /// Nút thêm trên thanh trên cho ảnh đang xem (vd chia sẻ ảnh ở tab Sản phẩm), đặt trước nút đóng.
+  final Widget Function(BuildContext context, FullScreenImageItem item)? actionsBuilder;
+
   const AppFullScreenImageViewer({
     super.key,
     required this.items,
     this.initialIndex = 0,
+    this.actionsBuilder,
   });
 
   /// Hàm tiện ích mở full màn hình cho danh sách URL hoặc File
@@ -55,6 +59,7 @@ class AppFullScreenImageViewer extends StatefulWidget {
     BuildContext context, {
     required List<FullScreenImageItem> items,
     int initialIndex = 0,
+    Widget Function(BuildContext context, FullScreenImageItem item)? actionsBuilder,
   }) {
     if (items.isEmpty) return Future.value();
     return Navigator.of(context, rootNavigator: true).push(
@@ -65,6 +70,7 @@ class AppFullScreenImageViewer extends StatefulWidget {
         pageBuilder: (ctx, anim1, anim2) => AppFullScreenImageViewer(
           items: items,
           initialIndex: initialIndex.clamp(0, items.length - 1),
+          actionsBuilder: actionsBuilder,
         ),
         transitionsBuilder: (ctx, anim, secondaryAnim, child) {
           return FadeTransition(opacity: anim, child: child);
@@ -251,6 +257,8 @@ class _AppFullScreenImageViewerState extends State<AppFullScreenImageViewer> {
                           ),
                         ),
                       ),
+                    if (widget.actionsBuilder != null)
+                      widget.actionsBuilder!(context, currentItem),
                     const SizedBox(width: 4),
                     IconButton(
                       icon: const Icon(Icons.close_rounded,

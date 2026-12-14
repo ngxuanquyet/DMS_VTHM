@@ -10,6 +10,9 @@ import 'package:vthm_dms/features/auth/presentation/states/auth_state.dart';
 import 'package:vthm_dms/features/auth/presentation/viewmodels/auth_view_model.dart';
 
 class MockAuthRepository implements AuthRepository {
+  @override
+  Future<List<String>?> refreshPermissions(String userId) async => null;
+
   bool checkAppAccessShouldThrow403 = false;
   bool checkAppAccessShouldThrowNetwork = false;
   bool loginShouldThrowForbidden = false;

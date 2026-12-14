@@ -9,6 +9,7 @@ import '../models/user_model.dart';
 import '../services/auth_api_service.dart';
 import '../../../../core/utils/rich_image_cache.dart';
 import '../../../forms/data/services/form_draft_store.dart';
+import '../../../product/data/product_share_files.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final AuthApiService _apiService;
@@ -144,13 +145,17 @@ class AuthRepositoryImpl implements AuthRepository {
             // Bản sao thông báo đẩy + danh sách đã đọc, bộ đệm "Quãng đường của tôi": khoá chung mọi tài khoản ⇒ người sau
             // thấy thông báo / số km của người trước (rà soát 24/11/2026).
             k.startsWith('local_notifications_') ||
-            k.startsWith('dms_travel_'))
+            k.startsWith('dms_travel_') ||
+            // Bộ lọc / kiểu xem tab «Sản phẩm» của người trước (#26951).
+            k.startsWith('dms_product_catalog_'))
         .toList();
     for (final k in keys) {
       await prefs.remove(k);
     }
     // Ảnh của ô "Tài liệu hướng dẫn" (rich-image) tải về khi điền phiếu — máy dùng chung không giữ lại cho người sau.
     await RichImageCache.clear();
+    // Ảnh tải về để chia sẻ ở tab «Sản phẩm» (#26951).
+    await ProductShareFiles.clearAll();
   }
 
   /// Ngăn nháp theo tài khoản của [FormDraftStore] — cùng tiền tố `dms_market_forms_` với bộ đệm biểu mẫu nên phải tách ra
@@ -167,5 +172,30 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<bool> checkAppAccess() async {
     return await _apiService.checkAppAccess();
+  }
+
+  @override
+  Future<List<String>?> refreshPermissions(String userId) async {
+    try {
+      final res = await _apiService.me();
+      final data = res['data'];
+      final raw = res['success'] == true && data is Map ? data['permissions'] : null;
+      if (raw is! List) return null;
+      // /auth/me trả hồ sơ của token đang gắn — khác [userId] (token của tài khoản khác còn sót) thì KHÔNG nhận.
+      final meUser = data is Map ? data['user'] : null;
+      if (meUser is Map && meUser['id'] != null && meUser['id'].toString() != userId) return null;
+      final permissions = raw.map((e) => e.toString()).toList();
+      final prefs = await SharedPreferences.getInstance();
+      final userJson = prefs.getString(AppConstants.keyUserData);
+      if (userJson == null) return null;
+      final map = jsonDecode(userJson);
+      // Hồ sơ đã lưu phải đúng tài khoản [userId] (đăng xuất / đổi tài khoản trong lúc chờ ⇒ bỏ, không ghi nhầm người).
+      if (map is! Map<String, dynamic> || map['id']?.toString() != userId) return null;
+      map['permissions'] = permissions;
+      await prefs.setString(AppConstants.keyUserData, jsonEncode(map));
+      return permissions;
+    } catch (_) {
+      return null;
+    }
   }
 }

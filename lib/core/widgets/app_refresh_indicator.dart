@@ -25,6 +25,10 @@ class AppRefreshIndicator extends StatefulWidget {
   /// xác định (Expanded / Positioned.fill). Dùng ở màn Tuyến và màn Điểm bán.
   final bool progressBar;
 
+  /// Lọc thông báo cuộn dùng để kéo (mặc định như `RefreshIndicator`: cuộn con trực tiếp, depth 0). Danh sách nằm sâu hơn
+  /// (vd tab trong NestedScrollView + TabBarView ⇒ depth 2) thì truyền điều kiện riêng.
+  final ScrollNotificationPredicate notificationPredicate;
+
   const AppRefreshIndicator({
     super.key,
     required this.onRefresh,
@@ -33,6 +37,7 @@ class AppRefreshIndicator extends StatefulWidget {
     this.backgroundColor,
     this.elevation = 2.0,
     this.progressBar = false,
+    this.notificationPredicate = defaultScrollNotificationPredicate,
   });
 
   @override
@@ -50,6 +55,7 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator> {
       color: bar ? Colors.transparent : widget.color,
       backgroundColor: bar ? Colors.transparent : widget.backgroundColor,
       elevation: bar ? 0 : widget.elevation,
+      notificationPredicate: widget.notificationPredicate,
       onRefresh: () async {
         // Lấy trước khi chờ: nhiều màn đổi sang vòng tải khi làm mới ⇒ widget này bị gỡ khỏi cây lúc lượt chờ xong.
         final messenger = ScaffoldMessenger.maybeOf(context);

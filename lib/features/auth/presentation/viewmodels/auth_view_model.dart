@@ -30,6 +30,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/services/local_history_retention.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../customer/presentation/viewmodels/customer_view_model.dart';
+import '../../../product/presentation/providers/product_providers.dart';
 import '../../../customer/presentation/viewmodels/rejected_read_status_notifier.dart';
 import '../../../visit/data/repositories/visit_repository_impl.dart';
 import '../../../employee_tracking/presentation/services/employee_tracking_service.dart';
@@ -187,6 +188,9 @@ class AuthViewModel extends StateNotifier<AuthState> {
           status: AuthStatus.authenticated,
           user: user,
         );
+        // Quyền chỉ được lưu lúc đăng nhập ⇒ mở app với phiên có sẵn thì đọc lại nền (quyền vừa cấp hiện ra không cần đăng nhập
+        // lại, #26951); lỗi / mất mạng giữ quyền cũ.
+        unawaited(_refreshPermissions(user.id));
         // Tải luật thị trường khi khởi động phiên đăng nhập (§1.3)
         ref?.read(mobileRulesProvider.notifier).fetchRules();
         try {
@@ -206,6 +210,15 @@ class AuthViewModel extends StateNotifier<AuthState> {
       state = state.copyWith(status: AuthStatus.unauthenticated);
       return false;
     }
+  }
+
+  /// Đọc lại danh sách quyền (GET /auth/me) rồi cập nhật người dùng đang đăng nhập — chỉ khi vẫn đúng tài khoản [userId] (đăng
+  /// xuất / đổi tài khoản trong lúc chờ thì bỏ). Không đọc được ⇒ giữ quyền cũ.
+  Future<void> _refreshPermissions(String userId) async {
+    final permissions = await ref?.read(authRepositoryProvider).refreshPermissions(userId);
+    final current = state.user;
+    if (permissions == null || !mounted || state.status != AuthStatus.authenticated || current == null || current.id != userId) return;
+    state = state.copyWith(user: UserModel.fromEntity(current).copyWith(permissions: permissions).toEntity());
   }
 
   static UserEntity _withMustChange(UserEntity user, bool value) =>
@@ -566,5 +579,10 @@ class AuthViewModel extends StateNotifier<AuthState> {
     r.invalidate(rejectedReadStatusProvider);
     // Theo dõi vị trí của phiên trước (nếu còn sống) — người mới khởi động lại sau khi qua cổng đồng ý.
     r.invalidate(employeeTrackingProvider);
+    // Tab «Sản phẩm» (#26951): bộ lọc / kiểu xem / danh sách / giá trị lọc của người trước.
+    r.invalidate(productFilterProvider);
+    r.invalidate(productListProvider);
+    r.invalidate(productGridModeProvider);
+    r.invalidate(productFilterOptionsProvider);
   }
 }

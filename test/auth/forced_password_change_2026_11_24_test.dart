@@ -63,6 +63,9 @@ class _Repo implements AuthRepository {
   }
 
   @override
+  Future<List<String>?> refreshPermissions(String userId) async => null;
+
+  @override
   Future<UserEntity?> checkAuthStatus() async => _user;
 
   @override

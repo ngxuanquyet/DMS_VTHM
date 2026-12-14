@@ -1,0 +1,396 @@
+import 'dart:async';
+
+import 'package:curved_navigation_bar/curved_navigation_bar.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vthm_dms/core/localization/app_language.dart';
+import 'package:vthm_dms/core/localization/app_strings.dart';
+import 'package:vthm_dms/core/widgets/bottom_nav_bar.dart';
+import 'package:vthm_dms/features/product/domain/entities/product_entities.dart';
+import 'package:vthm_dms/features/product/domain/product_access.dart';
+import 'package:vthm_dms/features/product/domain/product_filter.dart';
+import 'package:vthm_dms/features/product/presentation/product_strings.dart';
+import 'package:vthm_dms/features/product/presentation/providers/product_providers.dart';
+import 'package:vthm_dms/features/product/presentation/screens/product_detail_screen.dart';
+import 'package:vthm_dms/features/product/presentation/screens/products_screen.dart';
+import 'package:vthm_dms/features/product/presentation/widgets/product_card.dart';
+import 'package:vthm_dms/features/product/presentation/widgets/product_common.dart';
+import 'package:vthm_dms/features/product/presentation/widgets/product_share_button.dart';
+
+import '../helpers/fake_inter_fonts.dart';
+
+/// Tab «Sản phẩm» (#26951).
+void main() {
+  group('Thanh tab: vị trí nút ↔ chỉ số nhánh', () {
+    test('có quyền: 6 nút, Sản phẩm đứng thứ 4', () {
+      expect(visibleNavBranches(showProducts: true), [0, 1, 2, 3, 4, 5]);
+      expect(NavBranch.paths[NavBranch.products], '/products');
+    });
+
+    test('không quyền: 5 nút, Biểu mẫu / Cá nhân GIỮ chỉ số nhánh 4 / 5', () {
+      final b = visibleNavBranches(showProducts: false);
+      expect(b, [0, 1, 2, 4, 5]);
+      expect(NavBranch.paths[b[3]], '/forms');
+      expect(NavBranch.paths[b[4]], '/profile');
+    });
+
+    Future<int> tapIcon(WidgetTester tester, {required bool access, required IconData icon, int current = 0}) async {
+      var tapped = -1;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [productCatalogAccessProvider.overrideWithValue(access)],
+        child: MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: VthmBottomNavBar(currentIndex: current, onTap: (i) => tapped = i),
+          ),
+        ),
+      ));
+      // Thanh cong bỏ qua cú bấm khi đang chạy hiệu ứng (lần dựng trước để lại vị trí khác) ⇒ chờ ổn định.
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(icon));
+      await tester.pump(const Duration(milliseconds: 400));
+      return tapped;
+    }
+
+    testWidgets('có quyền: bấm nút Sản phẩm ⇒ nhánh 3, bấm Biểu mẫu ⇒ nhánh 4', (tester) async {
+      expect(await tapIcon(tester, access: true, icon: Icons.grid_view_rounded), NavBranch.products);
+      expect(find.byType(CurvedNavigationBar), findsOneWidget);
+      expect(await tapIcon(tester, access: true, icon: Icons.assignment_rounded), NavBranch.forms);
+    });
+
+    testWidgets('không quyền: không có nút Sản phẩm; Biểu mẫu ⇒ nhánh 4, Cá nhân ⇒ nhánh 5', (tester) async {
+      expect(await tapIcon(tester, access: false, icon: Icons.assignment_rounded), NavBranch.forms);
+      expect(find.byIcon(Icons.grid_view_rounded), findsNothing);
+      expect(await tapIcon(tester, access: false, icon: Icons.person_rounded, current: NavBranch.forms),
+          NavBranch.profile);
+    });
+
+    testWidgets('không quyền + đang ở nhánh Cá nhân (5) ⇒ thanh cong đứng ở nút thứ 5 (vị trí 4)', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [productCatalogAccessProvider.overrideWithValue(false)],
+        child: const MaterialApp(
+          home: Scaffold(bottomNavigationBar: VthmBottomNavBar(currentIndex: NavBranch.profile)),
+        ),
+      ));
+      expect(tester.widget<CurvedNavigationBar>(find.byType(CurvedNavigationBar)).index, 4);
+    });
+  });
+
+  group('Quyền xem', () {
+    test('route gác, * và super admin', () {
+      expect(canViewProductCatalog(['/dms/product-catalog/index']), isTrue);
+      expect(canViewProductCatalog(['*']), isTrue);
+      expect(canViewProductCatalog(const [], isSuperAdmin: true), isTrue);
+      expect(canViewProductCatalog(['/dms/product-catalog/view']), isFalse);
+      expect(canViewProductCatalog(null), isFalse);
+    });
+  });
+
+  group('Nhãn khoảng tồn (như Connect)', () {
+    const bands = ProductStockBands(high: 1000, mid: 500, low: 100);
+    const vi = AppStrings(AppLanguage.vi);
+
+    test('bốn khoảng', () {
+      expect(vi.stockBandLabel('gt1000', bands), '≥ 1000 m²');
+      expect(vi.stockBandLabel('500_1000', bands), '500–1000 m²');
+      expect(vi.stockBandLabel('lt500', bands), '100–500 m²');
+      expect(vi.stockBandLabel('low', bands), 'Sắp hết');
+    });
+
+    test('thiếu band ⇒ Hết hàng; tiếng Anh', () {
+      expect(vi.stockBandLabel(null, bands), 'Hết hàng');
+      expect(const AppStrings(AppLanguage.en).stockBandLabel('low', bands), 'Running low');
+    });
+
+    test('đọc stock_bands từ JSON', () {
+      final d = ProductDetail.fromJson({
+        'id': 1,
+        'identify_code': 'X',
+        'stock': [
+          {'code': 'A1', 'name': 'Loại 1', 'band': 'gt1000'}
+        ],
+        'stock_bands': {'high': 1000, 'mid': 500, 'low': 100},
+      });
+      expect(vi.stockBandLabel(d.stock.single.band, d.stockBands), '≥ 1000 m²');
+    });
+  });
+
+  group('Query bộ lọc', () {
+    test('mảng key[], công tắc =1, bỏ ô trống, phân trang', () {
+      final f = const ProductFilter(q: ' 6801 ')
+          .withFacet(ProductFacet.brand, ['VGC', 'TKC'])
+          .withFacet(ProductFacet.collection, ['3'])
+          .withFacet(ProductFacet.size, [])
+          .withToggle(ProductToggle.selling, true)
+          .withToggle(ProductToggle.isPlating, true);
+      final q = f.toQuery(page: 2);
+      expect(q, {
+        'q': '6801',
+        'brand_code[]': ['VGC', 'TKC'],
+        'collection_id[]': ['3'],
+        'selling': 1,
+        'is_plating': 1,
+        'page': 2,
+        'per-page': 20,
+      });
+      // Dio mặc định ListFormat.multi ⇒ lặp khoá cho từng giá trị.
+      final encoded = Uri.decodeQueryComponent(Transformer.urlEncodeQueryMap(q));
+      expect(encoded, contains('brand_code[]=VGC&brand_code[]=TKC'));
+      expect(encoded, contains('collection_id[]=3'));
+      expect(encoded, isNot(contains('size_code')));
+      expect(f.activeCount, 5);
+    });
+
+    test('lưu / đọc lại bỏ từ khoá; xoá hết giữ từ khoá', () {
+      final f = const ProductFilter(q: 'abc')
+          .withFacet(ProductFacet.color, ['Xám'])
+          .withToggle(ProductToggle.hasImage, true);
+      final back = ProductFilter.fromJson(f.toJson());
+      expect(back.q, '');
+      expect(back.valuesOf(ProductFacet.color), ['Xám']);
+      expect(back.toggles, {ProductToggle.hasImage});
+      final cleared = f.clearCriteria();
+      expect(cleared.q, 'abc');
+      expect(cleared.activeCount, 0);
+    });
+  });
+
+  group('Chia sẻ: link ảnh hết hạn', () {
+    test('404 (designlib/img chữ ký sai / hết hạn) cùng 401/403/410 ⇒ «Ảnh đã hết hạn»; mã khác ⇒ lỗi chia sẻ thường', () {
+      for (final c in [401, 403, 404, 410]) {
+        expect(isExpiredImageLinkStatus(c), isTrue, reason: '$c');
+      }
+      for (final c in [null, 400, 500, 502, 503]) {
+        expect(isExpiredImageLinkStatus(c), isFalse, reason: '$c');
+      }
+    });
+  });
+
+  group('Hiển thị', () {
+    test('màu trạng thái theo tên Bootstrap; lạ ⇒ xám', () {
+      expect(statusColor('success'), const Color(0xFF198754));
+      expect(statusColor('danger'), const Color(0xFFDC3545));
+      expect(statusColor('secondary'), statusColor('khong-biet'));
+    });
+
+    test('ngày có múi giờ +07 đổi về giờ máy', () {
+      final expected = DateTime.utc(2026, 12, 7, 9, 23).toLocal();
+      String two(int v) => v.toString().padLeft(2, '0');
+      expect(productFormatDate('2026-12-07 16:23:17+07'),
+          '${two(expected.day)}/${two(expected.month)}/${expected.year} ${two(expected.hour)}:${two(expected.minute)}');
+      expect(productFormatDate('2025-03-01', withTime: false), '01/03/2025');
+    });
+  });
+
+  group('Cuộn vô hạn (PagedNotifier)', () {
+    ProductPage<ProductRow> page(int current, int pageCount, List<int> ids) => ProductPage(
+          items: [for (final id in ids) ProductRow(id: id, identifyCode: 'M$id')],
+          total: 100,
+          currentPage: current,
+          pageCount: pageCount,
+        );
+
+    test('lấy trang từ meta.currentPage, khử trùng theo id', () async {
+      final pages = {1: page(1, 3, [1, 2]), 2: page(2, 3, [2, 3])};
+      final n = PagedNotifier<ProductRow>((p) async => pages[p]!, idOf: (r) => r.id);
+      await pumpEventQueue();
+      await n.loadMore();
+      expect(n.state.items.map((r) => r.id), [1, 2, 3]);
+      expect(n.state.page, 2);
+      expect(n.state.hasMore, isTrue);
+    });
+
+    test('máy chủ không tiến trang (currentPage <= trang đang có) ⇒ dừng, không nối', () async {
+      var calls = 0;
+      final n = PagedNotifier<ProductRow>((p) async {
+        calls++;
+        // Trang 2 bị kẹp về trang 1 (vd per-page đổi / dữ liệu co lại).
+        return page(1, 3, [1, 2]);
+      }, idOf: (r) => r.id);
+      await pumpEventQueue();
+      await n.loadMore();
+      expect(n.state.items.map((r) => r.id), [1, 2]);
+      expect(n.state.hasMore, isFalse);
+      await n.loadMore();
+      expect(calls, 2, reason: 'đã dừng thì cuộn tiếp không gọi thêm');
+    });
+
+    test('tải lại lỗi khi ĐANG có dữ liệu ⇒ giữ nguyên nội dung, không thành màn lỗi', () async {
+      var fail = false;
+      final n = PagedNotifier<ProductRow>((p) async {
+        if (fail) throw Exception('mất mạng');
+        return page(p, 3, [p * 10 + 1, p * 10 + 2]);
+      }, idOf: (r) => r.id);
+      await pumpEventQueue();
+      await n.loadMore();
+      fail = true;
+      expect(await n.refresh(), isFalse);
+      expect(n.state.items.map((r) => r.id), [11, 12, 21, 22]);
+      expect(n.state.page, 2);
+      expect(n.state.hasMore, isTrue);
+      expect(n.state.total, 100);
+      expect(n.state.error, isNull);
+      expect(n.state.loading, isFalse);
+    });
+
+    test('lượt tải lại bị lượt mới thay rồi mới lỗi ⇒ KHÔNG báo thất bại, không đụng state', () async {
+      final slow = Completer<ProductPage<ProductRow>>();
+      var call = 0;
+      final n = PagedNotifier<ProductRow>((p) {
+        call++;
+        if (call == 2) return slow.future; // lượt bị thay
+        return Future.value(page(1, 1, [call]));
+      }, idOf: (r) => r.id);
+      await pumpEventQueue();
+      final first = n.refresh();
+      expect(await n.refresh(), isTrue);
+      slow.completeError(Exception('mất mạng'));
+      expect(await first, isTrue);
+      expect(n.state.items.map((r) => r.id), [3]);
+      expect(n.state.error, isNull);
+    });
+
+    test('notifier đã huỷ trong lúc tải lại lỗi ⇒ trả false', () async {
+      final slow = Completer<ProductPage<ProductRow>>();
+      var call = 0;
+      final n = PagedNotifier<ProductRow>((p) => ++call == 1 ? Future.value(page(1, 1, [1])) : slow.future);
+      await pumpEventQueue();
+      final pending = n.refresh();
+      n.dispose();
+      slow.completeError(Exception('mất mạng'));
+      expect(await pending, isFalse);
+    });
+
+    test('tải lỗi khi CHƯA có dữ liệu ⇒ trạng thái lỗi', () async {
+      final n = PagedNotifier<ProductRow>((p) async => throw Exception('mất mạng'));
+      await pumpEventQueue();
+      expect(n.state.error, isNotNull);
+      expect(n.state.items, isEmpty);
+    });
+
+  });
+
+  group('Bộ lọc lưu máy', () {
+    test('áp dụng trước khi đọc xong bản lưu ⇒ GIỮ lựa chọn mới', () async {
+      SharedPreferences.setMockInitialValues({
+        ProductFilterNotifier.prefsKey: '{"facets":{"color":["Xám"]},"toggles":["selling"]}',
+      });
+      final n = ProductFilterNotifier();
+      n.apply(ProductFilter.empty.withToggle(ProductToggle.newOnly, true));
+      await pumpEventQueue();
+      expect(n.state.filter.toggles, {ProductToggle.newOnly});
+      expect(n.state.filter.valuesOf(ProductFacet.color), isEmpty);
+    });
+
+    test('không thao tác gì ⇒ đọc bản lưu', () async {
+      SharedPreferences.setMockInitialValues({
+        ProductFilterNotifier.prefsKey: '{"facets":{"color":["Xám"]},"toggles":["selling"]}',
+      });
+      final n = ProductFilterNotifier();
+      await pumpEventQueue();
+      expect(n.state.ready, isTrue);
+      expect(n.state.filter.valuesOf(ProductFacet.color), ['Xám']);
+    });
+  });
+
+  testWidgets('chi tiết: kéo để tải lại gọi lại API (danh sách tab nằm ở depth 2 của NestedScrollView)', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var calls = 0;
+    final d = ProductDetail.fromJson({
+      'id': 1,
+      'identify_code': 'VITTO.800X800UP.00801',
+      'stock': [
+        {'code': 'L1', 'name': 'Loại 1', 'band': 'low'}
+      ],
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        productDetailProvider.overrideWith((ref, id) async {
+          calls++;
+          return d;
+        }),
+      ],
+      child: const MaterialApp(home: ProductDetailScreen(productId: 1)),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 1);
+    await tester.fling(find.byType(NestedScrollView), const Offset(0, 400), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 2);
+  });
+
+  testWidgets('thẻ lưới: cỡ chữ PHI TUYẾN (chữ nhỏ x2, chữ lớn x1.5) ⇒ không tràn, nhãn không bị cắt', (tester) async {
+    fakeInterFonts();
+    const scaler = _NonLinearScaler();
+    const cell = 180.0;
+    final height = cell + gridTextExtent(scaler);
+    const row = ProductRow(
+      id: 1,
+      identifyCode: 'PERFETTO.300X600UP.25525',
+      designCode: '25525',
+      brandName: 'XT2_PERFETTO',
+      sizeCode: '300X600',
+      enamelName: 'High Glossy',
+      lifecycleLabel: 'Đang kinh doanh',
+      lifecycleColor: 'success',
+      isNew: true,
+    );
+    await tester.pumpWidget(MaterialApp(
+      builder: (ctx, child) => MediaQuery(data: MediaQuery.of(ctx).copyWith(textScaler: scaler), child: child!),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            key: const ValueKey('cell'),
+            width: cell,
+            height: height,
+            child: ProductGridCard(row: row, strings: const AppStrings(AppLanguage.vi), onTap: () {}),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'không có lỗi tràn');
+    final cellRect = tester.getRect(find.byKey(const ValueKey('cell')));
+    for (final e in find.byType(ProductTag).evaluate()) {
+      final r = tester.getRect(find.byWidget(e.widget));
+      expect(r.bottom, lessThanOrEqualTo(cellRect.bottom), reason: 'nhãn nằm trọn trong ô');
+    }
+    // Chiều cao tính sẵn KHÔNG phải scale một tổng: chữ nhỏ (≤14) x2 phải lớn hơn tổng x1.5.
+    expect(gridTextExtent(scaler), greaterThan(gridTextExtent(const TextScaler.linear(1.5))));
+  });
+
+  testWidgets('ô tìm: gõ ký tự đầu (hiện nút xoá) KHÔNG đổi chiều cao ô', (tester) async {
+    fakeInterFonts();
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        productListProvider.overrideWith((ref) => PagedNotifier<ProductRow>(
+              (p) async => const ProductPage(items: [], total: 0, currentPage: 1, pageCount: 1),
+            )),
+      ],
+      child: const MaterialApp(home: ProductsScreen()),
+    ));
+    await tester.pump();
+    final before = tester.getSize(find.byType(TextField)).height;
+    expect(find.byIcon(Icons.clear_rounded), findsNothing);
+    await tester.enterText(find.byType(TextField), 'v');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byIcon(Icons.clear_rounded), findsOneWidget);
+    expect(tester.getSize(find.byType(TextField)).height, before);
+  });
+}
+
+class _NonLinearScaler extends TextScaler {
+  const _NonLinearScaler();
+
+  @override
+  double scale(double fontSize) => fontSize <= 14 ? fontSize * 2 : fontSize * 1.5;
+
+  @override
+  double get textScaleFactor => 2;
+}

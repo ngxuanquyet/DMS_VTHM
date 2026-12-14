@@ -49,6 +49,13 @@ class AuthApiService {
     );
   }
 
+  /// GET /auth/me — hồ sơ + danh sách quyền HIỆN TẠI của tài khoản (#26951: làm tươi quyền khi mở app với phiên có sẵn,
+  /// để quyền vừa cấp — vd tab «Sản phẩm» — hiện ra mà không phải đăng nhập lại).
+  Future<Map<String, dynamic>> me() async {
+    final response = await _apiClient.get('/auth/me');
+    return response is Map<String, dynamic> ? response : const {};
+  }
+
   /// Endpoint mới 15/10/2026: GET /dms/app-access
   /// Kiểm tra tài khoản có quyền truy cập app DMS không
   Future<bool> checkAppAccess() async {
