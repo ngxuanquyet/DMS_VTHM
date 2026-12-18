@@ -252,10 +252,9 @@ void main() {
       }),
       dong(1, 'luot-1', 8, {'answers': {}}),
     ];
-    final e = MarketFormViewScreen.findQueued(entries, 'luot-1', 7);
-    expect(e?.id, 2);
-    expect(MarketFormViewScreen.findQueued(entries, 'luot-1', 9), isNull);
-    final a = MarketFormViewScreen.queuedAnswers(e!);
+    // Dò dòng của lượt: `localSurveyTrace` (check_in_screen, test riêng `local_survey_trace_test.dart`).
+    final e = entries[1];
+    final a = MarketFormViewScreen.queuedAnswers(e);
     expect(a['ghi_chu'], 'x');
     expect(a['anh'], ['/data/offline_form_photos/a.jpg']);
   });

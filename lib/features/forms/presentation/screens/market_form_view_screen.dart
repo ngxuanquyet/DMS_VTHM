@@ -200,20 +200,6 @@ class MarketFormViewScreen extends StatelessWidget {
     );
   }
 
-  /// Dòng hàng đợi của phiếu cấu hình [configId] trong lượt [visitClientUuid] (mới nhất trước), hoặc `null`.
-  static SyncQueueEntry? findQueued(List<SyncQueueEntry> entries, String visitClientUuid, int configId) {
-    for (final e in entries) {
-      if (e.parentUuid != visitClientUuid) continue;
-      try {
-        final payload = jsonDecode(e.payload);
-        if (payload is Map && (payload['config_id'] as num?)?.toInt() == configId) return e;
-      } catch (_) {
-        // Dòng hỏng ⇒ bỏ qua.
-      }
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;

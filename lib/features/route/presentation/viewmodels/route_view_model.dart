@@ -58,6 +58,7 @@ import '../../../../core/services/app_notification_service.dart';
 import '../../../notifications/presentation/viewmodels/notifications_view_model.dart';
 import '../../../travel/presentation/viewmodels/travel_view_model.dart';
 import '../../../visit/domain/entities/visit_requirements_entity.dart';
+import '../../../../core/database/visit_form_matcher.dart';
 
 /// Huỷ lượt chờ lô đồng bộ đang chạy xong tối đa bao lâu (check-in có thể đang được gửi) — quá thì xếp lệnh huỷ theo
 /// lượt cha thay vì đoán.
@@ -1215,7 +1216,11 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         final have = state.photos.map((p) => p.id).toSet();
         state = state.copyWith(
           photos: [...saved.photos.where((p) => !have.contains(p.id)), ...state.photos],
-          submittedSurveyConfigIds: {...state.submittedSurveyConfigIds, ...saved.submittedConfigIds},
+          // Phiếu vừa bị bỏ đánh dấu trong lúc đang nạp ([unmarkSurveySubmitted]) không được bản lưu cũ đánh dấu lại.
+          submittedSurveyConfigIds: {
+            ...state.submittedSurveyConfigIds,
+            ...saved.submittedConfigIds.where((id) => _unmarkedVisitId != forVisitId || !_unmarkedSurveyIds.contains(id)),
+          },
         );
         // Lượt ngoại tuyến: cổng biểu mẫu dựng từ phiếu đã nộp — biểu mẫu có thể đã nạp xong TRƯỚC phần này ⇒ tính lại.
         if (forVisitId < 0 && state.requirements != null) {
@@ -1505,15 +1510,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       } else if (state.visitId > 0 && state.requirements != null && chuaCo && forms.isNotEmpty && ref != null) {
         // Điều kiện server về TRƯỚC danh sách biểu mẫu (mở lại lượt) mà lượt còn phiếu chờ gửi ⇒ phiếu đó chưa đổi được ra
         // mã biểu mẫu để trừ — tính lại (#24698 vòng 5).
-        final db = ref!.read(appDatabaseProvider);
-        final coPhieuCho = await (db.select(db.syncQueueEntries)
-              ..where((t) =>
-                  t.entity.equals('form_submission') &
-                  t.parentUuid.equals(_sessionClientUuid) &
-                  (t.state.equals('pending') | t.state.equals('sending')))
-              ..limit(1))
-            .getSingleOrNull();
-        if (coPhieuCho != null) unawaited(refreshRequirements());
+        final coPhieuCho = (await _queuedSurveyConfigIds(ref!.read(appDatabaseProvider))).isNotEmpty;
+        if (coPhieuCho) unawaited(refreshRequirements());
       }
     } catch (_) {
       // Không đọc được (mất mạng + máy chưa lưu danh sách của điểm bán): KHÔNG coi là "không có biểu mẫu" — đánh dấu chưa
@@ -1537,6 +1535,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
   /// [formId]: `missing_forms` của server mang MÃ BIỂU MẪU (`form_id`), không phải mã cấu hình — so nhầm mã cấu hình thì
   /// nộp xong phiếu mà cổng ② vẫn báo thiếu.
   void markSurveySubmitted(int configId, int formId) {
+    _unmarkedSurveyIds.remove(configId);
     final updated = Set<int>.from(state.submittedSurveyConfigIds)
       ..add(configId);
 
@@ -1575,6 +1574,45 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     if (state.visitId > 0) {
       refreshRequirements();
     }
+  }
+
+  /// Phiếu đã bỏ đánh dấu «đã nộp» ở lượt [_unmarkedVisitId] — lần khôi phục tiến độ còn chạy dở không gộp lại chúng.
+  final Set<int> _unmarkedSurveyIds = {};
+  int _unmarkedVisitId = 0;
+
+  /// Bỏ đánh dấu «đã nộp» của phiếu mà máy chủ KHÔNG có và hàng đợi cũng không giữ — để người dùng điền + nộp lại. Ca
+  /// 08/12/2026 lượt 61916 (#26665): mở lại lượt sau khi app bị tắt, bấm phiếu ra «Xem phiếu», máy chủ báo không có phiếu,
+  /// không còn đường nộp ⇒ kẹt check-out.
+  void unmarkSurveySubmitted(int configId) {
+    if (_unmarkedVisitId != state.visitId) {
+      _unmarkedVisitId = state.visitId;
+      _unmarkedSurveyIds.clear();
+    }
+    _unmarkedSurveyIds.add(configId);
+    if (!state.submittedSurveyConfigIds.contains(configId)) return;
+    // Phiếu bắt buộc ⇒ đặt lại vào danh sách thiếu NGAY: lần đọc lại máy chủ hỏng mạng thì cổng check-out vẫn đóng.
+    var req = state.requirements;
+    final form = state.surveyForms.where((f) => f.configId == configId).firstOrNull;
+    // Lượt «Đóng cửa» không cần biểu mẫu (cổng máy chủ + [markSurveySubmitted] cùng bỏ qua) ⇒ không đặt lại.
+    if (req != null &&
+        form != null &&
+        form.isRequired &&
+        state.visitResult != 'closed' &&
+        !req.missingForms.any((m) => m.formId == form.formId)) {
+      final missing = [...req.missingForms, MissingFormEntity(formId: form.formId, name: form.name)];
+      // Câu chặn khớp [_recomputeOfflineRequirements] — [markSurveySubmitted] đã gỡ câu cũ ⇒ không còn câu nào nói lý do.
+      final blockers = req.blockers
+          .where((b) => !b.toLowerCase().contains('khảo sát') && !b.toLowerCase().contains('biểu mẫu'))
+          .toList()
+        ..add('Bạn cần hoàn thành ${missing.length} biểu mẫu bắt buộc.');
+      req = req.copyWith(missingForms: missing, satisfied: false, blockers: blockers);
+    }
+    state = state.copyWith(
+      submittedSurveyConfigIds: Set<int>.from(state.submittedSurveyConfigIds)..remove(configId),
+      requirements: req,
+    );
+    // KHÔNG đọc lại máy chủ ở đây: phiếu sắp được nộp lại ngay, lần đọc này về muộn hơn lần đọc sau khi nộp sẽ đè cổng thành
+    // «thiếu phiếu». Cổng đã đóng bằng danh sách thiếu vừa đặt lại; [markSurveySubmitted] đọc lại sau khi nộp.
   }
 
   /// Khởi tạo phiên viếng thăm với Dealer
@@ -2958,6 +2996,21 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     return (true, null);
   }
 
+  /// Mã cấu hình của phiếu khảo sát CÒN chờ / đang gửi của lượt đang mở — thuộc lượt theo [VisitFormMatcher] (lượt mở lại
+  /// sau khi app bị tắt có thể mang uuid phiên mới, #26665).
+  Future<Set<int>> _queuedSurveyConfigIds(AppDatabase db) async {
+    final matcher = VisitFormMatcher(db, sessionUuid: _sessionClientUuid, visitId: state.visitId);
+    final ids = <int>{};
+    for (final r in await (db.select(db.syncQueueEntries)
+          ..where((t) =>
+              t.entity.equals('form_submission') & (t.state.equals('pending') | t.state.equals('sending'))))
+        .get()) {
+      final id = await matcher.configIdOf(r.parentUuid, r.payload);
+      if (id != null) ids.add(id);
+    }
+    return ids;
+  }
+
   /// Mã tạm của ảnh đang tải trực tuyến là -mốc ms (~1,7e12) — mã dòng hàng đợi không bao giờ tới mức này.
   static const _tempPhotoIdFloor = 1000000000000;
 
@@ -2975,19 +3028,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       if (dangTai || row?.state == 'pending' || row?.state == 'sending') pendingPhotos++;
     }
     final queuedConfigIds = <int>{};
-    if (db != null) {
-      for (final r in await (db.select(db.syncQueueEntries)
-            ..where((t) =>
-                t.entity.equals('form_submission') &
-                t.parentUuid.equals(_sessionClientUuid) &
-                (t.state.equals('pending') | t.state.equals('sending'))))
-          .get()) {
-        try {
-          final id = (jsonDecode(r.payload) as Map)['config_id'];
-          if (id is int) queuedConfigIds.add(id);
-        } catch (_) {}
-      }
-    }
+    if (db != null) queuedConfigIds.addAll(await _queuedSurveyConfigIds(db));
     final submittedFormIds = {
       for (final f in state.surveyForms)
         if (queuedConfigIds.contains(f.configId)) f.formId,

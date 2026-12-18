@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,10 +16,24 @@ import 'core/services/fcm_push_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/update/app_update_overlay.dart';
 import 'core/utils/account_key.dart';
+import 'core/errors/app_exceptions.dart';
 import 'core/utils/system_clock.dart';
 import 'features/profile/presentation/viewmodels/profile_view_model.dart';
 import 'features/consent/presentation/privacy_consent_overlay.dart';
 import 'features/auth/presentation/widgets/forced_password_change_overlay.dart';
+
+/// Lỗi mạng (mất sóng, bắt tay TLS hỏng) — chỉ giữ trên máy như mọi lỗi 'NET' không mã ([ErrorTrackerService.shouldUpload]).
+bool _isRawNetworkError(Object e) =>
+    e is NetworkException ||
+    // Dio riêng ngoài ApiClient (FCM, cập nhật app, bản đồ): chỉ lỗi KẾT NỐI là lỗi mạng; lỗi khác vẫn là lỗi thật.
+    (e is DioException &&
+        (e.type == DioExceptionType.connectionError ||
+            e.type == DioExceptionType.connectionTimeout ||
+            e.error is SocketException ||
+            e.error is HandshakeException)) ||
+    e is SocketException ||
+    e is HttpException ||
+    e is HandshakeException;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +48,22 @@ void main() async {
 
   // Khởi tạo dịch vụ theo dõi lỗi và nhật ký hệ thống
   await ErrorTrackerService.instance.initialize();
+
+  // Lỗi bất đồng bộ ngoài khung Flutter (Future không ai bắt, kênh plugin) — trước đây không lên màn «Lỗi app DMS» (#26665).
+  // Đặt SAU khi dịch vụ lỗi nạp xong: ghi lỗi trước đó là ghi đè nhật ký lỗi phiên trước chưa gửi.
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    if (kDebugMode) debugPrint('[ASYNC] $error\n$stack');
+    // Lỗi API đã ghi lúc gọi (trackDioError gắn mã lỗi) — ghi lại ở đây là trùng.
+    if (error is AppException && error.errorId != null) return true;
+    try {
+      ErrorTrackerService.instance.trackCustomError(
+        message: error.toString(),
+        module: _isRawNetworkError(error) ? 'NET' : 'ASYNC',
+        stackTrace: stack,
+      );
+    } catch (_) {}
+    return true;
+  };
 
   // Bắt các ngoại lệ Flutter không bắt được
   FlutterError.onError = (FlutterErrorDetails details) {

@@ -732,6 +732,13 @@ class AppDatabase extends _$AppDatabase {
         return true;
       });
 
+  /// Xoá dòng [id] CHỈ KHI còn hỏng («dead») — đọc và xoá trong một giao dịch: dòng người dùng vừa bấm «Thử lại» (chuyển sang
+  /// chờ gửi) không bị xoá giữa chừng (#26665).
+  Future<void> deleteEntryIfDead(int id) => transaction(() async {
+        final row = await (select(syncQueueEntries)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
+        if (row?.state == 'dead') await deleteEntry(id);
+      });
+
   /// Xoá một mục hàng đợi (người dùng bấm xoá mục lỗi) — kèm tệp ảnh của nó. `false` = không xoá (lệnh đóng lượt đang
   /// giữ lượt sau, [isHoldingLaterVisit]).
   Future<bool> deleteEntry(int id) async {
@@ -794,6 +801,10 @@ class AppDatabase extends _$AppDatabase {
         payload = jsonEncode({
           for (final e in decoded.entries)
             if (sentLogPayloadKeys.contains(e.key) && e.value != null) e.key: e.value,
+          // Phiếu gửi từ hàng đợi mang `config_id` (gửi trực tuyến ghi sẵn `form_code`) — giữ mã cấu hình như gửi trực tuyến:
+          // màn check-in dựa vào đó để biết phiếu ĐÃ lên máy chủ, không cho nộp lại (#26665).
+          if (row.entity == 'form_submission' && decoded['form_code'] == null && decoded['config_id'] != null)
+            'form_code': decoded['config_id'],
         });
       }
     } catch (_) {}

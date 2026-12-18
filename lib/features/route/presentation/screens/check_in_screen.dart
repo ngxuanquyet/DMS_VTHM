@@ -32,6 +32,8 @@ import '../../../../core/utils/photo_watermark_helper.dart';
 import '../../../../core/utils/photo_temp_files.dart';
 import '../../../visit/domain/entities/visit_history_entity.dart';
 import '../../../visit/domain/usecases/visit_usecases.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/visit_form_matcher.dart';
 import '../../../../core/database/database_provider.dart';
 import '../widgets/active_visit_blocking_dialog.dart';
 import '../widgets/checkin_distance_warning_dialog.dart';
@@ -74,6 +76,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   bool _isCheckingIn = false;
   // Đang dò lại lượt đang mở sau 422 DMS_VISIT_STILL_OPEN (#25390) — chặn dò lồng nếu server vẫn chặn.
   bool _reloadingBlockingVisit = false;
+  // Phiếu khảo sát đang mở (chờ máy chủ / màn điền) — bấm lần hai lúc mạng chậm không mở hai màn điền rồi nộp trùng (#26665).
+  final Set<int> _surveyOpening = {};
 
   @override
   void initState() {
@@ -1291,7 +1295,10 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   /// «Xem phiếu» của phiếu khảo sát đã nộp trong lượt: mở form KHOÁ với các ô đã điền ([MarketFormViewScreen]). Phiếu còn
   /// trong hàng đợi (nộp lúc mất mạng / chưa gửi xong) ⇒ đọc từ máy, khuôn = cấu hình đang có; đã lên máy chủ ⇒ lấy từ chi
   /// tiết lượt (`/dms/outlets/{id}/visit-history/{visitId}`, nhân viên thị trường được gọi) kèm ảnh chụp schema lúc nộp.
-  Future<void> _openSubmittedSurvey(
+  /// Trả `true` khi MÁY CHỦ xác nhận lượt không có phiếu và trong máy không còn bản chờ gửi ⇒ người gọi mở màn điền để nộp
+  /// lại (#26665, lượt 61916 ngày 08/12/2026: app bị tắt giữa chừng, phiếu hiện «đã nộp» mà máy chủ không có ⇒ kẹt check-out).
+  /// Máy chủ là nguồn đúng (phiếu bị xoá trên One cũng phải nộp lại); nộp trùng thì máy chủ chặn 400, không tạo phiếu đôi.
+  Future<bool> _openSubmittedSurvey(
     MarketFormConfigEntity item,
     CheckInState state,
     CheckInViewModel vm, {
@@ -1300,10 +1307,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     required Map<String, dynamic> customerContext,
     required Map<String, dynamic> customerData,
   }) async {
-    final entries = await ref.read(appDatabaseProvider).getFormSubmissionEntries();
-    final queued = MarketFormViewScreen.findQueued(entries, vm.sessionClientUuid, item.configId);
-    if (!mounted) return;
-    if (queued != null && queued.state != 'done') {
+    const keep = false;
+    final db = ref.read(appDatabaseProvider);
+    final canAskServer = state.visitId > 0 && customerId > 0;
+    // Nhật ký đã gửi chỉ cần để chọn câu báo khi KHÔNG hỏi được máy chủ — khỏi quét 60 ngày nhật ký ở đường chính.
+    final local = await localSurveyTrace(db, vm.sessionClientUuid, state.visitId, item.configId, withSentLogs: !canAskServer);
+    if (!mounted) return keep;
+    final queued = local.row;
+    Future<void> viewQueued(SyncQueueEntry queued) async {
       final queuedAnswers = MarketFormViewScreen.queuedAnswers(queued);
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => MarketFormViewScreen(
@@ -1317,17 +1328,35 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           customerId: customerId == 0 ? null : customerId,
         ),
       ));
-      return;
     }
-    if (state.visitId <= 0 || customerId <= 0) {
-      AppSnackBar.showError(context, 'Chưa xem được phiếu — phiếu đang chờ đồng bộ, thử lại sau khi gửi xong.');
-      return;
+
+    // Còn chờ / đang gửi ⇒ xem bản trong máy. Dòng hỏng mà không hỏi được máy chủ (lượt chưa lên) ⇒ cũng xem bản trong máy,
+    // ghi rõ gửi lỗi (thử lại ở màn đồng bộ dữ liệu).
+    if (queued != null &&
+        (queued.state == 'pending' || queued.state == 'sending' || (queued.state == 'dead' && !canAskServer))) {
+      await viewQueued(queued);
+      return keep;
+    }
+    // Chỉ cho nộp lại khi MÁY CHỦ xác nhận không có phiếu (lượt đã lên máy chủ). Lượt còn ngoại tuyến giữ như cũ: phiếu mới
+    // gắn vào lượt chưa lên, đúng sai chưa kiểm được.
+    if (!canAskServer) {
+      AppSnackBar.showError(
+        context,
+        !local.sent
+            ? 'Chưa xem được phiếu — phiếu đang chờ đồng bộ, thử lại sau khi gửi xong.'
+            : state.visitId <= 0
+                ? 'Phiếu đã gửi lên máy chủ — xem được sau khi lượt viếng thăm đồng bộ xong.'
+                : 'Phiếu đã gửi lên máy chủ — xem ở Lịch sử viếng thăm.',
+      );
+      return keep;
     }
     try {
       final detail = await ref.read(getCustomerVisitHistoryDetailUseCaseProvider).call(customerId, state.visitId);
-      if (!mounted) return;
+      if (!mounted) return keep;
       // Máy chủ giữ MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mã biểu mẫu + loại khảo sát là đúng phiếu.
       final form = detail.forms.lastWhere((f) => f.formId == item.formId && (f.kind ?? 'survey') == 'survey', orElse: () => const VisitHistoryFormEntity(id: 0, formId: 0, formName: ''));
+      // Máy chủ ĐÃ có phiếu ⇒ dòng hỏng trong máy (vd gửi lại bị 400 «đã nộp rồi») không bao giờ gửi được: dọn đi.
+      if (form.id > 0) unawaited(_deleteStillDead(ref.read(appDatabaseProvider), local.deadIds));
       final opened = form.id > 0 &&
           await MarketFormViewScreen.openSubmitted(
             context,
@@ -1337,6 +1366,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             customerContext: customerContext,
             customerData: customerData,
           );
+      // Máy chủ xác nhận lượt KHÔNG có phiếu (bản chờ gửi trong máy đã xét ở trên) ⇒ cho điền lại.
+      if (form.id == 0) {
+        if (mounted) AppSnackBar.showInvalid(context, 'Máy chủ chưa nhận phiếu này — vui lòng điền và nộp lại.');
+        return true;
+      }
       if (!opened && mounted) {
         AppSnackBar.showError(
           context,
@@ -1346,7 +1380,21 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         );
       }
     } catch (_) {
-      if (mounted) AppSnackBar.showError(context, 'Không tải được phiếu — kiểm tra kết nối mạng rồi thử lại.');
+      if (!mounted) return keep;
+      // Mất mạng mà phiếu có bản hỏng trong máy ⇒ vẫn xem được câu trả lời.
+      if (queued?.state == 'dead') {
+        await viewQueued(queued!);
+      } else {
+        AppSnackBar.showError(context, 'Không tải được phiếu — kiểm tra kết nối mạng rồi thử lại.');
+      }
+    }
+    return keep;
+  }
+
+  /// Xoá các dòng hàng đợi [ids] còn ở trạng thái hỏng — dòng người dùng vừa bấm «Thử lại» (đang chờ / đang gửi) để yên.
+  static Future<void> _deleteStillDead(AppDatabase db, List<int> ids) async {
+    for (final id in ids) {
+      await db.deleteEntryIfDead(id);
     }
   }
 
@@ -1395,12 +1443,12 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       regionId: customer?.regionId,
     );
 
-    Future<void> openForm(MarketFormConfigEntity item) async {
+    Future<void> openSurveyForm(MarketFormConfigEntity item) async {
       // Máy chủ chỉ nhận MỘT phiếu khảo sát cho mỗi (lượt, biểu mẫu) (`uq_dms_sub_survey_once`) ⇒ mở lại để nộp lần hai chỉ
       // nhận lỗi 400 «đã nộp rồi» (ERR-FORM-400-DECF, 05/12/2026). Đã nộp thì XEM phiếu: form khoá với các ô đã điền (chốt
       // 09/12/2026, thay mở cả chi tiết lượt).
       if (state.submittedSurveyConfigIds.contains(item.configId)) {
-        await _openSubmittedSurvey(
+        final refill = await _openSubmittedSurvey(
           item,
           state,
           vm,
@@ -1409,8 +1457,16 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           customerContext: customerContext,
           customerData: customer?.dynamicFields ?? const {},
         );
-        return;
+        if (!refill || !context.mounted) return;
+        vm.unmarkSurveySubmitted(item.configId);
       }
+      // Dòng hỏng của phiếu cũ chụp TRƯỚC khi điền: nộp xong chỉ xoá đúng chúng — dòng của chính phiếu mới (xếp hàng rồi hỏng
+      // ngay) không bị cuốn theo.
+      final db = ref.read(appDatabaseProvider);
+      final oldDeadIds = state.visitId > 0
+          ? (await localSurveyTrace(db, vm.sessionClientUuid, state.visitId, item.configId, withSentLogs: false)).deadIds
+          : const <int>[];
+      if (!context.mounted) return;
       final result = await context.push<bool>(
         '/forms/fill',
         extra: MarketFormFillArgs(
@@ -1433,6 +1489,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       );
       if (result == true && mounted) {
         vm.markSurveySubmitted(item.configId, item.formId);
+        // Phiếu mới đã nộp ⇒ bỏ các dòng hỏng của phiếu cũ: «Thử lại» chúng ở màn đồng bộ là nộp trùng.
+        unawaited(_deleteStillDead(db, oldDeadIds));
+      }
+    }
+
+    Future<void> openForm(MarketFormConfigEntity item) async {
+      if (!_surveyOpening.add(item.configId)) return;
+      try {
+        await openSurveyForm(item);
+      } finally {
+        _surveyOpening.remove(item.configId);
       }
     }
 
@@ -3174,4 +3241,51 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       ),
     );
   }
+}
+
+/// Dấu vết trên máy của phiếu cấu hình [configId] trong lượt đang mở: dòng hàng đợi (ưu tiên dòng còn chờ / đang gửi) và
+/// đã có lần gửi thành công chưa (nhật ký đã gửi — phiếu gửi TRỰC TUYẾN không có dòng hàng đợi). Thuộc lượt theo
+/// [VisitFormMatcher]. `deadIds` = mọi dòng
+/// hỏng của phiếu (xoá hết khi phiếu mới nộp xong).
+@visibleForTesting
+Future<({SyncQueueEntry? row, bool sent, List<int> deadIds})> localSurveyTrace(
+  AppDatabase db,
+  String sessionUuid,
+  int visitId,
+  int configId, {
+  bool withSentLogs = true,
+}) async {
+  final matcher = VisitFormMatcher(db, sessionUuid: sessionUuid, visitId: visitId);
+  Future<bool> ofThisVisit(String? parentUuid, String payload) async =>
+      await matcher.configIdOf(parentUuid, payload) == configId;
+
+  SyncQueueEntry? row;
+  var sent = false;
+  final deadIds = <int>[];
+  for (final e in await db.getFormSubmissionEntries()) {
+    if (!await ofThisVisit(e.parentUuid, e.payload)) continue;
+    if (e.state == 'done') sent = true;
+    if (e.state == 'dead') deadIds.add(e.id);
+    final rowLive = row != null && (row.state == 'pending' || row.state == 'sending');
+    if (e.state == 'pending' || e.state == 'sending') {
+      if (!rowLive) row = e; // dòng MỚI nhất (danh sách xếp mã giảm dần)
+    } else {
+      row ??= e; // không còn dòng chờ ⇒ dòng MỚI nhất (đã gửi hay hỏng); «đã gửi» tính riêng ở `sent`
+    }
+  }
+  // Nhật ký của người đang đăng nhập (máy dùng chung — như hàng đợi đọc qua `isMine`).
+  final owner = db.ownerOrLastUserId;
+  final logs = sent || owner == null || !withSentLogs
+      ? const <SyncSentLog>[]
+      : await (db.select(db.syncSentLogs)
+            ..where((t) => t.entity.equals('form_submission'))
+            ..where((t) => t.ownerUserId.equals(owner)))
+          .get();
+  for (final l in logs) {
+    if (await ofThisVisit(l.parentUuid, l.payload)) {
+      sent = true;
+      break;
+    }
+  }
+  return (row: row, sent: sent, deadIds: deadIds);
 }

@@ -340,6 +340,68 @@ void main() {
       expect(prefs.getString('visit_progress_v1'), isNull);
     });
 
+    test('2b2. #26665: phiếu khôi phục «đã nộp» mà máy chủ không có -> bỏ đánh dấu, lưu xuống máy (mở lại app vẫn cho điền)', () async {
+      final checkInVm = container.read(checkInViewModelProvider.notifier);
+      checkInVm.initCheckinWithDealer(testDealer);
+      expect(await checkInVm.performCheckin(customerId: 101, lat: 10.7769, lng: 106.7009), isNull);
+      checkInVm.markSurveySubmitted(7, 70);
+      checkInVm.markSurveySubmitted(8, 80);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      checkInVm.unmarkSurveySubmitted(7);
+      checkInVm.unmarkSurveySubmitted(99); // không có ⇒ không đổi gì
+      expect(container.read(checkInViewModelProvider).submittedSurveyConfigIds, {8});
+      final openVisit = container.read(checkInViewModelProvider).visitEntity;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiClientProvider.overrideWithValue(apiClient),
+          connectivityProvider.overrideWith((ref) => fakeConnectivity),
+          visitRepositoryProvider.overrideWithValue(visitRepository),
+          mobileRulesProvider.overrideWith((ref) => FakeRulesNotifier(
+                apiClient,
+                const MobileRules(visit: VisitRules(requireGeofence: false, minDurationMinutes: 0)),
+              )),
+        ],
+      );
+      final vm2 = container.read(checkInViewModelProvider.notifier);
+      vm2.initCheckinWithDealer(testDealer.copyWith(status: DealerVisitStatus.inProgress, visit: openVisit));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(container.read(checkInViewModelProvider).submittedSurveyConfigIds, {8},
+          reason: 'phiếu đã bỏ đánh dấu không được khôi phục lại thành «đã nộp»');
+    });
+
+    test('2b3. #26665: bỏ đánh dấu NGAY khi vào lại lượt (tiến độ còn đang nạp) -> bản lưu cũ không đánh dấu lại', () async {
+      final checkInVm = container.read(checkInViewModelProvider.notifier);
+      checkInVm.initCheckinWithDealer(testDealer);
+      expect(await checkInVm.performCheckin(customerId: 101, lat: 10.7769, lng: 106.7009), isNull);
+      checkInVm.markSurveySubmitted(7, 70);
+      final openVisit = container.read(checkInViewModelProvider).visitEntity;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiClientProvider.overrideWithValue(apiClient),
+          connectivityProvider.overrideWith((ref) => fakeConnectivity),
+          visitRepositoryProvider.overrideWithValue(visitRepository),
+          mobileRulesProvider.overrideWith((ref) => FakeRulesNotifier(
+                apiClient,
+                const MobileRules(visit: VisitRules(requireGeofence: false, minDurationMinutes: 0)),
+              )),
+        ],
+      );
+      final vm2 = container.read(checkInViewModelProvider.notifier);
+      vm2.initCheckinWithDealer(testDealer.copyWith(status: DealerVisitStatus.inProgress, visit: openVisit));
+      vm2.unmarkSurveySubmitted(7); // trước khi phần khôi phục kịp gộp bản lưu
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(container.read(checkInViewModelProvider).submittedSurveyConfigIds, isEmpty);
+    });
+
     test('2c. Ảnh tải lỗi mạng (vào hàng đợi) -> TẮT HẲN app -> vào lại từ danh sách tuyến: ảnh hàng đợi vẫn hiện', () async {
       final checkInVm = container.read(checkInViewModelProvider.notifier);
       checkInVm.initCheckinWithDealer(testDealer);
