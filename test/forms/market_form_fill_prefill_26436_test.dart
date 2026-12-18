@@ -27,7 +27,7 @@ const _config = MarketFormConfigEntity(
       resolved: MarketFormResolvedEntity(
         code: 'npp',
         label: 'Thuộc NPP',
-        inputType: 'ref_erp_partner',
+        inputType: 'ref_sales_customer',
         config: {
           'multiple': true,
           'extra_options': ['Chưa xác định'],

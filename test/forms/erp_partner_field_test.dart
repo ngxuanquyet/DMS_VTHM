@@ -6,19 +6,17 @@ import 'package:vthm_dms/core/dynamic_form/dynamic_form_builder.dart';
 import 'package:vthm_dms/core/dynamic_form/models/dynamic_form_field.dart';
 import 'package:vthm_dms/core/errors/app_exceptions.dart';
 import 'package:vthm_dms/core/services/erp_partner_options_service.dart';
+import 'package:vthm_dms/core/widgets/erp_partner_field_widget.dart';
 import 'package:vthm_dms/features/forms/domain/entities/market_form_entity.dart';
 import 'package:vthm_dms/features/forms/presentation/widgets/dynamic_renderer/market_form_renderer.dart';
 
-/// Giả lập GET /dms/erp-partner-options — ghi lại tham số để kiểm app gửi đúng `field`/`q`/`page`/`ids`.
+/// Giả lập GET /dms/sales-customer-options — ghi lại tham số để kiểm app gửi đúng `field`/`q`/`page`/`ids`.
 class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
   final List<ErpPartnerOption> all;
   final bool failSearch;
   final bool failLookup;
   final List<Map<String, dynamic>> searchCalls = [];
   final List<Map<String, dynamic>> lookupCalls = [];
-
-  /// Endpoint mỗi lượt gọi (search + lookup) — ô `ref_sales_customer` phải gọi `/dms/sales-customer-options` (#26264)
-  final List<String> endpoints = [];
 
   FakeErpPartnerOptionsService(this.all, {this.failSearch = false, this.failLookup = false});
 
@@ -27,9 +25,7 @@ class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
     required String field,
     String query = '',
     int page = 1,
-    String endpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
   }) async {
-    endpoints.add(endpoint);
     searchCalls.add({'field': field, 'q': query, 'page': page});
     if (failSearch) {
       throw const NetworkException('Không có kết nối mạng. Vui lòng kiểm tra lại.');
@@ -45,9 +41,7 @@ class FakeErpPartnerOptionsService implements ErpPartnerOptionsService {
   Future<List<ErpPartnerOption>> lookup({
     required String field,
     required List<String> codes,
-    String endpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
   }) async {
-    endpoints.add(endpoint);
     lookupCalls.add({'field': field, 'codes': codes});
     if (failLookup) {
       throw const NetworkException('Không có kết nối mạng. Vui lòng kiểm tra lại.');
@@ -66,7 +60,7 @@ const _partners = [
 const _extra = ErpPartnerOption(code: '_:Khách lẻ', name: 'Khách lẻ', isExtra: true);
 const _partnersWithExtra = [_extra, ..._partners];
 
-MarketFormBlockEntity _block({bool multiple = false, String inputType = 'ref_erp_partner'}) => MarketFormBlockEntity(
+MarketFormBlockEntity _block({bool multiple = false, String inputType = 'ref_sales_customer'}) => MarketFormBlockEntity(
       ref: 'npp_cap_hang',
       type: 'field',
       required: true,
@@ -86,7 +80,7 @@ Widget _wrapMarketForm(
   GlobalKey<MarketFormRendererState> key, {
   bool multiple = false,
   Map<String, dynamic> initialAnswers = const {},
-  String inputType = 'ref_erp_partner',
+  String inputType = 'ref_sales_customer',
 }) {
   return ProviderScope(
     overrides: [erpPartnerOptionsServiceProvider.overrideWithValue(fake)],
@@ -156,7 +150,7 @@ void main() {
     });
   });
 
-  group('MarketFormRenderer — ô ref_erp_partner', () {
+  group('MarketFormRenderer — ô Khách hàng (ref_sales_customer)', () {
     testWidgets('Chọn một: tìm trên server, lưu MÃ chuỗi giữ số 0 đầu', (tester) async {
       final fake = FakeErpPartnerOptionsService(_partners);
       final key = GlobalKey<MarketFormRendererState>();
@@ -395,36 +389,41 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.lookupCalls.single, {'field': 'npp_cap_hang', 'codes': ['KH000450']});
-      expect(fake.endpoints, isNotEmpty);
-      expect(fake.endpoints.toSet(), {ErpPartnerOptionsService.salesCustomerEndpoint});
     });
 
-    testWidgets('Ô ref_erp_partner cũ vẫn gọi endpoint khách ERP', (tester) async {
+    test('Ô ref_erp_partner cũ trong bộ đệm (#26369) đọc như ô Khách hàng — không rơi xuống ô gõ chữ, giữ cờ chọn nhiều', () {
+      final f = DynamicFormField.fromJson({'code': 'npp', 'input_type': 'ref_erp_partner', 'erp_partner': {'multiple': true}});
+      expect(f.type, DynamicFormFieldType.salesCustomer);
+      expect(f.erpPartnerMultiple, isTrue);
+    });
+
+    testWidgets('Phiếu cũ mang ô ref_erp_partner: vẽ ô chọn khách (tra nhãn qua đường khách One), không phải ô chữ', (tester) async {
       final fake = FakeErpPartnerOptionsService(_partners);
       final key = GlobalKey<MarketFormRendererState>();
-      await tester.pumpWidget(_wrapMarketForm(fake, key, initialAnswers: const {'npp_cap_hang': '01200001'}));
+      await tester.pumpWidget(_wrapMarketForm(fake, key, inputType: 'ref_erp_partner', initialAnswers: const {'npp_cap_hang': '01200001'}));
       await tester.pumpAndSettle();
-      expect(fake.endpoints.toSet(), {ErpPartnerOptionsService.erpPartnerEndpoint});
+      expect(find.byType(ErpPartnerFieldWidget), findsOneWidget);
+      expect(fake.lookupCalls.single, {'field': 'npp_cap_hang', 'codes': ['01200001']});
     });
   });
 
-  group('DynamicFormBuilder (hồ sơ điểm bán) — ô ref_erp_partner', () {
-    test('Schema: input_type ref_erp_partner + erp_partner.multiple', () {
+  group('DynamicFormBuilder (hồ sơ điểm bán) — ô Khách hàng (ref_sales_customer)', () {
+    test('Schema: input_type ref_sales_customer + sales_customer.multiple', () {
       final f = DynamicFormField.fromJson({
         'code': 'npp_cap_hang',
         'label': 'NPP cấp hàng',
-        'input_type': 'ref_erp_partner',
-        'erp_partner': {'channel_ids': [1], 'multiple': true},
+        'input_type': 'ref_sales_customer',
+        'sales_customer': {'channel_ids': [1], 'multiple': true},
       });
-      expect(f.type, DynamicFormFieldType.erpPartner);
+      expect(f.type, DynamicFormFieldType.salesCustomer);
       expect(f.erpPartnerMultiple, isTrue);
       // copyWith (màn thêm/sửa gọi để làm sạch nhãn) không được làm rơi cờ chọn nhiều
       expect(f.copyWith(label: 'NPP').erpPartnerMultiple, isTrue);
 
       final single = DynamicFormField.fromJson({
         'code': 'npp',
-        'input_type': 'ref_erp_partner',
-        'erp_partner': null,
+        'input_type': 'ref_sales_customer',
+        'sales_customer': null,
       });
       expect(single.erpPartnerMultiple, isFalse);
     });
@@ -444,7 +443,7 @@ void main() {
                     DynamicFormField(
                       code: 'npp_cap_hang',
                       label: 'NPP cấp hàng',
-                      type: DynamicFormFieldType.erpPartner,
+                      type: DynamicFormFieldType.salesCustomer,
                       isRequired: true,
                     ),
                   ],

@@ -39,7 +39,7 @@ void main() {
                   resolved: MarketFormResolvedEntity(
                     code: 'npp',
                     label: 'Thuộc NPP',
-                    inputType: 'ref_erp_partner',
+                    inputType: 'ref_sales_customer',
                     config: {
                       'multiple': true,
                       'channel_ids': [1, 2],

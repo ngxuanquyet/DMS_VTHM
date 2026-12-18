@@ -4,7 +4,7 @@ import '../network/api_client.dart';
 /// Một khách ERP trùng/gần trùng với điểm bán đang tạo (`GET /crm/customer-erp-link-requests/suggest`).
 /// Server KHÔNG trả SĐT/MST của khách ERP — chỉ mã, tên, địa chỉ, kênh và lý do khớp.
 class ErpLinkSuggestion {
-  /// Mã để nối: mã khách hàng One `KH…` (server mới, #26264) hoặc mã khách ERP (server cũ) — CHUỖI, có thể có số 0 đầu.
+  /// Mã để nối: mã khách hàng One `KH…` (#26264). Bản 22 (#26369) bỏ dòng không có mã khách One — không còn gửi mã ERP khi nối.
   final String code;
   final String name;
   final String? address;
@@ -35,9 +35,7 @@ class ErpLinkSuggestion {
   });
 
   factory ErpLinkSuggestion.fromJson(Map<String, dynamic> json) => ErpLinkSuggestion(
-        code: (json['sales_customer_code']?.toString().isNotEmpty ?? false)
-            ? json['sales_customer_code'].toString()
-            : json['code']?.toString() ?? '',
+        code: json['sales_customer_code']?.toString() ?? '',
         name: json['name']?.toString() ?? '',
         address: json['address']?.toString(),
         channelId: (json['channel_id'] as num?)?.toInt(),
@@ -46,10 +44,13 @@ class ErpLinkSuggestion {
       );
 }
 
-/// Khoá gửi lên cho một mã nối (#26264): mã khách One (`KH` + ≥6 số — dãy số tự tăng, không cắt) ⇒ `sales_customer_code`; còn lại (mã ERP — danh mục / nháp lưu
-/// máy đời cũ) ⇒ `code`. Server nhận cả hai.
-Map<String, dynamic> erpLinkCodeKey(String code) =>
-    RegExp(r'^KH\d{6,}$').hasMatch(code) ? {'sales_customer_code': code} : {'code': code};
+/// Khoá gửi lên cho một mã nối (#26264): mã khách One (`KH` + ≥6 số — dãy số tự tăng, không cắt) ⇒ `sales_customer_code`; còn lại (mã ERP —
+/// CHỈ còn ở nháp lưu máy đời cũ: từ bản 22 danh mục + gợi ý chỉ trả mã khách One, #26369) ⇒ `code`. Server còn nhận `code` tới khi
+/// `app_min_build` ≥ 22 rồi gỡ — sau đó nháp cũ mang mã ERP bị từ chối như mã lạ.
+Map<String, dynamic> erpLinkCodeKey(String code) => isSalesCustomerCode(code) ? {'sales_customer_code': code} : {'code': code};
+
+/// Mã khách hàng One (`KH` + ≥6 số — dãy số tự tăng, không cắt), khác mã khách ERP Bravo. MỘT nơi cho danh mục NPP lưu máy và khoá gửi lên.
+bool isSalesCustomerCode(String code) => RegExp(r'^KH\d{6,}$').hasMatch(code);
 
 /// Loại đề xuất nối — khớp `ErpLinkRequestAction` phía server (#24331). Không còn "đổi vai": mối nối chỉ ghi điểm bán thuộc
 /// NPP nào (chủ hệ thống bỏ vai 05/11/2026).

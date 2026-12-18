@@ -10,13 +10,13 @@ void main() {
   final catalog = ErpCatalog.fromJson({
     'channels': [],
     'items': [
-      {'code': '01380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
-      {'code': '02700019', 'name': 'Cửa hàng Minh Phát', 'address': 'Tây Ninh', 'channel_id': 2, 'channel_name': 'Kênh bán lẻ'},
-      {'code': '01380002', 'name': 'NPP Hoàng Gia', 'address': 'Hải Phòng', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
+      {'sales_customer_code': 'KH1380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
+      {'sales_customer_code': 'KH2700019', 'name': 'Cửa hàng Minh Phát', 'address': 'Tây Ninh', 'channel_id': 2, 'channel_name': 'Kênh bán lẻ'},
+      {'sales_customer_code': 'KH1380002', 'name': 'NPP Hoàng Gia', 'address': 'Hải Phòng', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
     ],
   });
   const goiY = [
-    ErpLinkSuggestion(code: '02700019', name: 'Cửa hàng Minh Phát', channelId: 2, channelName: 'Kênh bán lẻ', matchReason: 'phone'),
+    ErpLinkSuggestion(code: 'KH2700019', name: 'Cửa hàng Minh Phát', channelId: 2, channelName: 'Kênh bán lẻ', matchReason: 'phone'),
   ];
 
   Future<void> moKhung(WidgetTester tester, Widget sheet, void Function(ErpLinkPickResult?) ketQua) async {
@@ -44,7 +44,7 @@ void main() {
     await moKhung(tester, ErpLinkPickerSheet(catalog: catalog, suggestions: goiY), (v) => kq = v);
 
     expect(find.text('Trùng SĐT'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('erp-link-02700019')));
+    await tester.tap(find.byKey(const Key('erp-link-KH2700019')));
     await tester.pumpAndSettle();
     expect(find.text('Đã chọn (1)'), findsOneWidget);
 
@@ -57,7 +57,7 @@ void main() {
       tester.getTopLeft(find.text('Đã chọn (1)')).dy,
       lessThan(tester.getTopLeft(find.text('Kết quả tìm (1)')).dy),
     );
-    await tester.tap(find.byKey(const Key('erp-link-01380001')));
+    await tester.tap(find.byKey(const Key('erp-link-KH1380001')));
     await tester.pumpAndSettle();
     expect(find.text('Đã chọn (2)'), findsOneWidget);
     expect(find.byType(SegmentedButton<String>), findsNothing, reason: 'bỏ vai 05/11/2026');
@@ -66,8 +66,8 @@ void main() {
     await tester.tap(find.byKey(const Key('erp-link-confirm')));
     await tester.pumpAndSettle();
     expect(kq?.picks.map((p) => p.toPayload()).toList(), [
-      {'code': '02700019', 'match_reason': 'phone'},
-      {'code': '01380001', 'match_reason': 'manual'},
+      {'sales_customer_code': 'KH2700019', 'match_reason': 'phone'},
+      {'sales_customer_code': 'KH1380001', 'match_reason': 'manual'},
     ]);
   });
 
@@ -75,16 +75,16 @@ void main() {
     final chiPhanPhoi = ErpCatalog.fromJson({
       'channels': [1],
       'items': [
-        {'code': '01380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
+        {'sales_customer_code': 'KH1380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1, 'channel_name': 'Kênh phân phối'},
       ],
     });
     const goiY2 = [
       ...goiY,
-      ErpLinkSuggestion(code: '01380001', name: 'NPP Hoàng Long', channelId: 1, channelName: 'Kênh phân phối', matchReason: 'name_address'),
+      ErpLinkSuggestion(code: 'KH1380001', name: 'NPP Hoàng Long', channelId: 1, channelName: 'Kênh phân phối', matchReason: 'name_address'),
     ];
     await moKhung(tester, ErpLinkPickerSheet(catalog: chiPhanPhoi, suggestions: goiY2), (_) {});
-    expect(find.byKey(const Key('erp-link-02700019')), findsNothing);
-    expect(find.byKey(const Key('erp-link-01380001')), findsOneWidget);
+    expect(find.byKey(const Key('erp-link-KH2700019')), findsNothing);
+    expect(find.byKey(const Key('erp-link-KH1380001')), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('erp-link-search')), 'minh phat');
     await tester.pump(const Duration(milliseconds: 300));
@@ -97,12 +97,12 @@ void main() {
     await moKhung(
       tester,
       ErpLinkPickerSheet(catalog: catalog, initial: [
-        ErpLinkPick(code: '01380001', name: 'NPP Hoàng Long', matchReason: 'manual', channelId: 1),
+        ErpLinkPick(code: 'KH1380001', name: 'NPP Hoàng Long', matchReason: 'manual', channelId: 1),
       ]),
       (v) => kq = v,
     );
     expect(find.byKey(const Key('erp-link-unknown')), findsNothing);
-    await tester.tap(find.byKey(const Key('erp-link-remove-01380001')));
+    await tester.tap(find.byKey(const Key('erp-link-remove-KH1380001')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('erp-link-confirm')));
     await tester.pumpAndSettle();
@@ -110,12 +110,12 @@ void main() {
   });
 
   testWidgets('ẩn khách đã nối/đề xuất cho điểm bán', (tester) async {
-    await moKhung(tester, ErpLinkPickerSheet(catalog: catalog, excludeCodes: const {'01380001'}), (_) {});
+    await moKhung(tester, ErpLinkPickerSheet(catalog: catalog, excludeCodes: const {'KH1380001'}), (_) {});
     await tester.enterText(find.byKey(const Key('erp-link-search')), 'npp hoang');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('erp-link-01380001')), findsNothing);
-    expect(find.byKey(const Key('erp-link-01380002')), findsOneWidget);
+    expect(find.byKey(const Key('erp-link-KH1380001')), findsNothing);
+    expect(find.byKey(const Key('erp-link-KH1380002')), findsOneWidget);
   });
 
   testWidgets('chưa có danh mục trên máy (mất mạng từ lần đầu): ô tìm khoá', (tester) async {

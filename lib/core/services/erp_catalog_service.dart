@@ -9,11 +9,12 @@ import 'package:path_provider/path_provider.dart';
 import '../errors/app_exceptions.dart';
 import '../network/api_client.dart';
 import '../utils/string_utils.dart';
+import 'erp_link_request_service.dart' show isSalesCustomerCode;
 
 /// Một khách ERP trong danh mục tải về máy (`GET /crm/customer-erp-link-requests/catalog`, #24327). Không có SĐT/MST.
 class ErpCatalogItem {
-  /// Mã để NỐI: mã khách hàng One `KH…` (#26264 — server mới trả `sales_customer_code`); bản lưu máy / server đời cũ: mã khách
-  /// ERP (CHUỖI, có thể có số 0 đầu). Gửi lên qua `ErpLinkPick.toPayload()` — tự chọn khoá theo dạng mã.
+  /// Mã để NỐI: mã khách hàng One `KH…` (#26264). Từ bản 22 (#26369) dòng không có mã khách One bị bỏ — không còn nối theo mã ERP
+  /// (bản lưu máy đời cũ mang mã ERP tự rơi, lượt tải lại kế tiếp thay bản mới).
   final String code;
 
   /// Mã ERP của khách (chỉ khi [code] là mã khách One và khách có mã) — để tìm + hiển thị.
@@ -40,13 +41,15 @@ class ErpCatalogItem {
   }) : _haystack = StringUtils.toUnaccentedLower([name, code, erpCode ?? '', shortName ?? '', address ?? ''].join(' '));
 
   /// Đọc cả HAI dạng: dạng server (`code` = mã ERP, `sales_customer_code` = mã khách One — #26264; khách tiềm năng chỉ có
-  /// `sales_customer_code`) và dạng lưu máy ([toJson]: `code` = mã để nối, `erp_code`).
+  /// `sales_customer_code`) và dạng lưu máy ([toJson]: `code` = mã để nối, `erp_code`). Mã để nối không phải mã khách One ⇒ rỗng
+  /// (dòng bị [ErpCatalog.fromJson] bỏ).
   factory ErpCatalogItem.fromJson(Map<String, dynamic> json) {
     final kh = json['sales_customer_code']?.toString();
     final coMaKhach = kh != null && kh.isNotEmpty;
     final erp = coMaKhach ? json['code']?.toString() : json['erp_code']?.toString();
+    final luuMay = json['code']?.toString() ?? '';
     return ErpCatalogItem(
-        code: coMaKhach ? kh : (json['code']?.toString() ?? ''),
+        code: coMaKhach ? kh : (isSalesCustomerCode(luuMay) ? luuMay : ''),
         erpCode: (erp != null && erp.isNotEmpty) ? erp : null,
         name: json['name']?.toString() ?? '',
         shortName: json['short_name']?.toString(),

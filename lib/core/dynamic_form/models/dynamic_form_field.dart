@@ -48,10 +48,8 @@ enum DynamicFormFieldType {
   /// Chữ ký điện tử
   signature,
 
-  /// Khách hàng pháp nhân (khách ERP Bravo) — tìm trên server, giá trị là MÃ chuỗi
-  erpPartner,
-
-  /// Khách hàng One (`ref_sales_customer`, #26264) — cùng ô chọn với [erpPartner], danh sách ở `/dms/sales-customer-options`, giá trị là
+  /// Khách hàng One (`ref_sales_customer`, #26264; thay ô theo mã ERP `ref_erp_partner` — gỡ ở bản 22, #26369) — danh sách ở
+  /// `/dms/sales-customer-options`, giá trị là
   /// MÃ khách `KH…`
   salesCustomer,
 
@@ -197,10 +195,11 @@ enum DynamicFormFieldType {
       case 'display_matrix':
         return DynamicFormFieldType.displayMatrix;
 
-      case 'ref_erp_partner':
-        return DynamicFormFieldType.erpPartner;
-
+      // Bí danh `ref_erp_partner` (#26369): loại đã gỡ ở máy chủ — máy chủ đổi ô TẠI CHỖ (giữ mã ô) sang `ref_sales_customer`, nên ô cũ còn
+      // trong bộ đệm (biểu mẫu khảo sát, hồ sơ điểm bán, ảnh chụp phiếu cũ) vẫn tra đúng danh sách khách One của ô đó; mã ERP đã lưu máy chủ
+      // quy về mã khách lúc nộp. Không có bí danh thì ô rơi xuống ô gõ chữ, ghi đè mảng mã bằng chuỗi.
       case 'ref_sales_customer':
+      case 'ref_erp_partner':
         return DynamicFormFieldType.salesCustomer;
 
       case 'ref_province':
@@ -331,8 +330,7 @@ class DynamicFormField {
   /// đã có. Ô chọn nhiều: server gửi MẢNG.
   final dynamic defaultValue;
 
-  /// Ô Khách hàng pháp nhân (`ref_erp_partner`) / Khách hàng One (`ref_sales_customer`) cho chọn nhiều khách — đọc từ
-  /// `erp_partner.multiple` / `sales_customer.multiple` của schema
+  /// Ô Khách hàng One (`ref_sales_customer`) cho chọn nhiều khách — đọc từ `sales_customer.multiple` của schema (bộ đệm ô cũ: `erp_partner`)
   final bool erpPartnerMultiple;
 
   /// Kiểu chọn admin đặt cho ô cứng chọn từ danh mục (ô Kênh — khoá `choice.multiple` của schema, chốt 21/10/2026);
@@ -585,8 +583,9 @@ class DynamicFormField {
       source: json['source']?.toString(),
       catalog: json['catalog'] == null ? null : fixedName(json['catalog'].toString()),
       defaultValue: json['default'],
-      erpPartnerMultiple: (json['erp_partner'] is Map && (json['erp_partner'] as Map)['multiple'] == true) ||
-          (json['sales_customer'] is Map && (json['sales_customer'] as Map)['multiple'] == true),
+      erpPartnerMultiple: (json['sales_customer'] is Map && (json['sales_customer'] as Map)['multiple'] == true) ||
+          // Bộ đệm ô `ref_erp_partner` cũ (bí danh — xem [DynamicFormFieldType] `ref_erp_partner`) mang cờ ở khoá `erp_partner`.
+          (json['erp_partner'] is Map && (json['erp_partner'] as Map)['multiple'] == true),
       choiceMultiple: json['choice'] is Map && (json['choice'] as Map)['multiple'] is bool
           ? (json['choice'] as Map)['multiple'] as bool
           : null,

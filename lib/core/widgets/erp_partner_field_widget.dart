@@ -7,10 +7,10 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'app_loading.dart';
 
-/// Ô "Khách hàng pháp nhân" (`ref_erp_partner`) — chọn khách ERP Bravo, TÌM TRÊN SERVER.
+/// Ô "Khách hàng" (`ref_sales_customer`, #26264) — chọn khách hàng One, TÌM TRÊN SERVER (`/dms/sales-customer-options`).
 /// Dùng chung cho phiếu thị trường (MarketFormRenderer) và hồ sơ điểm bán (DynamicFormBuilder).
 ///
-/// 🔴 Giá trị là MÃ khách dạng CHUỖI (thường có số 0 đầu) — không bao giờ parse sang số.
+/// 🔴 Giá trị là MÃ khách dạng CHUỖI (`KH…`; ô cũ có thể còn mã ERP số 0 đầu) — không bao giờ parse sang số.
 /// Widget luôn làm việc với danh sách mã [selectedCodes]; nơi gọi tự quy về một chuỗi (ô chọn một)
 /// hoặc mảng chuỗi (ô chọn nhiều) trước khi lưu.
 /// Giá trị ngoại lệ admin khai (mã `"_:<tên>"`, vd "Khách lẻ") chỉ hiện TÊN, có nhãn "Giá trị khác".
@@ -30,9 +30,6 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
 
   final String? errorText;
   final ValueChanged<List<String>> onChanged;
-
-  /// Endpoint danh sách: khách ERP (ô `ref_erp_partner`, mặc định) hoặc khách hàng One (ô `ref_sales_customer`, #26264)
-  final String optionsEndpoint;
 
   /// Giá trị ngoại lệ vẽ thành Ô TICK «Chưa xác định NPP» dưới ô thay cho một dòng trong khung chọn (#26436, như form Thêm mới điểm bán):
   /// chỉ hiện khi chưa chọn khách nào; tick ⇒ giá trị = [unknownValue]; chọn khách ⇒ tự bỏ tick. `null` = không có ô tick.
@@ -62,7 +59,6 @@ class ErpPartnerFieldWidget extends ConsumerStatefulWidget {
     this.isReadOnly = false,
     this.multiple = false,
     this.errorText,
-    this.optionsEndpoint = ErpPartnerOptionsService.erpPartnerEndpoint,
     this.unknownValue,
   });
 
@@ -122,7 +118,7 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
     try {
       final items = await ref
           .read(erpPartnerOptionsServiceProvider)
-          .lookup(field: widget.fieldCode, codes: missing, endpoint: widget.optionsEndpoint);
+          .lookup(field: widget.fieldCode, codes: missing);
       if (!mounted) return;
       setState(() {
         for (final item in items) {
@@ -143,7 +139,7 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
   /// Nhãn đầy đủ `"<tên> (<mã>)"` (ngoại lệ chỉ tên); chưa tra được thì hiện nhãn dự phòng
   String _labelOf(String code) => _known[code]?.displayLabel ?? ErpPartnerOption.fallbackLabel(code);
 
-  /// Khách ERP đã biết kênh/địa chỉ thì mới có gì để sổ ra xem
+  /// Khách đã biết kênh/địa chỉ thì mới có gì để sổ ra xem
   bool _canExpand(String code) {
     final known = _known[code];
     return known != null && !known.isExtra && (known.address != null || known.channelName != null);
@@ -169,7 +165,6 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
       builder: (ctx) => _ErpPartnerPickerSheet(
         title: widget.label.isNotEmpty ? widget.label : 'Chọn khách hàng',
         fieldCode: widget.fieldCode,
-        optionsEndpoint: widget.optionsEndpoint,
         multiple: widget.multiple,
         initialSelected: initialSelected,
         hiddenCode: widget.unknownValue,
@@ -488,11 +483,10 @@ class _ErpPartnerFieldWidgetState extends ConsumerState<ErpPartnerFieldWidget> {
   }
 }
 
-/// Bottom Sheet tìm khách hàng pháp nhân trên server: gõ có debounce, cuộn cuối danh sách thì tải trang tiếp.
+/// Bottom Sheet tìm khách hàng One trên server: gõ có debounce, cuộn cuối danh sách thì tải trang tiếp.
 class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
   final String title;
   final String fieldCode;
-  final String optionsEndpoint;
   final bool multiple;
   final List<ErpPartnerOption> initialSelected;
   final ValueChanged<List<ErpPartnerOption>> onDone;
@@ -503,7 +497,6 @@ class _ErpPartnerPickerSheet extends ConsumerStatefulWidget {
   const _ErpPartnerPickerSheet({
     required this.title,
     required this.fieldCode,
-    required this.optionsEndpoint,
     required this.multiple,
     required this.initialSelected,
     required this.onDone,
@@ -595,7 +588,6 @@ class _ErpPartnerPickerSheetState extends ConsumerState<_ErpPartnerPickerSheet> 
             field: widget.fieldCode,
             query: _searchController.text,
             page: nextPage,
-            endpoint: widget.optionsEndpoint,
           );
       if (!mounted || seq != _requestSeq) return;
       setState(() {
@@ -633,7 +625,7 @@ class _ErpPartnerPickerSheetState extends ConsumerState<_ErpPartnerPickerSheet> 
           _selected.remove(item.code);
         } else {
           // Loại trừ (server cũng chặn trộn — 400): chọn ngoại lệ thì bỏ mọi lựa chọn khác;
-          // đang có ngoại lệ mà chọn khách ERP thì bỏ ngoại lệ
+          // đang có ngoại lệ mà chọn khách hàng thì bỏ ngoại lệ
           if (item.isExtra) {
             _selected.clear();
           } else {

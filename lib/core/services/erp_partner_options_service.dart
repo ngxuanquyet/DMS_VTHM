@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/api_client.dart';
 
-/// Một khách hàng pháp nhân (khách ERP Bravo) cho ô biểu mẫu `ref_erp_partner`.
-/// 🔴 [code] là MÃ dạng CHUỖI, thường có số 0 đầu (`"01200001"`) — tuyệt đối không parse sang số.
+/// Một khách hàng One cho ô biểu mẫu Khách hàng `ref_sales_customer` (#26264; ô theo mã ERP `ref_erp_partner` đã gỡ ở bản 22 — #26369).
+/// 🔴 [code] là MÃ dạng CHUỖI (`KH…`) — tuyệt đối không parse sang số.
 ///
-/// Ngoài khách ERP, admin có thể khai thêm GIÁ TRỊ NGOẠI LỆ cho ô (ví dụ "Khách lẻ"): server trả
+/// Ngoài khách hàng, admin có thể khai thêm GIÁ TRỊ NGOẠI LỆ cho ô (ví dụ "Khách lẻ"): server trả
 /// `is_extra: true`, `code` = `"_:" + tên`, không có địa chỉ/kênh. Ô chọn nhiều không được trộn
-/// ngoại lệ với khách ERP (server chặn 400) — xem `_ErpPartnerPickerSheetState._onTapItem`.
+/// ngoại lệ với khách hàng (server chặn 400) — xem `_ErpPartnerPickerSheetState._onTapItem`.
 class ErpPartnerOption {
   /// Tiền tố mã của giá trị ngoại lệ
   static const String extraPrefix = '_:';
@@ -67,7 +67,7 @@ class ErpPartnerOption {
   }
 }
 
-/// Một trang kết quả của GET /dms/erp-partner-options
+/// Một trang kết quả của GET /dms/sales-customer-options
 class ErpPartnerOptionsPage {
   final List<ErpPartnerOption> items;
   final int page;
@@ -105,13 +105,10 @@ final erpPartnerOptionsServiceProvider = Provider<ErpPartnerOptionsService>((ref
   return ErpPartnerOptionsService(ref.watch(apiClientProvider));
 });
 
-/// Gọi API tìm khách hàng pháp nhân cho ô `ref_erp_partner` (phiếu thị trường + hồ sơ điểm bán).
+/// Gọi API tìm khách hàng One cho ô `ref_sales_customer` (phiếu thị trường + hồ sơ điểm bán).
 /// Danh sách có hàng nghìn khách nên LUÔN tìm trên server (mỗi trang 50 dòng), không cache offline.
 /// Server tự lọc theo kênh admin cấu hình cho ô [field] — app không tự lọc.
 class ErpPartnerOptionsService {
-  /// Danh sách khách ERP của ô `ref_erp_partner`
-  static const String erpPartnerEndpoint = '/dms/erp-partner-options';
-
   /// Danh sách khách hàng One của ô `ref_sales_customer` (#26264) — cùng khuôn trả, mã là `KH…`
   static const String salesCustomerEndpoint = '/dms/sales-customer-options';
 
@@ -119,17 +116,16 @@ class ErpPartnerOptionsService {
 
   ErpPartnerOptionsService(this._apiClient);
 
-  /// GET /dms/erp-partner-options?field=&q=&page= — tìm theo tên/mã/tên viết tắt/địa chỉ (gõ không dấu được).
+  /// GET /dms/sales-customer-options?field=&q=&page= — tìm theo tên/mã/tên viết tắt/địa chỉ (gõ không dấu được).
   /// Lỗi mạng / server ném [AppException] (thông báo tiếng Việt) để ô chọn hiện cho người dùng.
   Future<ErpPartnerOptionsPage> search({
     required String field,
     String query = '',
     int page = 1,
-    String endpoint = erpPartnerEndpoint,
   }) async {
     final q = query.trim();
     final response = await _apiClient.get(
-      endpoint,
+      salesCustomerEndpoint,
       queryParameters: {
         'field': field,
         if (q.isNotEmpty) 'q': q,
@@ -139,15 +135,14 @@ class ErpPartnerOptionsService {
     return ErpPartnerOptionsPage.fromResponse(response, requestedPage: page);
   }
 
-  /// GET /dms/erp-partner-options?field=&ids=<mã1,mã2> — tra nhãn cho các MÃ đang lưu (mở lại phiếu/hồ sơ).
+  /// GET /dms/sales-customer-options?field=&ids=<mã1,mã2> — tra nhãn cho các MÃ đang lưu (mở lại phiếu/hồ sơ).
   Future<List<ErpPartnerOption>> lookup({
     required String field,
     required List<String> codes,
-    String endpoint = erpPartnerEndpoint,
   }) async {
     if (codes.isEmpty) return const [];
     final response = await _apiClient.get(
-      endpoint,
+      salesCustomerEndpoint,
       queryParameters: {
         'field': field,
         'ids': codes.join(','),

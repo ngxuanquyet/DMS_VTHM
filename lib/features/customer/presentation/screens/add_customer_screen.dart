@@ -238,7 +238,7 @@ Map<String, bool> _customerVisibility(List<DynamicFormField> fields, Map<String,
 /// gộp `checkbox` vào chọn nhiều cả khi không có lựa chọn (server coi là ô tích đúng/sai) ⇒ chọn nhiều phải có lựa chọn.
 bool _customerListField(DynamicFormField f) =>
     (f.type == DynamicFormFieldType.multipleChoice && (f.options.isNotEmpty || (f.catalog ?? '').isNotEmpty)) ||
-    ((f.type == DynamicFormFieldType.erpPartner || f.type == DynamicFormFieldType.salesCustomer) && f.erpPartnerMultiple);
+    (f.type == DynamicFormFieldType.salesCustomer && f.erpPartnerMultiple);
 
 /// Mã các ô ĐỘNG đang BẮT BUỘC THEO ĐIỀU KIỆN (`required_if`, #25067 — server `FormValidator::conditionallyRequiredCodes()`)
 /// — truyền vào `DynamicFormBuilder.requiredFieldsOf` ở màn Thêm mới và Sửa. Cùng ngữ cảnh + cùng luật ô ẩn (đọc rỗng, không

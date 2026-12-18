@@ -56,16 +56,16 @@ void main() {
     final c = ErpCatalog.fromJson({
       'channels': [],
       'items': [
-        {'code': '02700019', 'name': 'CỬA HÀNG MINH PHÁT', 'address': 'Tây Ninh', 'channel_id': 2},
-        {'code': '01380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1},
-        {'code': '01380002', 'name': 'Minh Phát Phân Phối', 'address': 'Hải Phòng', 'channel_id': 1},
+        {'code': '02700019', 'sales_customer_code': 'KH2700019', 'name': 'CỬA HÀNG MINH PHÁT', 'address': 'Tây Ninh', 'channel_id': 2},
+        {'code': '01380001', 'sales_customer_code': 'KH1380001', 'name': 'NPP Hoàng Long', 'address': 'Hà Nội', 'channel_id': 1},
+        {'code': '01380002', 'sales_customer_code': 'KH1380002', 'name': 'Minh Phát Phân Phối', 'address': 'Hải Phòng', 'channel_id': 1},
       ],
     });
     expect(c.allowsChannel(2), isTrue);
     expect(c.allowsChannel(null), isTrue);
-    expect(c.search('minh phat').map((i) => i.code), ['01380002', '02700019'], reason: 'khớp đầu tên trước');
-    expect(c.search('01380001').first.code, '01380001');
-    expect(c.search('ha noi').map((i) => i.code), ['01380001']);
+    expect(c.search('minh phat').map((i) => i.code), ['KH1380002', 'KH2700019'], reason: 'khớp đầu tên trước');
+    expect(c.search('01380001').first.code, 'KH1380001', reason: 'tìm theo mã ERP, nối theo mã khách One');
+    expect(c.search('ha noi').map((i) => i.code), ['KH1380001']);
     expect(c.search('m'), isEmpty, reason: 'dưới 2 ký tự');
   });
 
@@ -73,30 +73,30 @@ void main() {
     final c = ErpCatalog.fromJson({
       'channels': [1, 3],
       'items': [
-        {'code': '02700019', 'name': 'CỬA HÀNG MINH PHÁT', 'channel_id': 2},
-        {'code': '01380002', 'name': 'Minh Phát Phân Phối', 'channel_id': 1},
-        {'code': '01380003', 'name': 'Minh Phát Không Kênh'},
+        {'code': '02700019', 'sales_customer_code': 'KH2700019', 'name': 'CỬA HÀNG MINH PHÁT', 'channel_id': 2},
+        {'code': '01380002', 'sales_customer_code': 'KH1380002', 'name': 'Minh Phát Phân Phối', 'channel_id': 1},
+        {'code': '01380003', 'sales_customer_code': 'KH1380003', 'name': 'Minh Phát Không Kênh'},
       ],
     });
     expect(c.channels, [1, 3]);
     expect(c.allowsChannel(1), isTrue);
     expect(c.allowsChannel(2), isFalse);
     expect(c.allowsChannel(null), isFalse, reason: 'có danh sách kênh mà khách không rõ kênh ⇒ không nối');
-    expect(c.search('minh phat').map((i) => i.code), ['01380002']);
-    expect(c.suggestByName('Cửa hàng Minh Phát').map((i) => i.code), ['01380002']);
-    expect(c.byCode('02700019'), isNotNull, reason: 'byCode vẫn tra được để hiện tên');
+    expect(c.search('minh phat').map((i) => i.code), ['KH1380002']);
+    expect(c.suggestByName('Cửa hàng Minh Phát').map((i) => i.code), ['KH1380002']);
+    expect(c.byCode('KH2700019'), isNotNull, reason: 'byCode vẫn tra được để hiện tên');
   });
 
   test('bộ đệm danh mục đời cũ (khoá roles, không có channels) đọc không lỗi ⇒ coi như mọi kênh', () {
     final c = ErpCatalog.fromJson({
       'roles': {'owner': [], 'showroom': [1], 'c2': [1]},
       'items': [
-        {'code': 'A', 'name': 'NPP A', 'channel_id': 2},
+        {'code': 'A', 'sales_customer_code': 'KH0000001', 'name': 'NPP A', 'channel_id': 2},
       ],
     });
     expect(c.channels, isEmpty);
-    expect(c.items.map((i) => i.code), ['A']);
-    expect(c.search('npp a').map((i) => i.code), ['A']);
+    expect(c.items.map((i) => i.code), ['KH0000001']);
+    expect(c.search('npp a').map((i) => i.code), ['KH0000001']);
     // Khoá lạ / sai kiểu cũng không làm vỡ.
     expect(ErpCatalog.fromJson(const {'channels': 'x', 'items': 'y'}).items, isEmpty);
   });
@@ -105,16 +105,31 @@ void main() {
     final c = ErpCatalog.fromJson({
       'channels': [],
       'items': [
-        {'code': 'A', 'name': 'CỬA HÀNG MINH PHÁT', 'channel_id': 2},
-        {'code': 'B', 'name': 'VLXD HUY MINH PHÁT', 'channel_id': 2},
-        {'code': 'C', 'name': 'Công ty TNHH Thành Công', 'channel_id': 1},
-        {'code': 'D', 'name': 'Cửa hàng Minh Tâm', 'channel_id': 2},
+        {'code': 'A', 'sales_customer_code': 'KH0000001', 'name': 'CỬA HÀNG MINH PHÁT', 'channel_id': 2},
+        {'code': 'B', 'sales_customer_code': 'KH0000002', 'name': 'VLXD HUY MINH PHÁT', 'channel_id': 2},
+        {'code': 'C', 'sales_customer_code': 'KH0000003', 'name': 'Công ty TNHH Thành Công', 'channel_id': 1},
+        {'code': 'D', 'sales_customer_code': 'KH0000004', 'name': 'Cửa hàng Minh Tâm', 'channel_id': 2},
       ],
     });
-    expect(c.suggestByName('Cửa hàng VLXD Huy Minh Phát').map((i) => i.code), ['B', 'A'],
+    expect(c.suggestByName('Cửa hàng VLXD Huy Minh Phát').map((i) => i.code), ['KH0000002', 'KH0000001'],
         reason: 'B khớp 3 từ riêng, A khớp 2; D chỉ khớp "minh" (< nửa)');
     expect(c.suggestByName('Cửa hàng VLXD'), isEmpty, reason: 'toàn từ chung ⇒ không đoán');
     expect(c.suggestByName(null), isEmpty);
+  });
+
+  test('#26369 bản 22: dòng KHÔNG có mã khách One (chỉ mã ERP — server / bản lưu máy đời cũ) bị bỏ; bản lưu máy mã khách One giữ', () {
+    final c = ErpCatalog.fromJson({
+      'channels': [],
+      'items': [
+        {'code': '01380009', 'name': 'Chỉ có mã ERP', 'channel_id': 1},
+        {'code': 'KH0000009', 'erp_code': '01380008', 'name': 'Bản lưu máy mới', 'channel_id': 1},
+      ],
+      'prospects': [
+        {'sales_customer_code': 'KH0000010', 'name': 'Khách tiềm năng'},
+      ],
+    });
+    expect(c.items.map((i) => i.code), ['KH0000009', 'KH0000010']);
+    expect(c.byCode('KH0000009')?.erpCode, '01380008');
   });
 
   test('thông báo sau khi tạo nói số khách đã nối (áp ngay, không chờ duyệt)', () {
@@ -125,16 +140,19 @@ void main() {
         reason: 'ngoại tuyến chưa gửi gì');
   });
 
-  test('gợi ý đọc đúng khoá server (kể cả kênh), mã giữ nguyên số 0 đầu', () {
+  test('gợi ý đọc đúng khoá server (kể cả kênh), nối theo mã khách One', () {
     final s = ErpLinkSuggestion.fromJson({
       'code': '01200001',
+      'sales_customer_code': 'KH1200001',
       'name': 'NPP Minh Phát',
       'address': 'Hà Nội',
       'channel_id': 1,
       'channel_name': 'Kênh phân phối',
       'match_reason': 'phone',
     });
-    expect(s.code, '01200001');
+    expect(s.code, 'KH1200001', reason: 'nối theo mã khách One');
+    expect(ErpLinkSuggestion.fromJson(const {'code': '01200001', 'name': 'Chỉ mã ERP'}).code, isEmpty,
+        reason: '#26369 bản 22: không mã khách One ⇒ không gợi ý (danh sách gợi ý bỏ dòng mã rỗng)');
     expect(s.channelId, 1);
     expect(s.matchReasonLabel, 'Trùng SĐT');
   });

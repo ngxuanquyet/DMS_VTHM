@@ -70,7 +70,7 @@ void main() {
     expect(const ErpLinksValue(unknown: true).satisfiesRequired, isTrue);
     expect(ErpLinksValue.fromJson(null).hasChanges, isFalse);
 
-    const o = DynamicFormField(code: 'erp_links', label: 'Khách hàng ERP', type: DynamicFormFieldType.erpPartner, isRequired: true);
+    const o = DynamicFormField(code: 'erp_links', label: 'Khách hàng ERP', type: DynamicFormFieldType.salesCustomer, isRequired: true);
     expect(erpLinksCreateValidator(o, null), isNotNull);
     expect(erpLinksCreateValidator(o, const ErpLinksValue(unknown: true).toJson()), isNull);
     expect(erpLinksCreateValidator(o.copyWith(isRequired: false), null), isNull, reason: 'admin tắt bắt buộc');

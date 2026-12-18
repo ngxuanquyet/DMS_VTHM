@@ -27,7 +27,6 @@ import 'widgets/single_choice_field_widget.dart';
 import 'widgets/text_field_widget.dart';
 import '../widgets/location_field_widget.dart';
 import '../widgets/erp_partner_field_widget.dart';
-import '../services/erp_partner_options_service.dart';
 import '../widgets/geo_select_field_widget.dart';
 import '../widgets/note_field_widget.dart';
 import '../utils/phone_utils.dart';
@@ -1315,14 +1314,10 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
           onChanged: (val) => updateFieldValue(field.code, val),
         );
 
-      case DynamicFormFieldType.erpPartner:
       case DynamicFormFieldType.salesCustomer:
-        // Khách hàng pháp nhân / Khách hàng One (#26264): giá trị là MÃ chuỗi (giữ số 0 đầu) — chọn một: một chuỗi, chọn nhiều: mảng chuỗi
+        // Khách hàng One (#26264): giá trị là MÃ chuỗi `KH…` — chọn một: một chuỗi, chọn nhiều: mảng chuỗi
         return ErpPartnerFieldWidget(
           fieldCode: field.code,
-          optionsEndpoint: field.type == DynamicFormFieldType.salesCustomer
-              ? ErpPartnerOptionsService.salesCustomerEndpoint
-              : ErpPartnerOptionsService.erpPartnerEndpoint,
           label: field.label,
           description: field.helperText,
           isRequired: field.isRequired,

@@ -4,7 +4,7 @@
 bool isListFieldType(String inputType, {bool hasOptions = false, bool multiple = false}) =>
     inputType == 'multiselect' ||
     (inputType == 'checkbox' && hasOptions) ||
-    (multiple && (inputType == 'ref_customer' || inputType == 'ref_erp_partner' || inputType == 'ref_sales_customer'));
+    (multiple && (inputType == 'ref_customer' || inputType == 'ref_sales_customer' || inputType == 'ref_erp_partner' /* bí danh #26369 */));
 
 /// `!empty()` của PHP — `null`, `false`, `0`, `'0'`, `''`, mảng/map rỗng là rỗng (server `hasChoices` / `config.multiple`).
 bool phpNotEmpty(dynamic v) =>
