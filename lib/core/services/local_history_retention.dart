@@ -79,6 +79,7 @@ class LocalHistoryRetention {
       () => _pruneThrottleKeys(prefs, cutoff),
       () => _pruneTravelLegs(prefs, cutoff),
       () => _pruneFormsCache(prefs, cutoff, now ?? DateTime.now()),
+      () => _renameRetiredFieldTypes(prefs),
     ]) {
       try {
         await step();
@@ -195,6 +196,56 @@ class LocalHistoryRetention {
       changed = true;
     }
     if (changed) await prefs.setString(_formsSavedAtKey, jsonEncode(savedAt));
+  }
+
+  /// Loại ô máy chủ đã ĐỔI TẠI CHỖ (giữ mã ô) → loại thay thế mà app đọc ([DynamicFormFieldType]), kèm khoá cấu hình đi theo:
+  /// `ref_erp_partner` (ô khách theo mã ERP) → `ref_sales_customer` (07/12/2026, gỡ hẳn ở máy chủ 18/12/2026, #26369/#27304).
+  static const _renamedFieldTypes = {'ref_erp_partner': ('ref_sales_customer', 'erp_partner', 'sales_customer')};
+
+  /// Đổi loại ô cũ TRONG BẢN LƯU BIỂU MẪU (phiếu thị trường + form điểm bán) chụp trước khi máy chủ đổi ô — app không còn đọc
+  /// loại cũ: đọc nguyên thì ô rơi xuống ô gõ chữ, ghi đè mảng mã khách bằng chuỗi. Đổi tại chỗ chứ không xoá bản lưu: máy mất
+  /// mạng vẫn mở được biểu mẫu (mã ERP còn trong câu trả lời thì máy chủ quy về mã khách lúc nộp). Chỉ đụng giá trị của khoá
+  /// `input_type` (không so chuỗi thô). KHÔNG chạm nháp / gợi ý (chỉ chứa câu trả lời, không có loại ô).
+  static Future<void> _renameRetiredFieldTypes(SharedPreferences prefs) async {
+    bool isSchemaCache(String k) =>
+        k.startsWith('cached_customer_form_schema') ||
+        (k.startsWith(_formsPrefix) &&
+            k != _formsSavedAtKey &&
+            !k.startsWith('${_formsPrefix}draft_') &&
+            !k.startsWith('${_formsPrefix}suggest_'));
+
+    bool rename(dynamic node) {
+      var changed = false;
+      if (node is Map) {
+        final to = _renamedFieldTypes[node['input_type']];
+        if (to != null) {
+          node['input_type'] = to.$1;
+          // Máy chủ cũ gửi kèm `sales_customer: null` trên mọi ô ⇒ chỉ coi là «đã có» khi đích là map thật.
+          if (node[to.$2] is Map && node[to.$3] is! Map) node[to.$3] = node.remove(to.$2);
+          changed = true;
+        }
+        for (final v in node.values) {
+          if (rename(v)) changed = true;
+        }
+      } else if (node is List) {
+        for (final v in node) {
+          if (rename(v)) changed = true;
+        }
+      }
+      return changed;
+    }
+
+    for (final k in prefs.getKeys().where(isSchemaCache).toList()) {
+      final raw = prefs.get(k);
+      // Lọc nhanh trước khi giải mã — đa số bản lưu không còn loại cũ.
+      if (raw is! String || !_renamedFieldTypes.keys.any(raw.contains)) continue;
+      try {
+        final data = jsonDecode(raw);
+        if (rename(data)) await prefs.setString(k, jsonEncode(data));
+      } catch (e) {
+        debugPrint('[LocalHistoryRetention] Bỏ qua bản lưu biểu mẫu hỏng $k: $e');
+      }
+    }
   }
 
   static bool _sweptThisLaunch = false;

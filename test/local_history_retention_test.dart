@@ -95,6 +95,33 @@ void main() {
     expect(savedAt['dms_market_forms_u1_visit_12'], now.millisecondsSinceEpoch);
   });
 
+  test('bản lưu biểu mẫu còn loại ô đã gỡ (ref_erp_partner, #27304) được đổi TẠI CHỖ sang ref_sales_customer; nháp, gợi ý giữ nguyên', () async {
+    const cu = '[{"blocks":[{"code":"npp","input_type":"ref_erp_partner","config":{"multiple":true},"label":"ref_erp_partner"}]}]';
+    const moi = '[{"blocks":[{"code":"npp","input_type":"ref_sales_customer"}]}]';
+    SharedPreferences.setMockInitialValues({
+      'dms_market_forms_u1_survey_10': cu,
+      'dms_market_forms_u1_survey_11': moi,
+      'cached_customer_form_schema_u1': '{"fields":[{"code":"npp","input_type":"ref_erp_partner","erp_partner":{"multiple":true},"sales_customer":null}]}',
+      // Nháp / gợi ý không có loại ô — kể cả khi chuỗi trùng hợp mang chữ này thì cũng không được đụng.
+      'dms_market_forms_draft_customer_v1_u1': cu,
+      'dms_market_forms_suggest_u1_5': cu,
+    });
+
+    await LocalHistoryRetention.prune(now: now);
+    final prefs = await SharedPreferences.getInstance();
+    final block = ((jsonDecode(prefs.getString('dms_market_forms_u1_survey_10')!) as List).single['blocks'] as List).single as Map;
+    expect(block['input_type'], 'ref_sales_customer');
+    expect(block['config'], {'multiple': true});
+    expect(block['label'], 'ref_erp_partner', reason: 'chỉ đổi giá trị khoá input_type');
+    expect(prefs.getString('dms_market_forms_u1_survey_11'), moi);
+    final field = ((jsonDecode(prefs.getString('cached_customer_form_schema_u1')!) as Map)['fields'] as List).single as Map;
+    expect(field['input_type'], 'ref_sales_customer');
+    expect(field['sales_customer'], {'multiple': true});
+    expect(field.containsKey('erp_partner'), isFalse);
+    expect(prefs.getString('dms_market_forms_draft_customer_v1_u1'), cu);
+    expect(prefs.getString('dms_market_forms_suggest_u1_5'), cu);
+  });
+
   test('quét ảnh tạm: xoá ảnh cũ không ai trỏ tới; giữ ảnh mới, ảnh hàng đợi/lịch sử còn trỏ (kể cả khác dạng đường dẫn)',
       () async {
     final root = await Directory.systemTemp.createTemp('dms_sweep');

@@ -1376,8 +1376,6 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
               : (val) => _updateValue(block.resolved.code, val),
         );
       case 'ref_sales_customer':
-      // Bí danh `ref_erp_partner` (#26369): ô cũ trong bộ đệm / ảnh chụp phiếu cũ — máy chủ đã đổi ô tại chỗ (giữ mã) sang loại mới.
-      case 'ref_erp_partner':
         // Khách hàng One (#26264): tìm trên server; giá trị là MÃ chuỗi —
         // ô chọn một lưu một chuỗi, ô chọn nhiều (`config.multiple`) lưu mảng chuỗi.
         final cfg = block.resolved.config;

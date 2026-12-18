@@ -6,7 +6,6 @@ import 'package:vthm_dms/core/dynamic_form/dynamic_form_builder.dart';
 import 'package:vthm_dms/core/dynamic_form/models/dynamic_form_field.dart';
 import 'package:vthm_dms/core/errors/app_exceptions.dart';
 import 'package:vthm_dms/core/services/erp_partner_options_service.dart';
-import 'package:vthm_dms/core/widgets/erp_partner_field_widget.dart';
 import 'package:vthm_dms/features/forms/domain/entities/market_form_entity.dart';
 import 'package:vthm_dms/features/forms/presentation/widgets/dynamic_renderer/market_form_renderer.dart';
 
@@ -60,14 +59,14 @@ const _partners = [
 const _extra = ErpPartnerOption(code: '_:Khách lẻ', name: 'Khách lẻ', isExtra: true);
 const _partnersWithExtra = [_extra, ..._partners];
 
-MarketFormBlockEntity _block({bool multiple = false, String inputType = 'ref_sales_customer'}) => MarketFormBlockEntity(
+MarketFormBlockEntity _block({bool multiple = false}) => MarketFormBlockEntity(
       ref: 'npp_cap_hang',
       type: 'field',
       required: true,
       resolved: MarketFormResolvedEntity(
         code: 'npp_cap_hang',
         label: 'NPP cấp hàng',
-        inputType: inputType,
+        inputType: 'ref_sales_customer',
         config: {
           'channel_ids': [1, 3],
           'multiple': multiple,
@@ -80,7 +79,6 @@ Widget _wrapMarketForm(
   GlobalKey<MarketFormRendererState> key, {
   bool multiple = false,
   Map<String, dynamic> initialAnswers = const {},
-  String inputType = 'ref_sales_customer',
 }) {
   return ProviderScope(
     overrides: [erpPartnerOptionsServiceProvider.overrideWithValue(fake)],
@@ -88,7 +86,7 @@ Widget _wrapMarketForm(
       home: Scaffold(
         body: MarketFormRenderer(
           key: key,
-          blocks: [_block(multiple: multiple, inputType: inputType)],
+          blocks: [_block(multiple: multiple)],
           initialAnswers: initialAnswers,
         ),
       ),
@@ -383,7 +381,6 @@ void main() {
       await tester.pumpWidget(_wrapMarketForm(
         fake,
         key,
-        inputType: 'ref_sales_customer',
         initialAnswers: const {'npp_cap_hang': 'KH000450'},
       ));
       await tester.pumpAndSettle();
@@ -391,19 +388,10 @@ void main() {
       expect(fake.lookupCalls.single, {'field': 'npp_cap_hang', 'codes': ['KH000450']});
     });
 
-    test('Ô ref_erp_partner cũ trong bộ đệm (#26369) đọc như ô Khách hàng — không rơi xuống ô gõ chữ, giữ cờ chọn nhiều', () {
+    test('Loại ô cũ ref_erp_partner đã gỡ ở bản 22 (#27304) — không còn đọc là ô Khách hàng (bộ đệm mang nó được đổi tại chỗ lúc mở app)', () {
       final f = DynamicFormField.fromJson({'code': 'npp', 'input_type': 'ref_erp_partner', 'erp_partner': {'multiple': true}});
-      expect(f.type, DynamicFormFieldType.salesCustomer);
-      expect(f.erpPartnerMultiple, isTrue);
-    });
-
-    testWidgets('Phiếu cũ mang ô ref_erp_partner: vẽ ô chọn khách (tra nhãn qua đường khách One), không phải ô chữ', (tester) async {
-      final fake = FakeErpPartnerOptionsService(_partners);
-      final key = GlobalKey<MarketFormRendererState>();
-      await tester.pumpWidget(_wrapMarketForm(fake, key, inputType: 'ref_erp_partner', initialAnswers: const {'npp_cap_hang': '01200001'}));
-      await tester.pumpAndSettle();
-      expect(find.byType(ErpPartnerFieldWidget), findsOneWidget);
-      expect(fake.lookupCalls.single, {'field': 'npp_cap_hang', 'codes': ['01200001']});
+      expect(f.type, isNot(DynamicFormFieldType.salesCustomer));
+      expect(f.erpPartnerMultiple, isFalse);
     });
   });
 
