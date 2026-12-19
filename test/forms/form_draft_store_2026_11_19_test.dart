@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -231,4 +232,26 @@ void main() {
     await FormDraftStore.remove(visitId: 1, clientUuid: 'u', configId: 1);
     expect(File(d.tokenFiles[t1]!).existsSync(), isFalse);
   });
+
+  test('nháp đời cũ (bản ≤21, không có v) bỏ dòng nhóm lặp chỉ còn false/trống; nháp bản 22 giữ dòng «Không» thật', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = [
+      {'line_id': 'a', 'co_ban': false, 'ghi_chu': ''}, // dòng «+ Thêm» bấm nhầm của bản 21 (ô Đúng/Sai điền sẵn false)
+      {'line_id': 'b', 'co_ban': true, 'ghi_chu': ''},
+    ];
+    Future<List> nap(Map<String, dynamic> draft) async {
+      SharedPreferences.setMockInitialValues({
+        'form_drafts_v1': '{"visit_id":7,"client_uuid":"u","drafts":{"3":${_json(draft)}}}',
+      });
+      final d = await FormDraftStore.load(visitId: 7, clientUuid: 'u', configId: 3);
+      return d!.answers['nhom'] as List;
+    }
+
+    final cu = await nap({'saved_at': now, 'created_at': now, 'answers': {'nhom': rows, 'ten': 'A'}});
+    expect(cu.map((r) => r['line_id']), ['b']);
+    final moi = await nap({'saved_at': now, 'created_at': now, 'v': 2, 'answers': {'nhom': rows}});
+    expect(moi.map((r) => r['line_id']), ['a', 'b'], reason: 'bản 22: false = «Không» thật (#26680)');
+  });
 }
+
+String _json(Object o) => const JsonEncoder().convert(o);

@@ -187,8 +187,8 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
             break;
           case DynamicFormFieldType.boolean:
             // Chưa bấm = chưa trả lời (`null`), không phải «Không» — ô bắt buộc phải chọn (chốt 08/12/2026). Ô ẨN trên app
-            // (vẫn gửi dữ liệu) không ai bấm được ⇒ giữ `false` như trước, không thì ô bắt buộc bị bật lên chặn lưu.
-            _formData[field.code] = field.hiddenOnApp ? false : null;
+            // (vẫn gửi dữ liệu) và ô CHỈ ĐỌC (không bấm được) ⇒ giữ `false` như trước, không thì ô bắt buộc chặn lưu mãi.
+            _formData[field.code] = field.hiddenOnApp || field.isReadOnly ? false : null;
             break;
           case DynamicFormFieldType.rating:
             // Số sao hiện đầy trên form — người dùng thấy và chấp nhận ⇒ giá trị thật, không coi là mặc định chưa đụng.

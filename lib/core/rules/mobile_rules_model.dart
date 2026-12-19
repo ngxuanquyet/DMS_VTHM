@@ -4,6 +4,10 @@ class VisitRules {
   final bool requireGeofence;
   final int defaultRadiusM;
   final bool blockOnMockLocation;
+
+  /// Máy chủ từ chối check-in ở điểm bán chưa duyệt (chờ duyệt / bị từ chối) — `visit_block_unapproved_outlet`. App chỉ BÁO
+  /// trước trên màn check-in (không tự chặn — trạng thái trong máy có thể cũ); mặc định TẮT như máy chủ.
+  final bool blockUnapprovedOutlet;
   final int minDurationMinutes;
   final int minPhotos;
   final int closedMinPhotos;
@@ -14,6 +18,7 @@ class VisitRules {
     this.requireGeofence = true,
     this.defaultRadiusM = 100,
     this.blockOnMockLocation = false,
+    this.blockUnapprovedOutlet = false,
     this.minDurationMinutes = 5,
     this.minPhotos = 2,
     this.closedMinPhotos = 1,
@@ -26,6 +31,7 @@ class VisitRules {
       requireGeofence: json['require_geofence'] as bool? ?? true,
       defaultRadiusM: (json['default_radius_m'] as num?)?.toInt() ?? 100,
       blockOnMockLocation: json['block_on_mock_location'] as bool? ?? false,
+      blockUnapprovedOutlet: json['block_unapproved_outlet'] as bool? ?? false,
       minDurationMinutes: (json['min_duration_minutes'] as num?)?.toInt() ??
           (json['min_duration'] as num?)?.toInt() ??
           5,
@@ -41,6 +47,7 @@ class VisitRules {
         'require_geofence': requireGeofence,
         'default_radius_m': defaultRadiusM,
         'block_on_mock_location': blockOnMockLocation,
+        'block_unapproved_outlet': blockUnapprovedOutlet,
         'min_duration_minutes': minDurationMinutes,
         'min_photos': minPhotos,
         'closed_min_photos': closedMinPhotos,

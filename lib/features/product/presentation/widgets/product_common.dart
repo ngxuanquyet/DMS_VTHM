@@ -11,9 +11,9 @@ String? productImageUrl(String? raw) => FullScreenImageItem(url: raw).resolvedUr
 /// `warning`, `info`, `primary`, `secondary`, `dark`, `default`); nhận thêm tên antd / mã `#RRGGBB` cho chắc. Lạ ⇒ xám.
 Color statusColor(String? name) {
   final n = (name ?? '').trim().toLowerCase();
-  if (n.startsWith('#') && (n.length == 7 || n.length == 9)) {
+  if (n.startsWith('#') && n.length == 7) {
     final v = int.tryParse(n.substring(1), radix: 16);
-    if (v != null) return Color(n.length == 7 ? 0xFF000000 | v : v);
+    if (v != null) return Color(0xFF000000 | v);
   }
   return switch (n) {
     'success' || 'green' => const Color(0xFF198754),

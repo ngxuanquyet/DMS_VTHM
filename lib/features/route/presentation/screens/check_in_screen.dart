@@ -2147,6 +2147,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                           : null);
                                   final isPendingAppr = activeCust?.isPendingApproval ?? false;
                                   final isRejectedAppr = activeCust?.isRejectedApproval ?? false;
+                                  // Máy chủ bật chặn check-in điểm bán chưa duyệt ⇒ dải báo nói đúng là không check-in được — chỉ khi
+                                  // CHƯA có lượt mở (lượt đã mở thì đang làm việc bình thường).
+                                  final chan = state.visitId != 0
+                                      ? null
+                                      : unapprovedCheckinMessage(activeCust, ref.watch(mobileRulesProvider));
 
                                   if (isPendingAppr) {
                                     return Container(
@@ -2163,7 +2168,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                           const SizedBox(width: 8),
                                           Expanded(
                                             child: Text(
-                                              'Điểm bán đang chờ duyệt — Hồ sơ & lượt viếng thăm này sẽ được gửi duyệt đồng thời.',
+                                              chan ?? 'Điểm bán đang chờ duyệt — Hồ sơ & lượt viếng thăm này sẽ được gửi duyệt đồng thời.',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,
@@ -2189,7 +2194,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                           const SizedBox(width: 8),
                                           Expanded(
                                             child: Text(
-                                              'Điểm bán bị từ chối duyệt: ${activeCust?.approvalNote ?? "Chưa rõ lý do"}. Lượt viếng thăm vẫn được lưu lại nhưng không tính KPI.',
+                                              chan != null
+                                                  ? 'Điểm bán bị từ chối duyệt: ${activeCust?.approvalNote ?? "Chưa rõ lý do"}. Không thể check-in.'
+                                                  : 'Điểm bán bị từ chối duyệt: ${activeCust?.approvalNote ?? "Chưa rõ lý do"}. Lượt viếng thăm vẫn được lưu lại nhưng không tính KPI.',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,

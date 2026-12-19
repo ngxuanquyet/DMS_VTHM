@@ -134,6 +134,18 @@ String? customerClientUuidOf(dynamic customer) {
   return (u == null || u.isEmpty) ? null : u;
 }
 
+/// Câu báo trên màn check-in khi điểm bán chưa duyệt mà máy chủ bật `block_unapproved_outlet` ([VisitRules.blockUnapprovedOutlet]);
+/// null = không báo chặn. CHỈ để báo trước — app KHÔNG tự chặn: trạng thái trong máy có thể cũ (điểm vừa được duyệt trong ngày,
+/// vùng mất sóng không làm mới được) ⇒ máy chủ quyết (422 DMS_OUTLET_NOT_APPROVED kèm câu báo của nó).
+String? unapprovedCheckinMessage(CustomerEntity? customer, MobileRules? rules) {
+  if (customer == null || !(rules?.visit.blockUnapprovedOutlet ?? false)) return null;
+  if (customer.isPendingApproval) {
+    return 'Điểm bán đang chờ duyệt, chưa thể check-in. Nếu điểm bán vừa được duyệt, hãy làm mới danh sách điểm bán rồi thử lại.';
+  }
+  if (customer.isRejectedApproval) return 'Điểm bán đã bị từ chối duyệt, không thể check-in.';
+  return null;
+}
+
 /// Hai lượt cùng điểm bán ⇒ lượt hiển thị: lượt đang mở trước; cả hai đã xong ⇒ lượt mới nhất (giờ ghé gần nhất).
 VisitEntity _preferVisit(VisitEntity existing, VisitEntity v) {
   if (existing.isOpen) return existing;

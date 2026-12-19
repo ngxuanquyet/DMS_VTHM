@@ -176,6 +176,15 @@ class EmployeeTrackingNotifier extends StateNotifier<EmployeeTrackingState>
         },
         onError: (e) {
           debugPrint('[EmployeeTracking] Lỗi stream vị trí nền: $e');
+          // Luồng hỏng lúc app Ở NỀN (Android 14+ từ chối mở dịch vụ vị trí nền — prod 17/12/2026) thì bỏ hẳn: giữ lại thì
+          // [_onResumed] tưởng luồng còn sống, không khởi động lại ⇒ mất GPS định kỳ cả phiên. App đang mở (lỗi tạm như tắt/bật
+          // GPS) thì giữ luồng — không có gì khởi động lại khi app vẫn ở trước. Huỷ luồng chết có thể ném «No active stream to
+          // cancel» — nuốt.
+          final lc = WidgetsBinding.instance.lifecycleState;
+          if (lc == null || lc == AppLifecycleState.resumed) return; // null = vừa khởi động, app đang mở
+          final dead = _positionStreamSubscription;
+          _positionStreamSubscription = null;
+          dead?.cancel().catchError((_) {});
         },
       );
     } catch (e) {

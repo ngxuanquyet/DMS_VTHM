@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/database/app_database.dart' show collectFilePaths, looksLikeFilePath;
@@ -117,7 +118,11 @@ class FormDraftStore {
       try {
         final prefix = '${clientUuid}_$configId';
         final now = DateTime.now().millisecondsSinceEpoch;
-        final draft = <String, dynamic>{'saved_at': now, 'answers': await _persistFiles(answers, photoMemo, prefix)};
+        final draft = <String, dynamic>{
+          'saved_at': now,
+          'v': _version,
+          'answers': await _persistFiles(answers, photoMemo, prefix),
+        };
         // Tệp gốc của ảnh đã có token, chỉ giữ token còn trong câu trả lời (ảnh đã xoá thì bỏ tệp).
         final encoded = jsonEncode(answers);
         final keep = {for (final e in tokenFiles.entries) if (encoded.contains('"${e.key}"')) e.key: e.value};
@@ -150,6 +155,24 @@ class FormDraftStore {
     return done;
   }
 
+  /// Phiên bản nháp — 2 từ bản app 22: ô Đúng/Sai trong nhóm lặp `false` = «Không» thật (#26680).
+  static const int _version = 2;
+
+  /// Nháp đời cũ (bản app ≤21, không mang `v`): dòng nhóm lặp mới thêm điền sẵn `false` cho mọi ô Đúng/Sai và luật cũ coi `false`
+  /// là trống ⇒ dòng chỉ còn `false`/ô trống là dòng bấm nhầm «+ Thêm», bỏ đi — giữ lại thì bản 22 gửi nó như câu trả lời
+  /// «Không» thật (hoặc chặn nộp vì ô bắt buộc của dòng trống).
+  @visibleForTesting
+  static Map<String, dynamic> dropLegacyBlankRows(Map<String, dynamic> answers) {
+    bool blank(dynamic v) => v == null || v == false || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty);
+    bool emptyRow(dynamic r) => r is Map && r.entries.every((e) => e.key == 'line_id' || blank(e.value));
+    return {
+      for (final e in answers.entries)
+        e.key: e.value is List && (e.value as List).isNotEmpty && (e.value as List).every((r) => r is Map)
+            ? (e.value as List).where((r) => !emptyRow(r)).toList()
+            : e.value,
+    };
+  }
+
   /// Nháp của phiếu [configId] trong đúng lượt này; null khi không có / của lượt khác / quá [maxAge] / hỏng.
   static Future<({Map<String, dynamic> answers, DateTime savedAt, Map<String, String> tokenFiles})?> load({
     required int visitId,
@@ -168,8 +191,9 @@ class FormDraftStore {
       final createdAt = d['created_at'] is num ? (d['created_at'] as num).toInt() : 0;
       if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createdAt)) > maxAge) return null;
       final tf = d['token_files'] is Map ? d['token_files'] as Map : const {};
+      final answers = Map<String, dynamic>.from(d['answers'] as Map);
       return (
-        answers: Map<String, dynamic>.from(d['answers'] as Map),
+        answers: d['v'] == _version ? answers : dropLegacyBlankRows(answers),
         savedAt: savedAt,
         tokenFiles: {for (final e in tf.entries) '${e.key}': '${e.value}'},
       );
