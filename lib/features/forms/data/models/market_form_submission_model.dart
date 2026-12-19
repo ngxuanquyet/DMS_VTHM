@@ -69,6 +69,7 @@ class MarketFormSubmissionModel {
     Set<String> presentationCodes = const {},
     Set<String>? allowedCodes,
     Set<String>? imageCodes,
+    Set<String> keepEmptyLists = const {},
   }) {
     final Map<String, dynamic> clean = {};
 
@@ -78,7 +79,8 @@ class MarketFormSubmissionModel {
       if (allowedCodes != null && !allowedCodes.contains(key)) return;
       if (value == null) return;
       if (value is String && value.trim().isEmpty) return;
-      if (value is List && value.isEmpty) return;
+      // Khối nhóm điền sẵn mà người dùng xoá HẾT thẻ ([keepEmptyLists], #27324) ⇒ gửi `[]` tường minh: máy chủ so với bản gốc để gỡ.
+      if (value is List && value.isEmpty && !keepEmptyLists.contains(key)) return;
       if (value is Map) {
         if (value.isEmpty) return;
         // Kiểm tra nếu là ô vị trí hoặc map toàn null/rỗng

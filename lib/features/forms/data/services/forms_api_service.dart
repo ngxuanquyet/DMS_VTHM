@@ -28,6 +28,9 @@ class FormsApiService {
   }) async {
     final Map<String, dynamic> queryParams = {
       'kind': kind,
+      // Báo máy chủ app hiểu điền sẵn KHỐI NHÓM LẶP (dòng kèm `line_id` — sửa / xoá dòng điền sẵn, có hoàn tác; #27324). App cũ không gửi
+      // ⇒ máy chủ không điền sẵn khối nhóm.
+      'group_prefill': 1,
     };
     if (customerId != null) {
       queryParams['outlet_id'] = customerId;

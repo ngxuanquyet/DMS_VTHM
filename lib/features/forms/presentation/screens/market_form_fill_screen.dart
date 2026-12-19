@@ -1087,6 +1087,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
                     key: _rendererKey,
                     blocks: config.schema.blocks,
                     initialAnswers: _initialAnswers(),
+                    targetBase: _targetBase ?? const {},
                     onChanged: _draftEnabled ? _onAnswersChanged : null,
                     customerContext: widget.args.customerContext ?? const {},
                     defaultCustomerId: widget.args.customerId,

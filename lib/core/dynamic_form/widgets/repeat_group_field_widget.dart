@@ -82,21 +82,32 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
     // Cùng một danh sách (màn chứa dựng lại vì ô khác) / chính danh sách mình vừa báo ⇒ không có gì mới.
     if (identical(widget.value, oldWidget.value) || identical(widget.value, _lastEmittedList)) return;
     // Giá trị đổi TỪ NGOÀI (nạp nháp, đặt lại form) ⇒ nạp lại nếu nội dung khác thứ đang hiện.
-    if (jsonEncode(RepeatGroupSpec.rowsOf(widget.value)) != jsonEncode(_rows)) _load(widget.value);
+    if (jsonEncode(RepeatGroupSpec.rowsOf(widget.value)) != jsonEncode(_rows)) {
+      // Giá trị mới từ ngoài ⇒ thẻ xoá trước đó không còn chỗ để trả: bỏ chồng + đóng «Hoàn tác» (nút còn treo mà bấm không gì xảy ra).
+      _undo.clear();
+      _undoTurn++;
+      _closeUndoBar(later: true);
+      _load(widget.value);
+    }
   }
 
   void _load(dynamic value) {
     _rows = RepeatGroupSpec.rowsOf(value);
     _other.clear();
     for (var i = 0; i < _rows.length; i++) {
-      final r = _rows[i];
-      for (final c in widget.spec.columns.where((c) => c.allowOther)) {
-        final opts = c.options.map((o) => o.value);
-        final khac = c.type == DynamicFormFieldType.multipleChoice
-            ? ChoiceOther.foreignMulti(r[c.code], opts)
-            : ChoiceOther.foreignSingle(r[c.code], opts);
-        if (khac != null) _other[_otherKey(i, c.code)] = khac;
-      }
+      _loadOther(i);
+    }
+  }
+
+  /// «Khác…» của thẻ thứ [i] theo giá trị đang có (giá trị ngoài danh sách lựa chọn).
+  void _loadOther(int i) {
+    final r = _rows[i];
+    for (final c in widget.spec.columns.where((c) => c.allowOther)) {
+      final opts = c.options.map((o) => o.value);
+      final khac = c.type == DynamicFormFieldType.multipleChoice
+          ? ChoiceOther.foreignMulti(r[c.code], opts)
+          : ChoiceOther.foreignSingle(r[c.code], opts);
+      if (khac != null) _other[_otherKey(i, c.code)] = khac;
     }
   }
 
@@ -105,6 +116,120 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
     final ra = [for (final r in rows) Map<String, dynamic>.from(r)];
     _lastEmittedList = ra;
     widget.onChanged(ra);
+  }
+
+  /// Thời gian hiện nút «Hoàn tác» sau khi xoá thẻ (#27324, chủ hệ thống chốt 19/12/2026: xoá dòng liên hệ điền sẵn = gỡ khỏi điểm bán khi
+  /// nộp ⇒ cho lấy lại nhanh khi lỡ tay). Nhịp giao diện, không phải ngưỡng nghiệp vụ.
+  static const _undoWindow = Duration(seconds: 5);
+
+  /// Thẻ vừa xoá còn hoàn tác được (vị trí lúc xoá, nội dung) — xoá liên tiếp thì dồn lại, «Hoàn tác» trả TẤT CẢ (xoá thẻ sau không làm
+  /// mất hoàn tác của thẻ trước). Xoá sạch khi SnackBar hết hạn hoặc giá trị bị nạp lại từ ngoài ([didUpdateWidget]).
+  final List<(int, Map<String, dynamic>)> _undo = [];
+
+  /// Lượt SnackBar hoàn tác mới nhất — SnackBar cũ đóng (bị thay) không được xoá chồng của lượt mới.
+  int _undoTurn = 0;
+
+  /// SnackBar hoàn tác gần nhất của CHÍNH widget. Chỉ đóng nó khi nó ĐANG HIỆN ([_undoBarVisible]): `close()` một SnackBar còn xếp hàng sau
+  /// SnackBar khác sẽ ẩn nhầm SnackBar đang hiện của màn (ảnh, lỗi lưu nháp…).
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoBar;
+
+  /// [_undoBar] đã hiện lên (đứng đầu hàng của ScaffoldMessenger).
+  bool _undoBarVisible = false;
+
+  /// ScaffoldMessenger giữ [_undoBar] — đóng hoãn chỉ khi nó còn sống (màn đã huỷ thì SnackBar đi theo).
+  ScaffoldMessengerState? _undoMessenger;
+
+  /// Đóng [_undoBar] nếu nó đang hiện (an toàn với hàng đợi SnackBar). [later]: hoãn sang sau khung hình — gọi từ [didUpdateWidget] / [dispose]
+  /// (đang dựng cây) mà đóng ngay thì ScaffoldMessenger `setState` giữa lúc dựng.
+  void _closeUndoBar({bool later = false}) {
+    final bar = _undoBar;
+    final m = _undoMessenger;
+    if (bar == null || !_undoBarVisible) return;
+    if (later) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (m != null && m.mounted && identical(_undoBar, bar) && _undoBarVisible) bar.close();
+      });
+    } else {
+      bar.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    // Rời màn / nhóm bị ẩn: «Hoàn tác» không còn tác dụng ⇒ đừng để nó treo trên màn sau.
+    _closeUndoBar(later: true);
+    super.dispose();
+  }
+
+  /// Xoá thẻ thứ [i], hiện SnackBar «Hoàn tác» trong [_undoWindow].
+  void _remove(int i) {
+    _undo.add((i, Map<String, dynamic>.from(_rows[i])));
+    _emit([..._rows]..removeAt(i));
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      _undo.clear();
+      return;
+    }
+    final luot = ++_undoTurn;
+    _closeUndoBar();
+    _undoBarVisible = false;
+    _undoMessenger = messenger;
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+    var daDong = false;
+    bar = _undoBar = messenger.showSnackBar(SnackBar(
+          onVisible: () {
+            // Hiện lên mà đã CŨ (xếp hàng sau SnackBar khác, trong lúc đó có lượt xoá mới / nạp lại / rời màn) ⇒ tự đóng ngay (lúc này nó đứng
+            // đầu hàng nên đóng không chạm SnackBar khác) — chỉ thanh của lượt mới nhất được hiện, nút của nó luôn trả được thẻ.
+            if (!mounted || luot != _undoTurn) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (messenger.mounted && !daDong) bar.close();
+              });
+              return;
+            }
+            if (identical(_undoBar, bar)) _undoBarVisible = true;
+          },
+          content: Text(_undo.length == 1 ? 'Đã xoá ${widget.field.label} #${i + 1}' : 'Đã xoá ${_undo.length} ${widget.field.label}'),
+          duration: _undoWindow,
+          // Có nút thao tác thì Flutter mặc định không tự đóng (persist) ⇒ ép tự đóng sau [_undoWindow].
+          persist: false,
+          // Chỉ thanh của lượt MỚI NHẤT trả được thẻ — thanh cũ còn xếp hàng (bị nạp lại / lượt sau) bấm không trả nhầm thẻ của lượt khác.
+          action: SnackBarAction(label: 'Hoàn tác', onPressed: () {
+            if (luot == _undoTurn) _restore();
+          }),
+        ));
+    bar.closed.then((reason) {
+      daDong = true;
+      if (identical(_undoBar, bar)) {
+        _undoBar = null;
+        _undoBarVisible = false;
+      }
+      // Chính lượt mới nhất đóng vì bất kỳ lý do gì ngoài bấm «Hoàn tác» (hết hạn, chỗ khác ẩn / thay SnackBar) ⇒ hết hoàn tác. Lượt cũ bị chính
+      // widget thay (đã tăng [_undoTurn]) thì giữ chồng cho lượt mới.
+      if (reason != SnackBarClosedReason.action && luot == _undoTurn) _undo.clear();
+    });
+  }
+
+  /// Trả mọi thẻ trong [_undo] về đúng chỗ (ngược thứ tự xoá); thẻ cùng `line_id` đã có lại thì bỏ. Dựng lại «Khác…» CHỈ của thẻ được
+  /// trả (thẻ khác giữ chữ đang gõ).
+  void _restore() {
+    if (!mounted || _undo.isEmpty) return;
+    final moi = [for (final r in _rows) Map<String, dynamic>.from(r)];
+    final tra = <Map<String, dynamic>>[];
+    for (final (i, bo) in _undo.reversed) {
+      final ma = bo['line_id'];
+      if (ma != null && moi.any((r) => r['line_id'] == ma)) continue;
+      // Trả CẢ khi vượt `max_rows` (đã thêm thẻ mới vào chỗ trống trong lúc chờ): bỏ lặng lẽ là thẻ điền sẵn bị GỠ thật lúc nộp — vượt trần
+      // thì kiểm nhóm báo lỗi rõ, người dùng tự xoá bớt thẻ mới.
+      moi.insert(i.clamp(0, moi.length), bo);
+      tra.add(bo);
+    }
+    _undo.clear();
+    _emit(moi);
+    setState(() {
+      for (var i = 0; i < _rows.length; i++) {
+        if (tra.any((b) => identical(b, moi[i]))) _loadOther(i);
+      }
+    });
   }
 
   void _set(int i, String code, dynamic v) {
@@ -193,7 +318,7 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
                         const Spacer(),
                         if (!readOnly)
                           TextButton.icon(
-                            onPressed: () => _emit([..._rows]..removeAt(i)),
+                            onPressed: () => _remove(i),
                             icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
                             label: const Text('Xoá', style: TextStyle(color: AppColors.error)),
                           ),

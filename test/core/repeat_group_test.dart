@@ -212,6 +212,93 @@ void main() {
     expect(rows.first['ho_ten'], isNull, reason: 'xoá thẻ #1 thì còn lại thẻ #2 (chưa gõ gì)');
   });
 
+  testWidgets('#27324 xoá thẻ: SnackBar «Hoàn tác» trả thẻ về đúng chỗ (giữ line_id + nội dung); quá 5 giây thì hết', (tester) async {
+    final spec = RepeatGroupSpec.fromCustomerSchema(customerGroup)!;
+    var rows = <Map<String, dynamic>>[
+      {'line_id': 'L1', 'ho_ten': 'An'},
+      {'line_id': 'L2', 'ho_ten': 'Bình'},
+    ];
+    const field = DynamicFormField(code: 'nlh', label: 'Người liên hệ', type: DynamicFormFieldType.repeatGroup);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StatefulBuilder(
+            builder: (context, setState) => RepeatGroupFieldWidget(
+              field: field,
+              spec: spec,
+              value: rows,
+              onChanged: (v) => setState(() => rows = v),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Xoá').first);
+    await tester.pumpAndSettle();
+    expect(rows.map((r) => r['line_id']), ['L2']);
+    expect(find.text('Hoàn tác'), findsOneWidget);
+    await tester.tap(find.text('Hoàn tác'));
+    await tester.pumpAndSettle();
+    expect(rows, [
+      {'line_id': 'L1', 'ho_ten': 'An'},
+      {'line_id': 'L2', 'ho_ten': 'Bình'},
+    ]);
+
+    // Xoá liên tiếp hai thẻ ⇒ «Hoàn tác» trả CẢ HAI (thẻ đầu không mất hoàn tác).
+    await tester.tap(find.text('Xoá').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xoá').first);
+    await tester.pumpAndSettle();
+    expect(rows, isEmpty);
+    expect(find.text('Đã xoá 2 Người liên hệ'), findsOneWidget);
+    await tester.tap(find.text('Hoàn tác'));
+    await tester.pumpAndSettle();
+    expect(rows.map((r) => r['line_id']), ['L1', 'L2']);
+
+    await tester.tap(find.text('Xoá').last);
+    await tester.pumpAndSettle();
+    expect(rows.map((r) => r['line_id']), ['L1']);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Hoàn tác'), findsNothing, reason: 'quá 5 giây ⇒ hết hoàn tác, thẻ xoá hẳn');
+    expect(rows.map((r) => r['line_id']), ['L1']);
+  });
+
+  testWidgets('#27324 xoá khi SnackBar khác đang hiện: thanh hoàn tác cũ tự đóng, thanh mới nhất trả đủ thẻ', (tester) async {
+    final spec = RepeatGroupSpec.fromCustomerSchema(customerGroup)!;
+    var rows = <Map<String, dynamic>>[
+      {'line_id': 'L1', 'ho_ten': 'An'},
+      {'line_id': 'L2', 'ho_ten': 'Bình'},
+    ];
+    const field = DynamicFormField(code: 'nlh', label: 'Người liên hệ', type: DynamicFormFieldType.repeatGroup);
+    late BuildContext ctx;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StatefulBuilder(builder: (context, setState) {
+            ctx = context;
+            return RepeatGroupFieldWidget(field: field, spec: spec, value: rows, onChanged: (v) => setState(() => rows = v));
+          }),
+        ),
+      ),
+    ));
+    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Đã lưu nháp'), duration: Duration(seconds: 2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xoá').first);
+    await tester.pump();
+    await tester.tap(find.text('Xoá').first);
+    await tester.pump();
+    expect(rows, isEmpty);
+    // «Đã lưu nháp» hết hạn ⇒ thanh lượt 1 hiện rồi tự đóng ⇒ thanh lượt 2 hiện.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã xoá 2 Người liên hệ'), findsOneWidget);
+    await tester.tap(find.text('Hoàn tác'));
+    await tester.pumpAndSettle();
+    expect(rows.map((r) => r['line_id']), ['L1', 'L2']);
+  });
+
   /// Schema THẬT lấy từ API app_test 19/11/2026 (TEST001): `GET /crm/customer-form/schema` + `GET /dms/forms/available`.
   final server = jsonDecode(File('test/core/repeat_group_server_fixture.json').readAsStringSync()) as Map<String, dynamic>;
 

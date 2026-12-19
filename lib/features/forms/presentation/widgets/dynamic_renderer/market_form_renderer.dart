@@ -106,6 +106,10 @@ class MarketFormRenderer extends StatefulWidget {
   /// điểm ngoài danh sách tuyến hôm nay vẫn hiện tên thay «Điểm bán #id».
   final Map<String, dynamic> answerLabels;
 
+  /// Bản gốc «Ghi vào» (giá trị điền sẵn từ điểm bán lúc MỞ phiếu, kể cả khi mở lại từ nháp — #27324): khối nhóm có dòng ở đây mà người
+  /// dùng xoá hết thẻ ⇒ gửi `[]` để máy chủ gỡ.
+  final Map<String, dynamic> targetBase;
+
   const MarketFormRenderer({
     super.key,
     required this.blocks,
@@ -125,6 +129,7 @@ class MarketFormRenderer extends StatefulWidget {
     this.onSuggestionSelected,
     this.readOnly = false,
     this.answerLabels = const {},
+    this.targetBase = const {},
   });
 
   @override
@@ -816,7 +821,10 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         final err = spec.validate(gon, label: label, isRequired: _req(block));
         if (err != null) newErrors[code] = err;
         // Ô SĐT của dòng gửi số ĐÃ chuẩn hoá (chỉ chữ số) như ô SĐT đơn.
-        nhomGon[code] = gon.isEmpty ? null : spec.normalizePhones(gon);
+        // Nhóm rỗng mà bản gốc điền sẵn có dòng (#27324) ⇒ gửi `[]` (người dùng xoá hết thẻ); không thì không gửi khoá.
+        nhomGon[code] = gon.isEmpty
+            ? (RepeatGroupSpec.rowsOf(widget.targetBase[code]).isNotEmpty ? <Map<String, dynamic>>[] : null)
+            : spec.normalizePhones(gon);
         continue;
       }
 
@@ -1039,6 +1047,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
       presentationCodes: _presentationCodes,
       allowedCodes: visibleCodes,
       imageCodes: imageCodes,
+      keepEmptyLists: {for (final e in nhomGon.entries) if (e.value is List && (e.value as List).isEmpty) e.key},
     );
   }
 
