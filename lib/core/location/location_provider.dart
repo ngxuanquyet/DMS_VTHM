@@ -44,6 +44,19 @@ class LocationState {
   }
 }
 
+/// Máy có quyền vị trí nhưng chỉ cấp vị trí GẦN ĐÚNG (Android 12+ / iOS 14+ tắt «Vị trí chính xác»). Lỗi / web ⇒ `false`.
+Future<bool> isLocationAccuracyReduced() async => await locationAccuracyReducedOrNull() ?? false;
+
+/// Như [isLocationAccuracyReduced] nhưng lỗi đọc ⇒ `null` (không coi lỗi là «chính xác»).
+Future<bool?> locationAccuracyReducedOrNull() async {
+  if (kIsWeb) return false;
+  try {
+    return await Geolocator.getLocationAccuracy() == LocationAccuracyStatus.reduced;
+  } catch (_) {
+    return null;
+  }
+}
+
 final locationProvider =
     StateNotifierProvider<LocationNotifier, LocationState>((ref) {
   return LocationNotifier(ref);
@@ -226,6 +239,14 @@ class LocationNotifier extends StateNotifier<LocationState>
       final hasPerm = permission == LocationPermission.whileInUse ||
           permission == LocationPermission.always;
 
+      // Đã có quyền mà hộp thoại «chưa cấp quyền» cũ còn treo (cấp quyền trong Cài đặt rồi quay lại) ⇒ đóng.
+      if (hasPerm &&
+          (LocationPermissionDialog.currentDialogType == LocationDialogType.permissionDenied ||
+              LocationPermissionDialog.currentDialogType == LocationDialogType.permissionDeniedForever)) {
+        LocationPermissionDialog.dismiss();
+        state = state.copyWith(isDialogVisible: false);
+      }
+
       if (isServiceEnabled) {
         if (LocationPermissionDialog.currentDialogType ==
             LocationDialogType.serviceDisabled) {
@@ -262,6 +283,80 @@ class LocationNotifier extends StateNotifier<LocationState>
     } catch (_) {
       return true;
     }
+  }
+
+  /// Ngày (yyyy-mm-dd) đã nhắc «Vị trí chính xác» chủ động ([checkPreciseAccuracy]) — tiến trình app sống nhiều ngày, nhắc lại mỗi ngày.
+  String? _preciseNaggedDay;
+
+  /// Lần kiểm trước máy đang cấp vị trí gần đúng — `null` = chưa kiểm.
+  bool? _lastReduced;
+
+  /// Đồng hồ cho «mỗi ngày» của [checkPreciseAccuracy] — test thay được.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// Hộp thoại «Chưa bật vị trí chính xác» đang hiện là do [checkPreciseAccuracy] mở (chỉ tự đóng hộp thoại của mình — hộp thoại của
+  /// `LocationService.warnIfReducedAccuracy` lúc check-in đang được chờ, đóng hộ là bỏ lượt check-in im lặng).
+  bool _ownPreciseDialog = false;
+
+  /// Kiểm CHỦ ĐỘNG «Vị trí chính xác» (#27336) — CHỈ màn chính gọi (lúc vào, khi app quay lại từ nền; sau đồng ý điều khoản): GPS bật + có
+  /// quyền (đọc MỚI, không tin state mặc định) mà máy chỉ cấp vị trí GẦN ĐÚNG (Android 12+ / iOS 14+ tắt «Vị trí chính xác» — toạ độ lệch
+  /// 1–3 km: check-in «cách xa», toạ độ điểm bán mới / chấm công / hành trình sai) ⇒ hộp thoại dẫn tới Cài đặt. Nhắc MỘT lần mỗi NGÀY
+  /// (quay lại từ máy ảnh / chọn ảnh cũng là «resume» — không đè biểu mẫu MỖI tấm ảnh; lượt đầu ngày vẫn có thể hiện đè biểu mẫu MỘT lần),
+  /// trừ khi vừa đổi từ chính xác sang gần đúng. Đã bật
+  /// lại ⇒ tự đóng hộp thoại của mình. Lúc check-in bị báo «cách xa» vẫn nhắc như cũ (`LocationService.warnIfReducedAccuracy`).
+  Future<void> checkPreciseAccuracy() async {
+    if (kIsWeb) return;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.whileInUse && perm != LocationPermission.always) return;
+    } catch (_) {
+      return;
+    }
+    final reduced = await locationAccuracyReducedOrNull();
+    if (reduced == null) return; // lỗi đọc — không đổi gì (không đóng hộp thoại, không tính là đã bật lại)
+    final vuaTat = _lastReduced == false && reduced;
+    if (!reduced) {
+      _lastReduced = false;
+      if (_ownPreciseDialog && LocationPermissionDialog.currentDialogType == LocationDialogType.reducedAccuracy) {
+        LocationPermissionDialog.dismiss();
+        state = state.copyWith(isDialogVisible: false);
+      }
+      _ownPreciseDialog = false;
+      return;
+    }
+    final now = clock();
+    final homNay = '${now.year}-${now.month}-${now.day}';
+    if (_preciseNaggedDay == homNay && !vuaTat) {
+      _lastReduced = true;
+      return;
+    }
+    // Hộp thoại «vị trí chính xác» (của check-in) ĐANG hiện ⇒ coi như đã nhắc hôm nay.
+    if (LocationPermissionDialog.isShowing && LocationPermissionDialog.currentDialogType == LocationDialogType.reducedAccuracy) {
+      _lastReduced = true;
+      _preciseNaggedDay = homNay;
+      return;
+    }
+    final context = rootNavigatorKey.currentContext;
+    // Hộp thoại vị trí khác (GPS tắt / thiếu quyền) đang hiện thì nó quan trọng hơn — lượt sau mới nhắc. KHÔNG ghi [_lastReduced] ở đây:
+    // lần «vừa tắt» chưa nhắc được phải còn nguyên cho lượt sau (giới hạn: bật GPS từ thanh cài đặt nhanh không rời app thì lượt nhắc dời tới
+    // lần quay lại app sau — không gọi từ `checkLocationStatus` vì nó chạy cả ngoài màn chính, vd màn đăng nhập).
+    if (context == null || !context.mounted || LocationPermissionDialog.isShowing) return;
+    _lastReduced = true;
+    _preciseNaggedDay = homNay;
+    _ownPreciseDialog = true;
+    state = state.copyWith(isDialogVisible: true);
+    unawaited(LocationPermissionDialog.show(
+      context,
+      type: LocationDialogType.reducedAccuracy,
+      strings: ref.read(stringsProvider),
+      onPrimaryAction: () => Geolocator.openAppSettings(),
+      onDismiss: () {
+        _ownPreciseDialog = false;
+        state = state.copyWith(isDialogVisible: false);
+      },
+    ));
   }
 
   /// Request permission or prompt dialog to open settings

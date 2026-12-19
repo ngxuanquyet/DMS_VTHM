@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/localization/language_provider.dart';
+import '../../../../core/location/location_provider.dart';
 import '../../../../core/network/connectivity_provider.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
@@ -99,6 +100,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     if (state == AppLifecycleState.resumed) {
       if (_consentPending) return;
       _refreshAttendanceOnResume();
+      // Quay lại app: kiểm «Vị trí chính xác» (#27336) — tự đóng hộp thoại khi vừa bật lại trong Cài đặt; nhắc lại chỉ khi vừa tắt.
+      unawaited(ref.read(locationProvider.notifier).checkPreciseAccuracy());
       // Quay lại app: làm mới ngầm danh mục khách ERP nếu lần tải gần nhất đã quá 10 phút (#24327).
       ref.read(erpCatalogServiceProvider).refreshInBackground(
             online: ref.read(connectivityProvider).isOnline,
@@ -113,6 +116,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     _servicesStarted = true;
     _checkAndAutoSync();
     ref.read(employeeTrackingProvider.notifier).startService();
+    // Vào màn chính (đã đồng ý điều khoản): kiểm chủ động «Vị trí chính xác» (#27336) — lúc mở app lượt kiểm GPS đầu không hiện hộp thoại.
+    unawaited(ref.read(locationProvider.notifier).checkPreciseAccuracy());
   }
 
   void _tryShowPunchReminder() {
