@@ -31,6 +31,13 @@ class LocationPermissionDialog extends StatelessWidget {
   static BuildContext? _activeDialogContext;
   static Object? _activeToken;
 
+  /// Route của hộp thoại đang hiện — [dismiss] gỡ ĐÚNG route này (#27337: `pop()` gỡ route trên cùng, có màn đè lên thì
+  /// đóng nhầm màn đó).
+  static Route<dynamic>? _activeRoute;
+
+  /// `onDismiss` của lượt đang hiện — gọi tay khi [dismiss] gỡ route nằm dưới (removeRoute không chạy PopScope).
+  static VoidCallback? _activeOnDismiss;
+
   static Future<void> show(
     BuildContext context, {
     required LocationDialogType type,
@@ -58,7 +65,12 @@ class LocationPermissionDialog extends StatelessWidget {
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (ctx) {
-        _activeDialogContext = ctx;
+        // builder chạy lại cả lúc hộp thoại CŨ đang đóng (bị thay bằng loại khác) ⇒ chỉ ghi khi lượt này còn hiện hành.
+        if (identical(_activeToken, token)) {
+          _activeDialogContext = ctx;
+          _activeRoute = ModalRoute.of(ctx);
+          _activeOnDismiss = onDismiss;
+        }
         return PopScope(
           onPopInvokedWithResult: (didPop, result) {
             if (didPop) {
@@ -66,6 +78,8 @@ class LocationPermissionDialog extends StatelessWidget {
                 isShowing = false;
                 currentDialogType = null;
                 _activeDialogContext = null;
+                _activeRoute = null;
+                _activeOnDismiss = null;
               }
               onDismiss?.call();
             }
@@ -88,19 +102,33 @@ class LocationPermissionDialog extends StatelessWidget {
       isShowing = false;
       currentDialogType = null;
       _activeDialogContext = null;
+      _activeRoute = null;
+      _activeOnDismiss = null;
     });
   }
 
   static void dismiss() {
     if (isShowing) {
-      if (_activeDialogContext != null && _activeDialogContext!.mounted) {
+      final dialogContext = _activeDialogContext;
+      final route = _activeRoute;
+      final onDismiss = _activeOnDismiss;
+      if (dialogContext != null && dialogContext.mounted) {
         try {
-          Navigator.of(_activeDialogContext!).pop();
+          final navigator = Navigator.of(dialogContext);
+          if (route == null || route.isCurrent) {
+            navigator.pop(); // PopScope gọi onDismiss
+          } else if (route.isActive) {
+            // Có màn đè lên hộp thoại ⇒ gỡ đúng route hộp thoại, màn trên giữ nguyên (#27337).
+            navigator.removeRoute(route);
+            onDismiss?.call();
+          }
         } catch (_) {}
       }
       isShowing = false;
       currentDialogType = null;
       _activeDialogContext = null;
+      _activeRoute = null;
+      _activeOnDismiss = null;
     }
   }
 
