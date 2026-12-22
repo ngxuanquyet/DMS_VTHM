@@ -209,6 +209,18 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           label: Text(strings.toggleLabel(t)),
           onDeleted: () => notifier.apply(filter.withToggle(t, false)),
         ),
+      if (filter.setMode != null)
+        InputChip(
+          visualDensity: VisualDensity.compact,
+          label: Text(strings.setModeLabel(filter.setMode!)),
+          onDeleted: () => notifier.apply(filter.withSetMode(null)),
+        ),
+      if (filter.setOf.isNotEmpty)
+        InputChip(
+          visualDensity: VisualDensity.compact,
+          label: Text(strings.productSetOfChip(filter.setOf)),
+          onDeleted: () => notifier.apply(filter.withSetOf('')),
+        ),
       for (final f in ProductFacet.values)
         for (final v in filter.valuesOf(f))
           InputChip(

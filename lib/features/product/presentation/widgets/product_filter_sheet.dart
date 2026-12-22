@@ -38,6 +38,13 @@ class _ProductFilterSheet extends ConsumerStatefulWidget {
 
 class _ProductFilterSheetState extends ConsumerState<_ProductFilterSheet> {
   late ProductFilter _draft = widget.initial;
+  late final TextEditingController _setOfController = TextEditingController(text: widget.initial.setOf);
+
+  @override
+  void dispose() {
+    _setOfController.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickMany(ProductFacet facet, List<ProductFilterChoice> choices, AppStrings strings) async {
     final picked = await showModalBottomSheet<List<String>>(
@@ -63,111 +70,165 @@ class _ProductFilterSheetState extends ConsumerState<_ProductFilterSheet> {
     final options = ref.watch(productFilterOptionsProvider);
     final onSurface = isDark ? AppColors.darkOnSurface : AppColors.onSurface;
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      // Material (không phải Container có màu nền): SwitchListTile / CheckboxListTile vẽ hiệu ứng chạm lên Material gần nhất.
-      builder: (ctx, scroll) => Material(
-        color: isDark ? AppColors.darkSurface : AppColors.surfaceContainerLowest,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.4), borderRadius: AppRadius.roundedFull),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(strings.productFilterTitle,
-                        style: AppTypography.titleMedium(color: onSurface).copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    tooltip: strings.close,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
+    // Chừa chỗ bàn phím (ô mã mẫu cùng bộ) — không thì bàn phím che ô gõ và nút «Áp dụng».
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.85,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        // Material (không phải Container có màu nền): SwitchListTile / CheckboxListTile vẽ hiệu ứng chạm lên Material gần nhất.
+        builder: (ctx, scroll) => Material(
+          color: isDark ? AppColors.darkSurface : AppColors.surfaceContainerLowest,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.4), borderRadius: AppRadius.roundedFull),
               ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: options.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, __) => Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(strings.productFilterTitle,
+                          style: AppTypography.titleMedium(color: onSurface).copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: strings.close,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: options.when(
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (_, __) => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(strings.productLoadErrorTitle),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () => ref.invalidate(productFilterOptionsProvider),
+                          child: Text(strings.retry),
+                        ),
+                      ],
+                    ),
+                  ),
+                  data: (opts) => ListView(
+                    controller: scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     children: [
-                      Text(strings.productLoadErrorTitle),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () => ref.invalidate(productFilterOptionsProvider),
-                        child: Text(strings.retry),
+                      for (final t in ProductToggle.values)
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          activeTrackColor: const Color(0xFF10B981),
+                          title: Text(strings.toggleLabel(t), style: AppTypography.bodyMedium(color: onSurface)),
+                          value: _draft.toggles.contains(t),
+                          onChanged: (v) => setState(() => _draft = _draft.withToggle(t, v)),
+                        ),
+                      const Divider(),
+                      _setBlock(strings, isDark),
+                      for (final f in ProductFacet.values) _facetBlock(f, opts.of(f.optionKey), strings, isDark),
+                    ],
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _draft.activeCount == 0 ? null : () {
+                                  _setOfController.clear();
+                                  setState(() => _draft = _draft.clearCriteria());
+                                },
+                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                          child: Text(strings.productClearAll),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.of(context).pop(_draft),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(46),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
+                          ),
+                          child: Text(strings.productApply(_draft.activeCount),
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                data: (opts) => ListView(
-                  controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  children: [
-                    for (final t in ProductToggle.values)
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        activeTrackColor: const Color(0xFF10B981),
-                        title: Text(strings.toggleLabel(t), style: AppTypography.bodyMedium(color: onSurface)),
-                        value: _draft.toggles.contains(t),
-                        onChanged: (v) => setState(() => _draft = _draft.withToggle(t, v)),
-                      ),
-                    const Divider(),
-                    for (final f in ProductFacet.values) _facetBlock(f, opts.of(f.optionKey), strings, isDark),
-                  ],
-                ),
               ),
-            ),
-            const Divider(height: 1),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _draft.activeCount == 0 ? null : () => setState(() => _draft = _draft.clearCriteria()),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-                        child: Text(strings.productClearAll),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.of(context).pop(_draft),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
-                        ),
-                        child: Text(strings.productApply(_draft.activeCount),
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  /// Ghép theo bộ (#27483): Có bộ ghép / Mẫu lẻ (chọn một, chạm lại để bỏ) + ô gõ mã mẫu tìm cả bộ.
+  Widget _setBlock(AppStrings strings, bool isDark) {
+    final onSurface = isDark ? AppColors.darkOnSurface : AppColors.onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(strings.productSetMode,
+              style: AppTypography.labelLarge(color: onSurface).copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final m in ProductSetMode.values)
+                FilterChip(
+                  label: Text(strings.setModeLabel(m)),
+                  selected: _draft.setMode == m,
+                  selectedColor: const Color(0xFF10B981).withValues(alpha: 0.18),
+                  checkmarkColor: const Color(0xFF10B981),
+                  onSelected: (on) => setState(() => _draft = _draft.withSetMode(on ? m : null)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _setOfController,
+            maxLength: 64,
+            autocorrect: false,
+            textInputAction: TextInputAction.done,
+            style: AppTypography.bodyMedium(color: onSurface),
+            onChanged: (v) => setState(() => _draft = _draft.withSetOf(v)),
+            decoration: InputDecoration(
+              isDense: true,
+              counterText: '',
+              hintText: strings.productSetOf,
+              prefixIcon: const Icon(Icons.dashboard_customize_outlined, size: 20),
+              border: OutlineInputBorder(borderRadius: AppRadius.roundedMd),
+            ),
+          ),
+        ],
       ),
     );
   }

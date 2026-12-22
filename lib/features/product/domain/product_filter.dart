@@ -1,4 +1,4 @@
-/// Bộ lọc danh sách sản phẩm (#26951) — 10 ô chọn nhiều + 5 công tắc + từ khoá. Bất biến; dựng query theo hợp đồng
+/// Bộ lọc danh sách sản phẩm (#26951) — 10 ô chọn nhiều + 5 công tắc + ghép theo bộ (#27483) + từ khoá. Bất biến; dựng query theo hợp đồng
 /// `GET /dms/products` (mảng gửi `key[]=A&key[]=B`).
 library;
 
@@ -35,22 +35,37 @@ enum ProductToggle {
   const ProductToggle(this.queryKey);
 }
 
+/// Ghép theo bộ (Bravo GroupCode, #27483) — cùng nghĩa ô «Ghép theo bộ» site sales: có bộ ghép / mẫu lẻ. [name] gửi lên API.
+enum ProductSetMode { has, single }
+
 class ProductFilter {
   final String q;
   final Map<ProductFacet, List<String>> facets;
   final Set<ProductToggle> toggles;
 
-  const ProductFilter({this.q = '', this.facets = const {}, this.toggles = const {}});
+  /// null = không lọc theo bộ.
+  final ProductSetMode? setMode;
+
+  /// Mã mẫu cần tìm bộ: ra mẫu đó + mọi mẫu chung bộ. Luôn đã bỏ khoảng trắng hai đầu; rỗng = không lọc.
+  final String setOf;
+
+  const ProductFilter({this.q = '', this.facets = const {}, this.toggles = const {}, this.setMode, this.setOf = ''});
 
   static const empty = ProductFilter();
 
   List<String> valuesOf(ProductFacet f) => facets[f] ?? const [];
 
-  /// Số tiêu chí đang bật (mỗi giá trị đã chọn + mỗi công tắc) — số trên nút «Lọc», khớp số chip. Không tính từ khoá.
-  int get activeCount => facets.values.fold<int>(0, (s, v) => s + v.length) + toggles.length;
+  /// Số tiêu chí đang bật (mỗi giá trị đã chọn + mỗi công tắc + hai ô ghép bộ) — số trên nút «Lọc», khớp số chip. Không tính từ khoá.
+  int get activeCount => facets.values.fold<int>(0, (s, v) => s + v.length) + toggles.length + (setMode == null ? 0 : 1) + (setOf.isEmpty ? 0 : 1);
 
   ProductFilter copyWith({String? q, Map<ProductFacet, List<String>>? facets, Set<ProductToggle>? toggles}) =>
-      ProductFilter(q: q ?? this.q, facets: facets ?? this.facets, toggles: toggles ?? this.toggles);
+      ProductFilter(q: q ?? this.q, facets: facets ?? this.facets, toggles: toggles ?? this.toggles, setMode: setMode, setOf: setOf);
+
+  ProductFilter withSetMode(ProductSetMode? mode) =>
+      ProductFilter(q: q, facets: facets, toggles: toggles, setMode: mode, setOf: setOf);
+
+  ProductFilter withSetOf(String code) =>
+      ProductFilter(q: q, facets: facets, toggles: toggles, setMode: setMode, setOf: code.trim());
 
   ProductFilter withFacet(ProductFacet f, List<String> values) {
     final next = Map<ProductFacet, List<String>>.from(facets);
@@ -86,6 +101,8 @@ class ProductFilter {
     for (final t in ProductToggle.values) {
       if (toggles.contains(t)) query[t.queryKey] = 1;
     }
+    if (setMode != null) query['set_mode'] = setMode!.name;
+    if (setOf.isNotEmpty) query['set_of'] = setOf;
     query['page'] = page;
     query['per-page'] = perPage;
     return query;
@@ -95,6 +112,8 @@ class ProductFilter {
   Map<String, dynamic> toJson() => {
         'facets': {for (final e in facets.entries) e.key.name: e.value},
         'toggles': toggles.map((t) => t.name).toList(),
+        if (setMode != null) 'set_mode': setMode!.name,
+        if (setOf.isNotEmpty) 'set_of': setOf,
       };
 
   /// Đọc bản lưu; giá trị lạ (bản cũ / hỏng) bỏ qua.
@@ -113,6 +132,12 @@ class ProductFilter {
         for (final t in ProductToggle.values)
           if (rawToggles.contains(t.name)) t,
     };
-    return ProductFilter(facets: facets, toggles: toggles);
+    final rawSetOf = j['set_of'];
+    return ProductFilter(
+      facets: facets,
+      toggles: toggles,
+      setMode: ProductSetMode.values.where((m) => m.name == j['set_mode']).firstOrNull,
+      setOf: rawSetOf is String ? rawSetOf.trim() : '',
+    );
   }
 }

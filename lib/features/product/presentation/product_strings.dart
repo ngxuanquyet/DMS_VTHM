@@ -55,6 +55,15 @@ extension ProductStrings on AppStrings {
         ProductToggle.isPlating => _t('Mạ', 'Plated'),
       };
 
+  // Ghép theo bộ — cùng chữ với bộ lọc site sales (#27470)
+  String get productSetMode => _t('Ghép theo bộ', 'Matching set');
+  String setModeLabel(ProductSetMode m) => switch (m) {
+        ProductSetMode.has => _t('Có bộ ghép', 'In a set'),
+        ProductSetMode.single => _t('Mẫu lẻ', 'Standalone'),
+      };
+  String get productSetOf => _t('Cùng bộ với mã mẫu…', 'Same set as design code…');
+  String productSetOfChip(String code) => _t('Cùng bộ: $code', 'Same set: $code');
+
   // Chi tiết
   String get productDetailTitle => _t('Chi tiết mẫu', 'Product detail');
   String get productNotFound => _t('Không tìm thấy sản phẩm', 'Product not found');

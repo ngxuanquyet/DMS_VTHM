@@ -23,6 +23,7 @@ import 'package:vthm_dms/features/product/presentation/screens/products_screen.d
 import 'package:vthm_dms/features/product/presentation/widgets/product_card.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_common.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_detail_tabs.dart';
+import 'package:vthm_dms/features/product/presentation/widgets/product_filter_sheet.dart';
 import 'package:vthm_dms/features/product/presentation/widgets/product_share_button.dart';
 
 import '../helpers/fake_inter_fonts.dart';
@@ -257,6 +258,74 @@ void main() {
       final cleared = f.clearCriteria();
       expect(cleared.q, 'abc');
       expect(cleared.activeCount, 0);
+    });
+  });
+
+  group('Ghép theo bộ (#27483)', () {
+    test('query set_mode / set_of; đếm tiêu chí; xoá hết bỏ cả hai; đổi lọc khác không làm mất', () {
+      final f = ProductFilter.empty
+          .withSetMode(ProductSetMode.has)
+          .withSetOf(' 93202 ')
+          .withToggle(ProductToggle.selling, true)
+          .withFacet(ProductFacet.color, ['Xám'])
+          .copyWith(q: 'a');
+      final q = f.toQuery();
+      expect(q['set_mode'], 'has');
+      expect(q['set_of'], '93202');
+      expect(f.activeCount, 4);
+      expect(f.withSetMode(ProductSetMode.single).toQuery()['set_mode'], 'single');
+      final bo = f.withSetMode(null).withSetOf('  ').toQuery();
+      expect(bo.containsKey('set_mode'), isFalse);
+      expect(bo.containsKey('set_of'), isFalse);
+      expect(f.clearCriteria().activeCount, 0);
+    });
+
+    test('lưu / đọc lại; giá trị lạ và bản lưu cũ ⇒ không lọc', () {
+      final f = ProductFilter.empty.withSetMode(ProductSetMode.single).withSetOf('93202');
+      final back = ProductFilter.fromJson(f.toJson());
+      expect(back.setMode, ProductSetMode.single);
+      expect(back.setOf, '93202');
+      for (final j in [<String, dynamic>{}, {'set_mode': 'x', 'set_of': 5}]) {
+        final la = ProductFilter.fromJson(j);
+        expect(la.setMode, isNull);
+        expect(la.setOf, '');
+      }
+    });
+
+    testWidgets('tấm lọc: chọn Có bộ ghép + gõ mã ⇒ Áp dụng trả đúng; Xoá hết xoá cả ô gõ; bàn phím mở không tràn', (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 780 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      ProductFilter? kq;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [productFilterOptionsProvider.overrideWith((ref) async => ProductFilterOptions.fromJson(const {}))],
+        child: MaterialApp(
+          home: Builder(
+            builder: (c) => TextButton(
+              onPressed: () async => kq = await showProductFilterSheet(c, ProductFilter.empty.withSetOf('111')),
+              child: const Text('mở'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('mở'));
+      await tester.pumpAndSettle();
+      expect(find.text('111'), findsOneWidget);
+      await tester.tap(find.text('Xoá hết'));
+      await tester.pumpAndSettle();
+      expect(find.text('111'), findsNothing);
+      await tester.tap(find.text('Mẫu lẻ'));
+      await tester.pump();
+      await tester.tap(find.text('Có bộ ghép'));
+      await tester.enterText(find.byType(TextField), '93202');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getBottomLeft(find.text('Áp dụng (2)')).dy, lessThan(480));
+      await tester.tap(find.text('Áp dụng (2)'));
+      await tester.pumpAndSettle();
+      expect(kq!.setMode, ProductSetMode.has);
+      expect(kq!.setOf, '93202');
     });
   });
 
