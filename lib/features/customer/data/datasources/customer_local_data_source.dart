@@ -1069,7 +1069,9 @@ class CustomerLocalDataSource {
       if (oldPayload['erp_link_changes'] is List && changes['erp_link_changes'] is List) {
         final theoMa = <String, dynamic>{};
         for (final e in [...oldPayload['erp_link_changes'] as List, ...changes['erp_link_changes'] as List]) {
-          if (e is Map && e['code'] != null) theoMa[e['code'].toString()] = e;
+          // `code` = mã ERP, chỉ còn ở lệnh xếp từ bản ≤ 21; đọc mỗi khoá đó thì mọi mục mã khách One bị rơi lúc gộp (#27304).
+          final ma = e is Map ? e['sales_customer_code'] ?? e['code'] : null;
+          if (ma != null) theoMa[ma.toString()] = e;
         }
         merged['erp_link_changes'] = theoMa.values.toList();
       }

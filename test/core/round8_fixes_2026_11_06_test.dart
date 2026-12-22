@@ -225,6 +225,27 @@ void main() {
       expect(jsonDecode(rows.firstWhere((r) => r.payload.contains('phone')).payload)['name'], 'B');
     });
 
+    test('#27304: hai lần sửa nối khách lúc mất mạng gộp theo mã khách One — không rơi mục nào, cùng khách thì lần sau thắng', () async {
+      final local = CustomerLocalDataSource(db);
+      final t0 = DateTime.now().millisecondsSinceEpoch;
+      Future<void> noi(List<Map<String, dynamic>> c, int t) => local.enqueueCustomerUpdate(
+          serverId: 77, clientUuid: 'server_77', changes: {'erp_link_changes': c}, nowMs: t);
+      await noi([
+        {'action': 'add', 'sales_customer_code': 'KH000001'},
+        {'action': 'add', 'sales_customer_code': 'KH000002'},
+      ], t0);
+      await noi([
+        {'action': 'remove', 'sales_customer_code': 'KH000002'},
+      ], t0 + 1000);
+
+      final rows = await db.getAllPendingQueueEntries();
+      expect(rows, hasLength(1));
+      expect(jsonDecode(rows.single.payload)['erp_link_changes'], [
+        {'action': 'add', 'sales_customer_code': 'KH000001'},
+        {'action': 'remove', 'sales_customer_code': 'KH000002'},
+      ]);
+    });
+
     test('PATCH mang client_time + queued_seconds, không mang client_boot_id (form sửa từ chối khoá lạ)', () async {
       final bam = DateTime.now().subtract(const Duration(minutes: 30)).millisecondsSinceEpoch;
       await db.enqueue(SyncQueueEntriesCompanion.insert(
