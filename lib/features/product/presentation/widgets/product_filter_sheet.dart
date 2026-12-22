@@ -224,7 +224,7 @@ class _ProductFilterSheetState extends ConsumerState<_ProductFilterSheet> {
               isDense: true,
               counterText: '',
               hintText: strings.productSetOf,
-              prefixIcon: const Icon(Icons.dashboard_customize_outlined, size: 20),
+              prefixIcon: const Icon(Icons.grid_view_rounded, size: 20),
               border: OutlineInputBorder(borderRadius: AppRadius.roundedMd),
             ),
           ),
