@@ -12,7 +12,7 @@ import '../helpers/fake_erp_link_request_service.dart';
 
 /// Ô "Khách hàng ERP" trong form điểm bán (#24331, spec DIEM-BAN-KHACH-ERP §12).
 void main() {
-  test('#26264: mã khách One (KH + 6 số) gửi khoá sales_customer_code; mã ERP (nháp / danh mục cũ) vẫn gửi code', () {
+  test('#26264: mã khách One (KH + 6 số) gửi khoá sales_customer_code; mã ERP còn ở nháp cũ cũng đi khoá đó để máy chủ báo mã lạ (#27304)', () {
     final v = ErpLinksValue(
       customerId: 7,
       add: [
@@ -23,7 +23,7 @@ void main() {
     );
     expect(v.createLinks(), [
       {'sales_customer_code': 'KH000450', 'match_reason': 'manual'},
-      {'code': '01220001', 'match_reason': 'phone'},
+      {'sales_customer_code': '01220001', 'match_reason': 'phone'},
     ]);
     expect(v.editChanges().last, {'sales_customer_code': 'KH004748', 'action': 'remove'});
   });
@@ -58,13 +58,13 @@ void main() {
     final lai = ErpLinksValue.fromJson(v.toJson());
     expect(lai.customerId, 7);
     expect(lai.editChanges(), [
-      {'action': 'add', 'code': 'K2', 'match_reason': 'manual'},
-      {'action': 'add', 'code': 'K4', 'match_reason': 'phone'},
-      {'code': 'K3', 'action': 'remove'},
+      {'action': 'add', 'sales_customer_code': 'K2', 'match_reason': 'manual'},
+      {'action': 'add', 'sales_customer_code': 'K4', 'match_reason': 'phone'},
+      {'sales_customer_code': 'K3', 'action': 'remove'},
     ]);
     expect(lai.createLinks(), [
-      {'code': 'K2', 'match_reason': 'manual'},
-      {'code': 'K4', 'match_reason': 'phone'},
+      {'sales_customer_code': 'K2', 'match_reason': 'manual'},
+      {'sales_customer_code': 'K4', 'match_reason': 'phone'},
     ]);
     expect(const ErpLinksValue().satisfiesRequired, isFalse);
     expect(const ErpLinksValue(unknown: true).satisfiesRequired, isTrue);
@@ -86,8 +86,8 @@ void main() {
       'remove': ['K3'],
     });
     expect(cu.editChanges(), [
-      {'action': 'add', 'code': 'K2', 'match_reason': 'phone'},
-      {'code': 'K3', 'action': 'remove'},
+      {'action': 'add', 'sales_customer_code': 'K2', 'match_reason': 'phone'},
+      {'sales_customer_code': 'K3', 'action': 'remove'},
     ]);
     expect(cu.toJson().containsKey('change_role'), isFalse);
   });
@@ -137,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(giaTri?.remove, {'K1'});
     expect(giaTri?.editChanges(), [
-      {'code': 'K1', 'action': 'remove'},
+      {'sales_customer_code': 'K1', 'action': 'remove'},
     ]);
   });
 

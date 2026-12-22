@@ -20,8 +20,8 @@ void main() {
       'erp_link_unknown': false,
     }, clientUuid: '11111111-1111-4111-8111-111111111111');
     expect(p['erp_links'], [
-      {'code': '01200001', 'match_reason': 'manual'},
-      {'code': '01200009', 'match_reason': 'phone'},
+      {'sales_customer_code': '01200001', 'match_reason': 'manual'},
+      {'sales_customer_code': '01200009', 'match_reason': 'phone'},
     ]);
     expect(p['erp_link_unknown'], false);
     expect((p['data'] as Map?)?.containsKey('erp_links') ?? false, isFalse);
@@ -48,7 +48,7 @@ void main() {
     });
     expect(p['erp_links'], [
       {'sales_customer_code': 'KH000123', 'match_reason': 'manual'},
-      {'code': '01200001'},
+      {'sales_customer_code': '01200001'},
     ]);
   });
 

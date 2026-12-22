@@ -304,7 +304,8 @@ class CustomerPayloadHelper {
     // bước nối (khoá có mặt) — server chỉ bắt buộc khi thấy khoá `erp_links`.
     if (sourceData.containsKey('erp_links')) {
       final raw = sourceData['erp_links'];
-      // Mục nối theo khách One mang `sales_customer_code` (mã KH…, #26264 — `ErpLinkPick.toPayload`), mục mã ERP mang `code`.
+      // Mục nối theo khách One mang `sales_customer_code` (mã KH…, #26264 — `ErpLinkPick.toPayload`). Nháp đời cũ (≤ 21) chỉ có `code` (mã ERP):
+      // vẫn gửi để máy chủ báo rõ mã không tồn tại, không lặng lẽ bỏ mối nối NV đã chọn (#27304).
       // Lọc chỉ theo `code` từng làm rơi MỌI khách KH… ⇒ server nhận `erp_links: []` ⇒ 422 (build 21, 07/12/2026).
       payload['erp_links'] = raw is List
           ? raw.whereType<Map>().map((m) {
@@ -312,7 +313,7 @@ class CustomerPayloadHelper {
               final ma = m['code']?.toString().trim() ?? '';
               if (kh.isEmpty && ma.isEmpty) return null;
               return <String, dynamic>{
-                if (kh.isNotEmpty) 'sales_customer_code': kh else 'code': ma,
+                'sales_customer_code': kh.isNotEmpty ? kh : ma,
                 if (m['match_reason'] != null) 'match_reason': m['match_reason'].toString(),
               };
             }).whereType<Map<String, dynamic>>().toList()

@@ -44,12 +44,7 @@ class ErpLinkSuggestion {
       );
 }
 
-/// Khoá gửi lên cho một mã nối (#26264): mã khách One (`KH` + ≥6 số — dãy số tự tăng, không cắt) ⇒ `sales_customer_code`; còn lại (mã ERP —
-/// CHỈ còn ở nháp lưu máy đời cũ: từ bản 22 danh mục + gợi ý chỉ trả mã khách One, #26369) ⇒ `code`. Server còn nhận `code` tới khi
-/// `app_min_build` ≥ 22 rồi gỡ — sau đó nháp cũ mang mã ERP bị từ chối như mã lạ.
-Map<String, dynamic> erpLinkCodeKey(String code) => isSalesCustomerCode(code) ? {'sales_customer_code': code} : {'code': code};
-
-/// Mã khách hàng One (`KH` + ≥6 số — dãy số tự tăng, không cắt), khác mã khách ERP Bravo. MỘT nơi cho danh mục NPP lưu máy và khoá gửi lên.
+/// Mã khách hàng One (`KH` + ≥6 số — dãy số tự tăng, không cắt), khác mã khách ERP Bravo. Dùng khi đọc danh mục NPP lưu máy.
 bool isSalesCustomerCode(String code) => RegExp(r'^KH\d{6,}$').hasMatch(code);
 
 /// Loại đề xuất nối — khớp `ErpLinkRequestAction` phía server (#24331). Không còn "đổi vai": mối nối chỉ ghi điểm bán thuộc

@@ -88,7 +88,7 @@ class ErpLinksValue {
   /// `erp_link_changes` gửi kèm khi SỬA — mỗi mục một đề xuất.
   List<Map<String, dynamic>> editChanges() => [
         for (final p in add) {'action': ErpLinkAction.add, ...p.toPayload()},
-        for (final c in remove) {...erpLinkCodeKey(c), 'action': ErpLinkAction.remove},
+        for (final c in remove) {'sales_customer_code': c, 'action': ErpLinkAction.remove},
       ];
 }
 

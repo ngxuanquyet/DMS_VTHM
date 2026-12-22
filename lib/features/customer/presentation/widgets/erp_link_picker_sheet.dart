@@ -37,7 +37,7 @@ class ErpLinkPick {
       );
 
   /// Một mục của `erp_links` gửi kèm khi tạo điểm bán — không có vai (bỏ 05/11/2026).
-  Map<String, dynamic> toPayload() => {...erpLinkCodeKey(code), 'match_reason': matchReason};
+  Map<String, dynamic> toPayload() => {'sales_customer_code': code, 'match_reason': matchReason};
 }
 
 /// Kết quả khung chọn: các khách ERP đã chọn (có thể rỗng — NV bỏ hết khách đã chọn).
