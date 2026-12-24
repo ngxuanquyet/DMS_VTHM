@@ -3080,10 +3080,11 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
     final vResult = visitResult ?? state.visitResult;
     final effectiveRules = rules ?? await getEffectiveMobileRules();
 
-    if (state.visitId > 0) {
+    final visitId = state.visitId;
+    if (visitId > 0) {
       try {
         final req = await getVisitRequirementsUseCase(
-          state.visitId,
+          visitId,
           visitResult: vResult,
         );
         if (req.secondsRemaining > 0) {
@@ -3093,7 +3094,11 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         } else {
           _targetDoneTime = null;
         }
-        state = state.copyWith(requirements: await _withLocalPending(req, vResult));
+        // 🔴 Chờ xong MỚI đọc `state`: `state.copyWith(x: await …)` chụp state TRƯỚC khi chờ ⇒ phần vừa khôi phục / tải xong trong lúc
+        // chờ (phiếu đã nộp, ảnh, danh sách biểu mẫu) bị đè mất rồi lưu xuống máy (#27556, lượt 62623; #26831).
+        final merged = await _withLocalPending(req, vResult);
+        if (state.visitId != visitId) return; // đã đóng / sang lượt khác trong lúc chờ
+        state = state.copyWith(requirements: merged);
         return;
       } catch (e) {
         final rawMsg = e.toString().toLowerCase();

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show ApplyInterceptor, QueryExecutor, QueryInterceptor;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,9 +37,31 @@ class MockPathProviderPlatform extends Fake with MockPlatformInterfaceMixin impl
   Future<String?> getApplicationDocumentsPath() async => appDocsDir.path;
 }
 
+/// Hàng đợi trên máy đọc CHẬM (máy yếu vừa mở lại app): lần đọc phiếu chờ gửi đứng lại tới khi [release]; ảnh chờ gửi — bước
+/// đầu của phần khôi phục tiến độ — chỉ đọc xong sau khi lần đọc phiếu đã bắt đầu.
+class SlowQueueInterceptor extends QueryInterceptor {
+  final formReadStarted = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(QueryExecutor executor, String statement, List<Object?> args) async {
+    if (args.contains('form_submission')) {
+      if (!formReadStarted.isCompleted) formReadStarted.complete();
+      await release.future;
+    } else if (args.contains('visit_photo')) {
+      await formReadStarted.future;
+    }
+    return super.runSelect(executor, statement, args);
+  }
+}
+
 class FakeDioAdapter implements HttpClientAdapter {
   final List<Map<String, dynamic>> recordedRequests = [];
   bool failNetwork = false;
+
+  /// `/dms/forms/available`: danh sách trả về, và mốc phải chờ trước khi trả.
+  List<Map<String, dynamic>>? surveyForms;
+  Future<void>? surveyFormsAfter;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<List<int>>? requestStream, Future<void>? cancelFuture) async {
@@ -53,6 +77,15 @@ class FakeDioAdapter implements HttpClientAdapter {
       'path': options.path,
       'data': options.data,
     });
+
+    if (surveyForms != null && options.path.startsWith('/dms/forms/available')) {
+      await surveyFormsAfter;
+      return ResponseBody.fromString(
+        jsonEncode({'success': true, 'data': surveyForms}),
+        200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+    }
 
     if (options.path == '/dms/visits' && options.method == 'POST') {
       final now = DateTime.now();
@@ -400,6 +433,56 @@ void main() {
       vm2.unmarkSurveySubmitted(7); // trước khi phần khôi phục kịp gộp bản lưu
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(container.read(checkInViewModelProvider).submittedSurveyConfigIds, isEmpty);
+    });
+
+    test('2b4. #27556: TẮT HẲN app -> vào lại, đọc điều kiện check-out CHẬM hơn phần khôi phục -> không mất phiếu đã nộp, ảnh, biểu mẫu',
+        () async {
+      final checkInVm = container.read(checkInViewModelProvider.notifier);
+      checkInVm.initCheckinWithDealer(testDealer);
+      expect(await checkInVm.performCheckin(customerId: 101, lat: 10.7769, lng: 106.7009), isNull);
+      final img = File('${tempDir.path}/wm_a.jpg')..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xD9]);
+      expect((await checkInVm.uploadPhoto(img, photoType: 'display')).$1, isTrue);
+      checkInVm.markSurveySubmitted(7, 70);
+      final openVisit = container.read(checkInViewModelProvider).visitEntity;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      container.dispose();
+      await db.close();
+      final slow = SlowQueueInterceptor();
+      db = AppDatabase(NativeDatabase.memory().interceptWith(slow), 1);
+      fakeDioAdapter
+        ..surveyForms = [
+          {'config_id': 7, 'form_id': 70, 'name': 'Phiếu chăm sóc', 'kind': 'survey', 'is_required': true},
+        ]
+        ..surveyFormsAfter = slow.formReadStarted.future;
+      container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiClientProvider.overrideWithValue(apiClient),
+          connectivityProvider.overrideWith((ref) => fakeConnectivity),
+          visitRepositoryProvider.overrideWithValue(visitRepository),
+          mobileRulesProvider.overrideWith((ref) => FakeRulesNotifier(
+                apiClient,
+                const MobileRules(visit: VisitRules(requireGeofence: false, minDurationMinutes: 0)),
+              )),
+        ],
+      );
+      final vm2 = container.read(checkInViewModelProvider.notifier);
+      vm2.initCheckinWithDealer(testDealer.copyWith(status: DealerVisitStatus.inProgress, visit: openVisit));
+      await slow.formReadStarted.future;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // Khôi phục + tải biểu mẫu xong trong lúc điều kiện check-out còn đang đọc hàng đợi.
+      expect(container.read(checkInViewModelProvider).submittedSurveyConfigIds, {7});
+      expect(container.read(checkInViewModelProvider).surveyForms, hasLength(1));
+
+      slow.release.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final st = container.read(checkInViewModelProvider);
+      expect(st.submittedSurveyConfigIds, {7}, reason: 'mất dấu «đã nộp» ⇒ app mở lại màn điền, nộp lần hai bị 400');
+      expect(st.photos.map((p) => p.id), [501]);
+      expect(st.surveyForms.map((f) => f.configId), [7], reason: 'mất danh sách ⇒ bảng biểu mẫu trống (#26831)');
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString('visit_progress_v1')!) as Map;
+      expect(saved['submitted_config_ids'], [7], reason: 'bản lưu trên máy không được bị ghi đè rỗng');
     });
 
     test('2c. Ảnh tải lỗi mạng (vào hàng đợi) -> TẮT HẲN app -> vào lại từ danh sách tuyến: ảnh hàng đợi vẫn hiện', () async {
