@@ -75,6 +75,10 @@ class AppMapLocationCard extends ConsumerStatefulWidget {
   /// Callback khi lấy hoặc cập nhật thành công tọa độ & địa chỉ kèm độ chính xác & cờ mock (spec 15/10/2026)
   final void Function(double lat, double lng, String? address, double? accuracy, bool? isMock)? onCoordinatesDetailsChanged;
 
+  /// Màn chứa tự lấy vị trí khi bấm nút (luật riêng, vd không nhận vị trí cũ trong máy) rồi đưa toạ độ mới qua [lat] / [lng].
+  /// Có nó thì thẻ không tự gọi GPS; [onLocationChanged] chỉ còn báo địa chỉ vừa tra được.
+  final Future<void> Function()? onLocate;
+
   /// Callback khi xóa tọa độ
   final VoidCallback? onCleared;
 
@@ -98,6 +102,7 @@ class AppMapLocationCard extends ConsumerStatefulWidget {
     this.updateButtonText = 'CẬP NHẬT LẠI VỊ TRÍ HIỆN TẠI',
     this.onLocationChanged,
     this.onCoordinatesDetailsChanged,
+    this.onLocate,
     this.onCleared,
   });
 
@@ -171,6 +176,15 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
     if (widget.isReadOnly) return;
 
     setState(() => _isLocating = true);
+
+    if (widget.onLocate != null) {
+      try {
+        await widget.onLocate!();
+      } finally {
+        if (mounted) setState(() => _isLocating = false);
+      }
+      return;
+    }
 
     try {
       LocationPermission permission = await Geolocator.checkPermission();

@@ -30,7 +30,8 @@ class PositionDeclarationApiService {
       }
     }
 
-    return const [];
+    // Không trả danh sách rỗng: rỗng nghĩa là «One tắt hết lý do» và xoá bản lưu trong máy.
+    throw Exception('Phản hồi danh mục lý do không hợp lệ từ máy chủ');
   }
 
   /// Tải 1 tấm ảnh lên nhận token 32-hex (§3)

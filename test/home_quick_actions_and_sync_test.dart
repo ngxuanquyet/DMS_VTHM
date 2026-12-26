@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vthm_dms/features/home/presentation/widgets/home_quick_actions.dart';
 
 void main() {
@@ -63,12 +64,12 @@ void main() {
         final chamCongCard = find.ancestor(of: find.text('Chấm công'), matching: find.byType(InkWell));
         final baoCaoCard = find.ancestor(of: find.text('Báo cáo'), matching: find.byType(InkWell));
         final viengThamCard = find.ancestor(of: find.text('Viếng thăm'), matching: find.byType(InkWell));
-        final dongBoCard = find.ancestor(of: find.text('Đồng bộ'), matching: find.byType(InkWell));
+        final khaiBaoCard = find.ancestor(of: find.text('Khai báo vị trí'), matching: find.byType(InkWell));
 
         final chamCongOffset = tester.getTopLeft(chamCongCard);
         final baoCaoOffset = tester.getTopLeft(baoCaoCard);
         final viengThamOffset = tester.getTopLeft(viengThamCard);
-        final dongBoOffset = tester.getTopLeft(dongBoCard);
+        final khaiBaoOffset = tester.getTopLeft(khaiBaoCard);
 
         expect(baoCaoOffset.dy > chamCongOffset.dy, isTrue,
             reason: 'Báo cáo must be positioned vertically below Chấm công');
@@ -77,55 +78,29 @@ void main() {
         expect(viengThamOffset.dx > chamCongOffset.dx, isTrue,
             reason: 'Viếng thăm must be on the right column');
 
-        // 6. Verify "Đồng bộ" card layout
-        expect(find.text('Đồng bộ'), findsOneWidget);
-        expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
+        // 6. Verify "Khai báo vị trí" card layout
+        expect(find.text('Khai báo vị trí'), findsOneWidget);
+        expect(find.byIcon(Icons.location_on_rounded), findsOneWidget);
 
-        expect(dongBoOffset.dy > viengThamOffset.dy, isTrue,
-            reason: 'Đồng bộ must be positioned vertically below Viếng thăm');
-        expect((dongBoOffset.dx - viengThamOffset.dx).abs() < 5, isTrue,
-            reason: 'Đồng bộ and Viếng thăm must be in the same right column');
+        expect(khaiBaoOffset.dy > viengThamOffset.dy, isTrue,
+            reason: 'Khai báo vị trí must be positioned vertically below Viếng thăm');
+        expect((khaiBaoOffset.dx - viengThamOffset.dx).abs() < 5, isTrue,
+            reason: 'Khai báo vị trí and Viếng thăm must be in the same right column');
       },
     );
 
-    testWidgets('Tapping Đồng bộ card triggers onSync callback', (tester) async {
-      var syncTriggered = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HomeQuickActions(
-              onSync: () => syncTriggered = true,
-            ),
-          ),
-        ),
-      );
+    testWidgets('Bấm Khai báo vị trí mở màn khai báo; không còn nút Đồng bộ', (tester) async {
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => const Scaffold(body: HomeQuickActions())),
+        GoRoute(path: '/position-declaration', builder: (_, __) => const Text('MAN_KHAI_BAO')),
+      ]);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
 
-      await tester.tap(find.text('Đồng bộ'));
-      await tester.pump();
+      expect(find.text('Đồng bộ'), findsNothing);
+      await tester.tap(find.text('Khai báo vị trí'));
+      await tester.pumpAndSettle();
 
-      expect(syncTriggered, isTrue);
-    });
-
-    testWidgets('Shows loading indicator and disabled tap when isSyncing is true', (tester) async {
-      var syncTriggered = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HomeQuickActions(
-              isSyncing: true,
-              onSync: () => syncTriggered = true,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Đang đồng bộ...'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-      await tester.tap(find.text('Đang đồng bộ...'));
-      await tester.pump();
-
-      expect(syncTriggered, isFalse);
+      expect(find.text('MAN_KHAI_BAO'), findsOneWidget);
     });
 
     testWidgets(
@@ -146,9 +121,26 @@ void main() {
         expect(find.text('Báo cáo viếng thăm'), findsOneWidget);
         expect(find.text('Lịch sử chấm công'), findsOneWidget);
         expect(find.text('Quãng đường di chuyển'), findsOneWidget);
-        expect(find.text('Lịch sử khai báo vị trí'), findsNothing);
+        expect(find.text('Lịch sử khai báo vị trí'), findsOneWidget);
         expect(find.text('Nghi vấn gian lận'), findsNothing);
       },
     );
+
+    testWidgets('Máy xoay ngang: menu Báo cáo cuộn tới được mục cuối', (tester) async {
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: HomeQuickActions()))),
+      );
+      await tester.ensureVisible(find.text('Báo cáo'));
+      await tester.tap(find.text('Báo cáo'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Báo cáo gửi dữ liệu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Báo cáo gửi dữ liệu').hitTestable(), findsOneWidget);
+    });
   });
 }

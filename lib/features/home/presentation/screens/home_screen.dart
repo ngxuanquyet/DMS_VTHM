@@ -49,6 +49,7 @@ import '../../../../core/services/product_catalog_service.dart';
 import '../../../visit/domain/entities/visit_entity.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../consent/data/privacy_consent_service.dart';
+import '../../../position_declaration/data/repositories/position_declaration_repository_impl.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -257,9 +258,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   /// - Tuyến bán hàng & lượt viếng thăm hôm nay (/dms/routes, /dms/visits/today)
   /// - Dashboard trang chủ (/dms/dashboard)
   /// - Đẩy hàng đợi ngoại tuyến nếu có
-  Future<void> _handleSyncAll() async {
+  ///
+  /// [notify] = false khi kéo xuống: `AppRefreshIndicator` tự báo kết quả theo máy chủ, không báo hai lần.
+  Future<void> _handleSyncAll({bool notify = true}) async {
     if (_isSyncing) return;
-    setState(() => _isSyncing = true);
+    _isSyncing = true;
 
     // Thanh tiến trình 0→100% theo 9 bước bên dưới (chủ hệ thống 10/11/2026).
     final progress = SyncProgress.show(context, total: 9);
@@ -315,6 +318,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     // 3b'''. Danh mục mã hàng cho ô mã SKU hàng của ta trong ma trận SOS (27/11/2026) — tìm được khi mất sóng; tải lại sau 12 giờ.
     ref.read(productCatalogServiceProvider).refreshInBackground(online: ref.read(connectivityProvider).isOnline);
 
+    // 3b''''. Danh mục lý do khai báo vị trí — có sẵn trong máy để khai được khi mất sóng. Lỗi thì dùng bản đã lưu.
+    unawaited(ref
+        .read(positionDeclarationRepositoryProvider)
+        .getActiveReasons(forceRefresh: true)
+        .then<void>((_) {}, onError: (Object e) => debugPrint('[HomeScreenSync] Lỗi tải lý do khai báo vị trí: $e')));
+
     // 3c. Cập nhật biểu mẫu thị trường (/dms/forms)
     try {
       await progress.step('Tải biểu mẫu thị trường', () => ref.read(formsViewModelProvider.notifier).loadForms());
@@ -355,7 +364,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     await progress.finish();
 
     if (!mounted) return;
-    setState(() => _isSyncing = false);
+    _isSyncing = false;
+    if (!notify) return;
 
     if (failureCount >= 5) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -452,7 +462,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 )
               : AppRefreshIndicator(
                   color: AppColors.primaryContainer,
-                  onRefresh: () => homeVM.loadDashboard(isRefresh: true),
+                  // Kéo xuống = đồng bộ toàn bộ (thay nút «Đồng bộ» đã nhường chỗ cho «Khai báo vị trí», 26/12/2026).
+                  onRefresh: () => _handleSyncAll(notify: false),
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(
@@ -471,10 +482,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                         AttendanceSummaryCard(attendance: homeState.dashboard?.attendance),
                         const SizedBox(height: AppSpacing.stackMd),
 
-                        // Thao tác nhanh dạng card màu (Chấm công · Viếng thăm / Thêm mới NPP · Thêm mới điểm bán / Báo cáo · Đồng bộ)
+                        // Thao tác nhanh dạng card màu (Chấm công · Viếng thăm / Thêm mới NPP · Thêm mới điểm bán / Báo cáo · Khai báo vị trí)
                         HomeQuickActions(
-                          isSyncing: _isSyncing,
-                          onSync: _handleSyncAll,
                           onAttendanceReturn: () => homeVM.loadDashboard(isRefresh: true),
                           onAddNpp: _openNppForm,
                           onAddOutlet: _openAddOutlet,

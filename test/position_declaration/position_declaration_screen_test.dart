@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vthm_dms/core/services/anti_fraud_service.dart';
 import 'package:vthm_dms/features/position_declaration/domain/entities/position_reason_entity.dart';
 import 'package:vthm_dms/features/position_declaration/presentation/screens/position_declaration_screen.dart';
 import 'package:vthm_dms/features/position_declaration/presentation/states/position_declaration_state.dart';
@@ -33,18 +37,11 @@ class FakePositionDeclarationViewModel
   Future<void> fetchCurrentLocation(BuildContext? context) async {}
 
   @override
-  void setLocation({
-    required double lat,
-    required double lng,
-    String? address,
-    double? accuracyM,
-  }) {
-    state = state.copyWith(lat: lat, lng: lng, address: address);
-  }
+  void setResolvedAddress(double lat, double lng, String? address) {}
 
   @override
   void clearLocation() {
-    state = state.copyWith(lat: null, lng: null, address: null);
+    state = state.copyWith(clearLocation: true);
   }
 
   @override
@@ -147,4 +144,69 @@ void main() {
       findsWidgets,
     );
   });
+
+  testWidgets('hộp thoại khác đang đè lên lúc có kết quả gửi ⇒ vẫn báo; «ĐÓNG» không đóng nhầm hộp thoại đó', (tester) async {
+    final photo = File('${Directory.systemTemp.path}/khong_co.jpg');
+    final fakeVm = _SlowSubmitViewModel(PositionDeclarationState(
+      selectedReason: const PositionReasonEntity(id: 1, code: '001', name: 'Họp'),
+      lat: 10,
+      lng: 106,
+      photos: [photo],
+    ));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        positionDeclarationViewModelProvider.overrideWith((ref) => fakeVm),
+        antiFraudServiceProvider.overrideWith((ref) => _AllowAll()),
+      ],
+      child: const MaterialApp(home: PositionDeclarationScreen()),
+    ));
+    await tester.pump();
+    tester.takeException(); // ảnh giả không đọc được
+
+    final submit = find.text('GỬI KHAI BÁO VỊ TRÍ');
+    await tester.ensureVisible(submit);
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pump();
+    expect(fakeVm.submitCalled, isTrue);
+
+    showDialog<void>(
+      context: tester.element(find.byType(PositionDeclarationScreen)),
+      builder: (_) => const AlertDialog(content: Text('MẤT MẠNG')),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    fakeVm.finish();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Đã lưu trên máy'), findsOneWidget);
+
+    await tester.tap(find.text('ĐÓNG'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Đã lưu trên máy'), findsNothing);
+    expect(find.text('MẤT MẠNG'), findsOneWidget);
+  });
+}
+
+class _SlowSubmitViewModel extends FakePositionDeclarationViewModel {
+  _SlowSubmitViewModel(super.state);
+
+  final _done = Completer<void>();
+
+  void finish() => _done.complete();
+
+  @override
+  Future<(bool success, String? message)> submitDeclaration({String? title, String? note}) async {
+    submitCalled = true;
+    await _done.future;
+    state = state.copyWith(successMessage: 'Đã lưu trên máy', photos: []);
+    return (true, 'Đã lưu trên máy');
+  }
+}
+
+class _AllowAll implements AntiFraudService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => invocation.memberName == #validateAction
+      ? Future.value(const FraudCheckResult(isAllowed: true))
+      : super.noSuchMethod(invocation);
 }

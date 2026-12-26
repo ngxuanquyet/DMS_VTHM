@@ -9,7 +9,7 @@ import 'package:vthm_dms/core/rules/mobile_rules_model.dart';
 import 'package:vthm_dms/features/home/presentation/widgets/home_quick_actions.dart';
 
 /// Trang chủ (20/11/2026): hàng 2 mới «Thêm mới NPP · Thêm mới điểm bán» nằm GIỮA «Chấm công · Viếng thăm» và «Báo cáo ·
-/// Đồng bộ». `flutter test … --dart-define=SHOT=1` xuất ảnh vào docs/shots/debug/20261120-dms-home-quick-actions/.
+/// Khai báo vị trí». `flutter test … --dart-define=SHOT=true` xuất ảnh vào docs/shots/debug/20261120-dms-home-quick-actions/.
 const _shot = bool.fromEnvironment('SHOT');
 
 Future<void> _loadFonts() async {

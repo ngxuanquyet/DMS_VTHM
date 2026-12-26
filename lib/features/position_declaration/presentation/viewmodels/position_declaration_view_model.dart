@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart' show Position;
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../core/map/goong_api_service.dart';
+import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
@@ -22,6 +23,7 @@ final positionDeclarationViewModelProvider = StateNotifierProvider<
   return PositionDeclarationViewModel(
     repository: ref.read(positionDeclarationRepositoryProvider),
     locationService: ref.read(locationServiceProvider),
+    minPhotos: () => ref.read(mobileRulesProvider).position.minPhotos,
   );
 });
 
@@ -30,13 +32,20 @@ class PositionDeclarationViewModel
   final PositionDeclarationRepository _repository;
   final LocationService _locationService;
   final ImagePicker _picker = ImagePicker();
-  final GoongApiService _goongApiService = GoongApiService();
+
+  /// Số ảnh tối thiểu do máy chủ cấp (mobile-rules `position.min_photos`).
+  final int Function() _minPhotos;
+
+  /// Vị trí trong bộ nhớ đệm chỉ được dùng thay GPS mới khi chưa quá tuổi này.
+  static const _maxFallbackAge = Duration(minutes: 5);
 
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
     required LocationService locationService,
+    int Function()? minPhotos,
   })  : _repository = repository,
         _locationService = locationService,
+        _minPhotos = minPhotos ?? (() => 1),
         super(const PositionDeclarationState()) {
     init();
   }
@@ -50,19 +59,30 @@ class PositionDeclarationViewModel
 
   /// Tải danh mục lý do đang bật (§2)
   Future<void> loadReasons({bool forceRefresh = false}) async {
-    state = state.copyWith(status: PositionDeclarationStatus.loading);
+    // Làm mới lúc mở màn không đụng `status`: lượt gửi trước có thể còn đang chạy, đổi status là nút gửi mở lại.
+    if (!forceRefresh) state = state.copyWith(status: PositionDeclarationStatus.loading);
     try {
       final reasons =
           await _repository.getActiveReasons(forceRefresh: forceRefresh);
+      // Lý do đang chọn đã bị tắt / xoá trên One ⇒ bỏ chọn, bắt chọn lại: không gửi lý do máy chủ sẽ từ chối, cũng không
+      // tự đổi sang lý do khác sau lưng người dùng.
+      final previous = state.selectedReason;
+      // Tự chọn lý do đầu CHỈ ở lần tải đầu tiên; đã bỏ chọn thì chờ người dùng chọn.
+      final selected = previous == null
+          ? (state.reasons.isEmpty ? reasons.firstOrNull : null)
+          : reasons.where((r) => r.id == previous.id).firstOrNull;
       state = state.copyWith(
-        status: PositionDeclarationStatus.initial,
+        status: forceRefresh ? null : PositionDeclarationStatus.initial,
         reasons: reasons,
-        selectedReason: state.selectedReason ??
-            (reasons.isNotEmpty ? reasons.first : null),
+        selectedReason: selected,
+        clearSelectedReason: selected == null,
+        errorMessage: previous != null && selected == null
+            ? 'Lý do «${previous.name}» không còn dùng. Vui lòng chọn lại lý do.'
+            : null,
       );
     } catch (e) {
       state = state.copyWith(
-        status: PositionDeclarationStatus.initial,
+        status: forceRefresh ? null : PositionDeclarationStatus.initial,
         errorMessage: 'Không thể tải danh mục lý do. Đang dùng dữ liệu sẵn có.',
       );
     }
@@ -87,13 +107,25 @@ class PositionDeclarationViewModel
     state = state.copyWith(selectedReason: reason);
   }
 
+  static bool _isRecent(Position pos) => DateTime.now().difference(pos.timestamp).abs() <= _maxFallbackAge;
+
   /// Lấy vị trí GPS hiện tại của nhân viên
   Future<void> fetchCurrentLocation(BuildContext? context) async {
-    state = state.copyWith(isFetchingLocation: true);
+    // Bỏ toạ độ của lần mở trước: GPS hỏng thì phải chặn gửi, không gửi vị trí cũ.
+    state = state.copyWith(isFetchingLocation: true, clearLocation: true);
     try {
-      final pos = context != null
-          ? await _locationService.checkAndGetLocation(context)
-          : LocationService.currentCachedPosition;
+      // Vị trí MỚI trước. Không được thì `checkAndGetLocation` lo xin quyền / nhắc bật GPS, nhưng nó có thể trả vị trí từ
+      // hàng giờ trước ⇒ chỉ nhận bản còn mới; quá tuổi thì thử GPS thêm một lượt (vừa được cấp quyền), vẫn hỏng thì chặn.
+      var pos = await _locationService.getFreshPosition();
+      if (pos == null && context != null && context.mounted) {
+        pos = await _locationService.checkAndGetLocation(context);
+        if (pos != null && !_isRecent(pos)) {
+          pos = await _locationService.getFreshPosition();
+          // `checkAndGetLocation` còn chạy ngầm một lượt GPS sai số vừa — trong nhà lượt đó hay xong trước.
+          final cached = LocationService.currentCachedPosition;
+          if (pos == null && cached != null && _isRecent(cached)) pos = cached;
+        }
+      }
 
       if (pos != null) {
         state = state.copyWith(
@@ -103,13 +135,10 @@ class PositionDeclarationViewModel
           isMockLocation: pos.isMocked,
           isFetchingLocation: false,
         );
-
-        // Dò địa chỉ giải mã ngược từ Goong
-        _resolveAddress(pos.latitude, pos.longitude);
       } else {
         state = state.copyWith(
           isFetchingLocation: false,
-          errorMessage: 'Chưa thể lấy vị trí GPS. Vui lòng bật định vị trên máy.',
+          errorMessage: 'Chưa lấy được vị trí GPS mới. Vui lòng bật định vị, ra chỗ thoáng rồi bấm lấy lại vị trí.',
         );
       }
     } catch (e) {
@@ -120,47 +149,29 @@ class PositionDeclarationViewModel
     }
   }
 
-  Future<void> _resolveAddress(double lat, double lng) async {
-    try {
-      final place = await _goongApiService.reverseGeocode(lat, lng);
-      if (place != null && place.formattedAddress.isNotEmpty) {
-        state = state.copyWith(address: place.formattedAddress);
-      }
-    } catch (_) {}
-  }
-
-  /// Cập nhật vị trí và địa chỉ từ bản đồ
-  void setLocation({
-    required double lat,
-    required double lng,
-    String? address,
-    double? accuracyM,
-  }) {
-    state = state.copyWith(
-      lat: lat,
-      lng: lng,
-      address: address ?? state.address,
-      accuracyM: accuracyM ?? state.accuracyM,
-      isFetchingLocation: false,
-    );
-    if (address == null || address.isEmpty) {
-      _resolveAddress(lat, lng);
-    }
+  /// Địa chỉ thẻ bản đồ vừa tra được cho toạ độ ([lat], [lng]) — chỉ nhận khi đó còn là toạ độ hiện tại: lượt tra của lần
+  /// mở trước về muộn không được gắn địa chỉ (hay dựng lại toạ độ) cũ.
+  void setResolvedAddress(double lat, double lng, String? address) {
+    if (address == null || address.isEmpty || state.lat != lat || state.lng != lng) return;
+    state = state.copyWith(address: address);
   }
 
   /// Xoá vị trí
   void clearLocation() {
-    state = state.copyWith(
-      lat: null,
-      lng: null,
-      accuracyM: null,
-      address: null,
-    );
+    state = state.copyWith(clearLocation: true);
   }
 
   /// Chụp ảnh hiện trường: BẮT BUỘC CHỈ TỪ CAMERA (theo §3)
   /// Tự động nén và mã hoá JPEG để tránh lỗi định dạng HEIC của iOS
   Future<bool> takePhotoFromCamera() async {
+    // Chưa có vị trí thì watermark tự lấy vị trí cũ trong máy ⇒ ảnh in toạ độ khác với khai báo.
+    if (state.lat == null || state.lng == null) {
+      state = state.copyWith(
+        errorMessage: 'Chưa có vị trí GPS. Vui lòng chờ lấy xong vị trí rồi chụp ảnh.',
+      );
+      return false;
+    }
+
     if (state.photos.length >= 10) {
       state = state.copyWith(
         errorMessage: 'Mỗi lượt khai báo gửi kèm tối đa 10 ảnh.',
@@ -218,10 +229,13 @@ class PositionDeclarationViewModel
     state = state.copyWith(address: address);
   }
 
-  /// Báo lỗi khi người dùng chưa chụp ảnh chứng minh
+  String get _photoRequiredMessage =>
+      'Vui lòng chụp ít nhất ${_minPhotos()} ảnh chứng minh trước khi gửi khai báo.';
+
+  /// Báo lỗi khi người dùng chưa chụp đủ ảnh chứng minh
   void setPhotoRequiredError() {
     state = state.copyWith(
-      errorMessage: 'Vui lòng chụp ít nhất 1 ảnh chứng minh trước khi gửi khai báo.',
+      errorMessage: _photoRequiredMessage,
     );
   }
 
@@ -242,8 +256,8 @@ class PositionDeclarationViewModel
       return (false, msg);
     }
 
-    if (state.photos.isEmpty) {
-      const msg = 'Vui lòng chụp ít nhất 1 ảnh chứng minh trước khi gửi khai báo.';
+    if (state.photos.length < _minPhotos()) {
+      final msg = _photoRequiredMessage;
       state = state.copyWith(errorMessage: msg);
       return (false, msg);
     }

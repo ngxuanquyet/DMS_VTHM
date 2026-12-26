@@ -6,10 +6,9 @@ import 'report_menu_bottom_sheet.dart';
 /// - Hàng 1: "Chấm công" (vàng nhạt, /attendance) · "Viếng thăm" (xanh ngọc nhạt, /routes)
 /// - Hàng 2 (thêm 20/11/2026): "Thêm mới NPP" (tím nhạt — mở biểu mẫu thu thập cấu hình ở tham số server
 ///   `dms.form_home_npp_form`, mặc định Khảo sát NPP Mới VTHM) · "Thêm mới điểm bán" (xanh lá nhạt, /customers/add — màn chứa mở)
-/// - Hàng 3: "Báo cáo" (chàm nhạt, menu báo cáo) · "Đồng bộ" (xanh da trời nhạt, đồng bộ dữ liệu)
+/// - Hàng 3: "Báo cáo" (chàm nhạt, menu báo cáo) · "Khai báo vị trí" (xanh da trời nhạt, /position-declaration — thay nút
+///   "Đồng bộ" từ 26/12/2026; đồng bộ toàn bộ: tự chạy khi vào app, hoặc kéo xuống ở trang chính)
 class HomeQuickActions extends StatelessWidget {
-  final bool isSyncing;
-  final VoidCallback? onSync;
   final VoidCallback? onAttendanceReturn;
 
   /// Bấm "Thêm mới NPP" — màn chứa tìm biểu mẫu đã cấu hình rồi mở phiếu.
@@ -26,8 +25,6 @@ class HomeQuickActions extends StatelessWidget {
 
   const HomeQuickActions({
     super.key,
-    this.isSyncing = false,
-    this.onSync,
     this.onAttendanceReturn,
     this.onAddNpp,
     this.onAddOutlet,
@@ -100,17 +97,12 @@ class HomeQuickActions extends StatelessWidget {
             onTap: () => showReportMenuBottomSheet(context),
           ),
           _QuickActionCard(
-            title: isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ',
-            icon: Icons.sync_rounded,
-            isLoading: isSyncing,
+            title: 'Khai báo vị trí',
+            icon: Icons.location_on_rounded,
             backgroundColor: const Color(0xFFE0F2FE),
             foregroundColor: const Color(0xFF0284C7),
             borderColor: const Color(0xFFBAE6FD),
-            onTap: () {
-              if (!isSyncing && onSync != null) {
-                onSync!();
-              }
-            },
+            onTap: () => context.push('/position-declaration'),
           ),
         ),
       ],

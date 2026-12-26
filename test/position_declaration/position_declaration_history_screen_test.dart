@@ -35,12 +35,7 @@ class MockPositionDeclarationViewModel
   Future<void> fetchCurrentLocation(BuildContext? context) async {}
 
   @override
-  void setLocation({
-    required double lat,
-    required double lng,
-    String? address,
-    double? accuracyM,
-  }) {}
+  void setResolvedAddress(double lat, double lng, String? address) {}
 
   @override
   void clearLocation() {}

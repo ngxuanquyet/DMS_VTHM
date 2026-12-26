@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/map/app_map_location_card.dart';
+import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/services/anti_fraud_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -26,13 +27,17 @@ class _PositionDeclarationScreenState
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
 
+  /// Lượt gửi đang chờ kết quả là của CHÍNH màn này.
+  bool _submittedHere = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref
-          .read(positionDeclarationViewModelProvider.notifier)
-          .fetchCurrentLocation(context);
+      final vm = ref.read(positionDeclarationViewModelProvider.notifier);
+      vm.fetchCurrentLocation(context);
+      // Danh mục lý do đổi trên One là thấy ngay lần mở màn này, không đợi mở lại app.
+      vm.loadReasons(forceRefresh: true);
     });
   }
 
@@ -48,10 +53,14 @@ class _PositionDeclarationScreenState
     final state = ref.watch(positionDeclarationViewModelProvider);
     final vm = ref.read(positionDeclarationViewModelProvider.notifier);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final minPhotos = ref.watch(mobileRulesProvider).position.minPhotos;
 
     // Lắng nghe lỗi hoặc thông báo thành công
     ref.listen<PositionDeclarationState>(positionDeclarationViewModelProvider,
         (prev, next) {
+      // Lịch sử → «Khai báo mới» chồng thêm một màn khai báo dùng chung state ⇒ chỉ màn ĐÃ GỬI báo kết quả gửi (kể cả khi
+      // hộp thoại mất mạng đang đè lên), lỗi khác thì màn trên cùng báo.
+      if (!_submittedHere && ModalRoute.of(context)?.isCurrent == false) return;
       if (next.errorMessage != null &&
           next.errorMessage != prev?.errorMessage) {
         AppSnackBar.showError(context, next.errorMessage);
@@ -93,7 +102,10 @@ class _PositionDeclarationScreenState
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(dialogCtx);
-                  if (mounted && Navigator.canPop(context)) {
+                  // Còn hộp thoại / màn khác đè lên thì chỉ đóng thông báo này, không đóng nhầm thứ đang đè.
+                  if (mounted &&
+                      ModalRoute.of(context)?.isCurrent == true &&
+                      Navigator.canPop(context)) {
                     Navigator.pop(context);
                   }
                 },
@@ -158,13 +170,8 @@ class _PositionDeclarationScreenState
               showStyleSwitcher: true,
               locateButtonText: 'LẤY VỊ TRÍ HIỆN TẠI',
               updateButtonText: 'CẬP NHẬT LẠI VỊ TRÍ',
-              onLocationChanged: (newLat, newLng, newAddress) {
-                vm.setLocation(
-                  lat: newLat,
-                  lng: newLng,
-                  address: newAddress,
-                );
-              },
+              onLocate: () => vm.fetchCurrentLocation(context),
+              onLocationChanged: vm.setResolvedAddress,
               onCleared: () {
                 vm.clearLocation();
               },
@@ -175,13 +182,13 @@ class _PositionDeclarationScreenState
             _buildSectionHeader(
               '3. Ảnh chụp chứng minh',
               isDark,
-              isRequired: true,
+              isRequired: minPhotos > 0,
               badge: state.photos.isNotEmpty
                   ? 'Chỉ chụp từ camera (${state.photos.length}/10)'
                   : 'Chỉ chụp từ camera',
             ),
             const SizedBox(height: 8),
-            _buildPhotoSection(context, state, vm, isDark),
+            _buildPhotoSection(context, state, vm, isDark, minPhotos),
             const SizedBox(height: 18),
 
             // 4. MÔ TẢ & GHI CHÚ
@@ -191,7 +198,7 @@ class _PositionDeclarationScreenState
             const SizedBox(height: 28),
 
             // 5. NÚT GỬI KHAI BÁO
-            _buildSubmitButton(context, state, vm),
+            _buildSubmitButton(context, state, vm, minPhotos),
             const SizedBox(height: 36),
           ],
         ),
@@ -256,7 +263,7 @@ class _PositionDeclarationScreenState
 
     return AppCard(
       padding: const EdgeInsets.all(12),
-      onTap: () => _showReasonPickerModal(context, state, vm, isDark),
+      onTap: () => _showReasonPickerModal(context, vm, isDark),
       child: Row(
         children: [
           Container(
@@ -314,7 +321,6 @@ class _PositionDeclarationScreenState
 
   void _showReasonPickerModal(
     BuildContext context,
-    PositionDeclarationState state,
     PositionDeclarationViewModel vm,
     bool isDark,
   ) {
@@ -325,7 +331,9 @@ class _PositionDeclarationScreenState
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
+      // Đọc lại state trong bảng chọn: danh mục có thể vừa làm mới xong khi bảng đang mở.
+      builder: (_) => Consumer(builder: (ctx, ref, _) {
+        final state = ref.watch(positionDeclarationViewModelProvider);
         return SafeArea(
           child: Container(
             constraints: BoxConstraints(
@@ -429,7 +437,7 @@ class _PositionDeclarationScreenState
             ),
           ),
         );
-      },
+      }),
     );
   }
 
@@ -439,6 +447,7 @@ class _PositionDeclarationScreenState
     PositionDeclarationState state,
     PositionDeclarationViewModel vm,
     bool isDark,
+    int minPhotos,
   ) {
     return SizedBox(
       height: 96,
@@ -490,7 +499,7 @@ class _PositionDeclarationScreenState
           ),
 
           // Hiển thị gợi ý nếu chưa có ảnh nào
-          if (state.photos.isEmpty) ...[
+          if (state.photos.isEmpty && minPhotos > 0) ...[
             const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -507,7 +516,7 @@ class _PositionDeclarationScreenState
               ),
               child: Center(
                 child: Text(
-                  'Bắt buộc chụp ít nhất 1 ảnh\nchứng minh tại địa điểm',
+                  'Bắt buộc chụp ít nhất $minPhotos ảnh\nchứng minh tại địa điểm',
                   style: TextStyle(
                     fontSize: 12,
                     color: isDark
@@ -625,6 +634,7 @@ class _PositionDeclarationScreenState
     BuildContext context,
     PositionDeclarationState state,
     PositionDeclarationViewModel vm,
+    int minPhotos,
   ) {
     final isSubmitting =
         state.status == PositionDeclarationStatus.submitting;
@@ -650,10 +660,10 @@ class _PositionDeclarationScreenState
                   );
                   return;
                 }
-                if (state.photos.isEmpty) {
+                if (state.photos.length < minPhotos) {
                   AppSnackBar.showError(
                     context,
-                    'Vui lòng chụp ít nhất 1 ảnh chứng minh trước khi gửi khai báo.',
+                    'Vui lòng chụp ít nhất $minPhotos ảnh chứng minh trước khi gửi khai báo.',
                   );
                   vm.setPhotoRequiredError();
                   return;
@@ -682,10 +692,15 @@ class _PositionDeclarationScreenState
                 );
                 if (!fraudCheck.isAllowed) return;
 
-                vm.submitDeclaration(
-                  title: _titleController.text,
-                  note: _noteController.text,
-                );
+                _submittedHere = true;
+                try {
+                  await vm.submitDeclaration(
+                    title: _titleController.text,
+                    note: _noteController.text,
+                  );
+                } finally {
+                  _submittedHere = false;
+                }
               },
         icon: isSubmitting
             ? const SizedBox(

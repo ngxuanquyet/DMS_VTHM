@@ -102,6 +102,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
       if (reasons.isNotEmpty) {
         final jsonStr = jsonEncode(reasons.map((e) => e.toJson()).toList());
         await prefs.setString(_reasonsCacheKey, jsonStr);
+      } else {
+        await prefs.remove(_reasonsCacheKey);
       }
       return reasons;
     } catch (e) {
