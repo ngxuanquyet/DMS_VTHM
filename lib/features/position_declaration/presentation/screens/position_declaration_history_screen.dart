@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/position_declaration_entity.dart';
 import '../viewmodels/position_declaration_view_model.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 
 /// Màn hình Lịch sử khai báo vị trí
@@ -30,6 +31,13 @@ class _PositionDeclarationHistoryScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(positionDeclarationViewModelProvider.notifier).loadHistory();
     });
+  }
+
+  Future<void> _openDeclaration() async {
+    await context.push('/position-declaration');
+    if (mounted) {
+      ref.read(positionDeclarationViewModelProvider.notifier).loadHistory();
+    }
   }
 
   @override
@@ -78,34 +86,17 @@ class _PositionDeclarationHistoryScreenState
           IconButton(
             icon: const Icon(Icons.add_location_alt_rounded),
             tooltip: 'Khai báo mới',
-            onPressed: () async {
-              await context.push('/position-declaration');
-              if (mounted) {
-                ref
-                    .read(positionDeclarationViewModelProvider.notifier)
-                    .loadHistory();
-              }
-            },
+            onPressed: _openDeclaration,
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'fab_new_position_declaration',
-        backgroundColor: const Color(0xFF0D9488),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_location_alt_rounded),
-        label: const Text(
-          'Khai báo mới',
-          style: TextStyle(fontWeight: FontWeight.w700),
+      floatingActionButton: IntrinsicWidth(
+        child: AppButton(
+          text: 'Khai báo mới',
+          variant: AppButtonVariant.gradient,
+          icon: Icons.add_location_alt_rounded,
+          onPressed: _openDeclaration,
         ),
-        onPressed: () async {
-          await context.push('/position-declaration');
-          if (mounted) {
-            ref
-                .read(positionDeclarationViewModelProvider.notifier)
-                .loadHistory();
-          }
-        },
       ),
       body: AppRefreshIndicator(
         onRefresh: () async {
@@ -341,29 +332,13 @@ class _PositionDeclarationHistoryScreenState
             ),
             if (isCompletelyEmpty) ...[
               const SizedBox(height: 24),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+              IntrinsicWidth(
+                child: AppButton(
+                  text: 'Khai báo vị trí ngay',
+                  variant: AppButtonVariant.gradient,
+                  icon: Icons.add_location_alt_rounded,
+                  onPressed: _openDeclaration,
                 ),
-                icon: const Icon(Icons.add_location_alt_rounded),
-                label: const Text(
-                  'Khai báo vị trí ngay',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                onPressed: () async {
-                  await context.push('/position-declaration');
-                  if (mounted) {
-                    ref
-                        .read(positionDeclarationViewModelProvider.notifier)
-                        .loadHistory();
-                  }
-                },
               ),
             ],
           ],

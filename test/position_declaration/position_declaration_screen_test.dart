@@ -120,8 +120,8 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // 1. Kiểm tra tiêu đề: Phải là "3. Ảnh chụp chứng minh", KHÔNG CÒN "Ảnh chụp hiện trường"
-    expect(find.text('3. Ảnh chụp chứng minh'), findsOneWidget);
+    // 1. Kiểm tra tiêu đề: Phải là "Ảnh chụp chứng minh", KHÔNG CÒN "Ảnh chụp hiện trường"
+    expect(find.text('Ảnh chụp chứng minh'), findsOneWidget);
     expect(find.textContaining('Ảnh chụp hiện trường'), findsNothing);
 
     // 2. Kiểm tra gợi ý bắt buộc ảnh

@@ -13,6 +13,12 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
   final Widget? trailingIcon;
   final bool isLoading;
+
+  /// Chữ hiện cạnh vòng xoay lúc [isLoading]; `null` = chỉ vòng xoay.
+  final String? loadingText;
+
+  /// Cỡ chữ nút nhỏ đặt trong thẻ / hàng (biểu tượng nhỏ theo); `null` = cỡ chuẩn.
+  final double? fontSize;
   final double? width;
   final double height;
   final EdgeInsetsGeometry? padding;
@@ -25,6 +31,8 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.trailingIcon,
     this.isLoading = false,
+    this.loadingText,
+    this.fontSize,
     this.width,
     this.height = 48,
     this.padding,
@@ -71,6 +79,27 @@ class AppButton extends StatelessWidget {
         break;
     }
 
+    final label = Flexible(
+      child: Text(
+        isLoading ? (loadingText ?? '') : text,
+        style: AppTypography.titleMedium(color: fgColor).copyWith(
+          fontWeight: FontWeight.w600,
+          fontSize: fontSize,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    final spinnerSize = fontSize == null ? 20.0 : 16.0;
+    final spinner = SizedBox(
+      width: spinnerSize,
+      height: spinnerSize,
+      child: CircularProgressIndicator(
+        strokeWidth: 2.2,
+        valueColor: AlwaysStoppedAnimation<Color>(fgColor),
+      ),
+    );
+
     // Nút tắt mờ đi như các biến thể khác (nền chuyển màu không nhận `withValues` như màu đơn).
     return Opacity(
       opacity: gradient != null && onPressed == null ? 0.5 : 1,
@@ -92,32 +121,21 @@ class AppButton extends StatelessWidget {
             padding: padding ?? const EdgeInsets.symmetric(horizontal: 16),
             child: Center(
               child: isLoading
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        valueColor: AlwaysStoppedAnimation<Color>(fgColor),
-                      ),
-                    )
+                  ? (loadingText == null
+                      ? spinner
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [spinner, const SizedBox(width: 8), label],
+                        ))
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (icon != null) ...[
-                          Icon(icon, size: 20, color: fgColor),
+                          Icon(icon, size: fontSize == null ? 20 : 17, color: fgColor),
                           const SizedBox(width: 8),
                         ],
-                        Flexible(
-                          child: Text(
-                            text,
-                            style: AppTypography.titleMedium(color: fgColor).copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                        label,
                         if (trailingIcon != null) ...[
                           const SizedBox(width: 8),
                           trailingIcon!,

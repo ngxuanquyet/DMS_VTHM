@@ -5,7 +5,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
-import '../widgets/app_loading.dart';
+import '../widgets/app_button.dart';
 import '../services/location_service.dart';
 import 'goong_api_service.dart';
 import 'goong_config.dart';
@@ -21,7 +21,7 @@ import '../network/connectivity_provider.dart';
 /// Mất mạng: cùng luật màn Chấm công — ẩn bản đồ, hiện toạ độ GPS + nút lấy lại ([OfflineGpsPlaceholder]); KHÔNG tra
 /// địa chỉ từ toạ độ (Goong cần mạng) ⇒ địa chỉ để trống cho người dùng tự gõ, không ghi chuỗi toạ độ vào địa chỉ.
 class AppMapLocationCard extends ConsumerStatefulWidget {
-  /// Tiêu đề thẻ (mặc định: 'Vị trí điểm bán trên bản đồ')
+  /// Tiêu đề thẻ (mặc định: 'Vị trí điểm bán trên bản đồ'). Rỗng = bỏ cả hàng tiêu đề (màn chứa đã có tiêu đề mục).
   final String title;
 
   /// Vĩ độ (Lat)
@@ -79,6 +79,12 @@ class AppMapLocationCard extends ConsumerStatefulWidget {
   /// Có nó thì thẻ không tự gọi GPS; [onLocationChanged] chỉ còn báo địa chỉ vừa tra được.
   final Future<void> Function()? onLocate;
 
+  /// Màn chứa đang tự lấy vị trí (vd lúc vừa mở màn) ⇒ nút hiện đang lấy, không bấm chồng.
+  final bool isLocating;
+
+  /// Dòng nhắc dưới «Chưa có vị trí trên bản đồ»
+  final String emptyHint;
+
   /// Callback khi xóa tọa độ
   final VoidCallback? onCleared;
 
@@ -103,6 +109,8 @@ class AppMapLocationCard extends ConsumerStatefulWidget {
     this.onLocationChanged,
     this.onCoordinatesDetailsChanged,
     this.onLocate,
+    this.isLocating = false,
+    this.emptyHint = 'Bấm nút bên dưới để lấy tọa độ thực tế tại điểm bán',
     this.onCleared,
   });
 
@@ -302,6 +310,7 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasCoords = widget.lat != null && widget.lng != null;
+    final isLocating = _isLocating || widget.isLocating;
     final isOnline = ref.watch(connectivityProvider).isOnline;
     // Có mạng lại mà toạ độ (lấy lúc mất mạng) chưa có địa chỉ ⇒ tra ngay, như lúc lấy vị trí khi có mạng.
     ref.listen<bool>(connectivityProvider.select((c) => c.isOnline), (prev, next) {
@@ -317,6 +326,7 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header Row
+          if (widget.title.isNotEmpty) ...[
           Row(
             children: [
               Text(
@@ -378,6 +388,7 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
             ],
           ),
           const SizedBox(height: 8),
+          ],
 
           // Main Map Card
           Container(
@@ -420,7 +431,7 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
                         height: widget.mapHeight,
                         borderRadius: BorderRadius.zero,
                         readOnly: widget.isReadOnly,
-                        busy: _isLocating,
+                        busy: isLocating,
                         onRefresh: widget.isReadOnly ? null : _getCurrentLocation,
                       ),
                     )
@@ -447,7 +458,7 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
                             showMyLocationButton: true,
                             showZoomControls: true,
                             interactive: true,
-                            onMyLocationTap: _isLocating ? null : _getCurrentLocation,
+                            onMyLocationTap: isLocating ? null : _getCurrentLocation,
                             onTap: null, // Không chuyển dịch GPS khi click bản đồ; giữ cố định vị trí GPS hiện tại của thiết bị
                           ),
                         ),
@@ -562,13 +573,14 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Chưa có vị trí trên bản đồ',
+                          isLocating ? 'Đang xác định vị trí...' : 'Chưa có vị trí trên bản đồ',
                           style: AppTypography.bodyMedium(
                             color: isDark ? AppColors.darkOnSurface : AppColors.onSurface,
                           ).copyWith(fontWeight: FontWeight.w600),
                         ),
                         Text(
-                          'Bấm nút bên dưới để lấy tọa độ thực tế tại điểm bán',
+                          isLocating ? 'Vui lòng chờ trong giây lát' : widget.emptyHint,
+                          textAlign: TextAlign.center,
                           style: AppTypography.bodySmall(
                             color: isDark
                                 ? AppColors.darkOnSurfaceVariant
@@ -584,34 +596,16 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
                 if (!widget.isReadOnly)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: SizedBox(
+                    child: AppButton(
+                      text: hasCoords ? widget.updateButtonText : widget.locateButtonText,
+                      variant: AppButtonVariant.gradient,
+                      icon: hasCoords ? Icons.refresh_rounded : Icons.my_location_rounded,
+                      isLoading: isLocating,
+                      loadingText: 'Đang lấy vị trí GPS...',
+                      fontSize: 13,
                       width: double.infinity,
-                      height: 42,
-                      child: ElevatedButton.icon(
-                        onPressed: _isLocating ? null : _getCurrentLocation,
-                        icon: _isLocating
-                            ? const AppLoading(size: 16)
-                            : Icon(
-                                hasCoords ? Icons.refresh_rounded : Icons.my_location_rounded,
-                                size: 18,
-                              ),
-                        label: Text(
-                          _isLocating
-                              ? 'Đang lấy vị trí GPS...'
-                              : (hasCoords ? widget.updateButtonText : widget.locateButtonText),
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: hasCoords
-                              ? (isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceContainerHighest)
-                              : AppColors.primary,
-                          foregroundColor: hasCoords
-                              ? (isDark ? AppColors.darkOnSurface : AppColors.onSurface)
-                              : Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedMd),
-                          elevation: 0,
-                        ),
-                      ),
+                      height: 44,
+                      onPressed: _getCurrentLocation,
                     ),
                   ),
               ],

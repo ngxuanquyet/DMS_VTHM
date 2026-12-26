@@ -13,6 +13,7 @@ import '../map/goong_providers.dart';
 import '../map/offline_gps_placeholder.dart';
 import '../network/connectivity_provider.dart';
 import '../services/location_service.dart';
+import 'app_button.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/voice_input_mic_button.dart';
@@ -1030,33 +1031,16 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
                 ),
                 if (!widget.isReadOnly) ...[
                   const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: _isLocating ? null : _fetchFreshLocation,
-                    icon: _isLocating
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : Icon(
-                            hasCoords ? Icons.refresh_rounded : Icons.my_location_rounded,
-                            size: 16,
-                          ),
-                    label: Text(
-                      _isLocating
-                          ? 'Đang lấy...'
-                          : (hasCoords ? 'Lấy lại vị trí' : 'Lấy vị trí'),
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF15803D),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                      elevation: 0,
-                    ),
+                  AppButton(
+                    text: hasCoords ? 'Lấy lại vị trí' : 'Lấy vị trí',
+                    variant: AppButtonVariant.gradient,
+                    icon: hasCoords ? Icons.refresh_rounded : Icons.my_location_rounded,
+                    isLoading: _isLocating,
+                    loadingText: 'Đang lấy...',
+                    fontSize: 12,
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    onPressed: _fetchFreshLocation,
                   ),
                 ],
               ],
