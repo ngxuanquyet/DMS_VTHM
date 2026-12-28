@@ -43,7 +43,6 @@ class PositionDeclarationScreen extends ConsumerStatefulWidget {
 
 class _PositionDeclarationScreenState
     extends ConsumerState<PositionDeclarationScreen> {
-  final TextEditingController _titleController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
 
   /// Lượt gửi đang chờ kết quả là của CHÍNH màn này.
@@ -62,7 +61,6 @@ class _PositionDeclarationScreenState
 
   @override
   void dispose() {
-    _titleController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -86,7 +84,6 @@ class _PositionDeclarationScreenState
         vm.clearMessage();
       } else if (next.successMessage != null &&
           next.successMessage != prev?.successMessage) {
-        _titleController.clear();
         _noteController.clear();
 
         showDialog(
@@ -230,9 +227,9 @@ class _PositionDeclarationScreenState
                     ),
                     FormSectionCard(
                       badgeText: '4',
-                      title: 'Thông tin bổ sung',
+                      title: 'Ghi chú',
                       trailingTag: 'Tùy chọn',
-                      children: _buildAdditionalInfo(isDark),
+                      children: _buildNote(isDark),
                     ),
                   ],
                 ),
@@ -647,32 +644,17 @@ class _PositionDeclarationScreenState
     );
   }
 
-  List<Widget> _buildAdditionalInfo(bool isDark) {
+  List<Widget> _buildNote(bool isDark) {
     return [
-      const FormFieldLabel(label: 'Tiêu đề / Mục đích'),
-      const SizedBox(height: kFormLabelGap),
-      TextField(
-        controller: _titleController,
-        maxLength: 500,
-        style: formFieldTextStyle(isDark),
-        decoration: formFieldDecoration(
-          isDark: isDark,
-          hintText: 'VD: Đi họp tại chi nhánh Cần Thơ',
-          suffixIcon: _buildMicButton('Tiêu đề', _titleController),
-        ),
-      ),
-      const SizedBox(height: 4),
-      const FormFieldLabel(label: 'Ghi chú thêm'),
-      const SizedBox(height: kFormLabelGap),
       TextField(
         controller: _noteController,
         maxLength: 1000,
         minLines: 3,
-        maxLines: 4,
+        maxLines: 5,
         style: formFieldTextStyle(isDark),
         decoration: formFieldDecoration(
           isDark: isDark,
-          hintText: 'Nhập nội dung chi tiết công việc nếu có...',
+          hintText: 'VD: Đi xử lý gạch nứt ở công trình của anh Nam...',
           suffixIcon: _buildMicButton('Ghi chú', _noteController),
         ),
       ),
@@ -775,7 +757,6 @@ class _PositionDeclarationScreenState
         _submittedHere = true;
         try {
           await vm.submitDeclaration(
-            title: _titleController.text,
             note: _noteController.text,
           );
         } finally {

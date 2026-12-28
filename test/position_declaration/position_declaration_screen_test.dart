@@ -74,7 +74,6 @@ class FakePositionDeclarationViewModel
 
   @override
   Future<(bool success, String? message)> submitDeclaration({
-    String? title,
     String? note,
   }) async {
     if (state.photos.isEmpty) {
@@ -199,6 +198,19 @@ void main() {
     expect(find.text('MẤT MẠNG'), findsOneWidget);
   });
 
+  testWidgets('phần bổ sung chỉ còn một ô Ghi chú', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        positionDeclarationViewModelProvider.overrideWith((ref) => FakePositionDeclarationViewModel(const PositionDeclarationState())),
+      ],
+      child: const MaterialApp(home: PositionDeclarationScreen()),
+    ));
+    await tester.pump();
+    expect(find.text('Ghi chú'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Thông tin bổ sung'), findsNothing);
+  });
+
   testWidgets('ô lý do và bảng chọn chỉ hiện TÊN, không hiện mã', (tester) async {
     const a = PositionReasonEntity(id: 1, code: '001', name: 'Xử lý việc A');
     const b = PositionReasonEntity(id: 2, code: '002', name: 'Xử lý việc B');
@@ -263,7 +275,7 @@ class _SlowSubmitViewModel extends FakePositionDeclarationViewModel {
   void finish() => _done.complete();
 
   @override
-  Future<(bool success, String? message)> submitDeclaration({String? title, String? note}) async {
+  Future<(bool success, String? message)> submitDeclaration({String? note}) async {
     submitCalled = true;
     await _done.future;
     state = state.copyWith(successMessage: 'Đã lưu trên máy', photos: []);

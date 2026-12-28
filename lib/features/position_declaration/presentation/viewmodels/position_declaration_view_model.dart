@@ -317,7 +317,6 @@ class PositionDeclarationViewModel
 
   /// Gửi khai báo vị trí (§4)
   Future<(bool success, String? message)> submitDeclaration({
-    String? title,
     String? note,
   }) async {
     final problem = reasonProblem();
@@ -362,7 +361,6 @@ class PositionDeclarationViewModel
       accuracyM: state.accuracyM,
       address: state.address,
       isMockLocation: state.isMockLocation,
-      title: title?.trim().isNotEmpty == true ? title!.trim() : null,
       note: note?.trim().isNotEmpty == true ? note!.trim() : null,
       localPhotoPaths: state.photos.map((f) => f.path).toList(),
       clientTime: clientTimeIso,

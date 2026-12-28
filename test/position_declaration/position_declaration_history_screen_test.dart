@@ -63,7 +63,6 @@ class MockPositionDeclarationViewModel
 
   @override
   Future<(bool success, String? message)> submitDeclaration({
-    String? title,
     String? note,
   }) async =>
       (true, null);
