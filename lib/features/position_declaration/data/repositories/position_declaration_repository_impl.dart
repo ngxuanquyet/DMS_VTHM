@@ -162,8 +162,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     // 1. Lưu bản ghi cục bộ ở trạng thái pending trước
     await saveLocalDeclaration(declaration);
 
-    // Check-out / huỷ của lượt trước còn nằm hàng đợi ⇒ máy chủ vẫn coi lượt đó đang mở và từ chối khai báo. Đẩy chúng đi trước;
-    // chưa đi hết thì khai báo cũng vào hàng đợi, đứng sau chúng (cùng cách check-in lượt mới).
+    // Check-out / huỷ của lượt trước còn nằm hàng đợi ⇒ máy chủ vẫn coi lượt đó đang mở và từ chối khai báo TRỰC TUYẾN. Đẩy chúng đi
+    // trước; chưa đi hết thì khai báo vào hàng đợi — gói ngoại tuyến máy chủ nhận luôn (màn khai báo đã chặn lượt đang mở trên máy).
     final canSendNow = _isOnline &&
         (!await _database.hasOpenVisitLifecycleEntries() || await _ref.read(syncServiceProvider).flushVisitLifecycle());
 

@@ -33,7 +33,7 @@ class PositionDeclarationViewModel
     extends StateNotifier<PositionDeclarationState> {
   final PositionDeclarationRepository _repository;
   final LocationService _locationService;
-  final ImagePicker _picker = ImagePicker();
+  final ImagePicker _picker;
 
   /// Luật máy chủ cấp (mobile-rules `position`): số ảnh tối thiểu, danh sách văn phòng.
   final PositionRules Function() _rules;
@@ -47,12 +47,17 @@ class PositionDeclarationViewModel
   /// Lúc đo toạ độ đang giữ trong state.
   DateTime? _locatedAt;
 
+  /// Chỗ chụp tấm ảnh ĐẦU của lượt đang soạn — giữ riêng, không mất khi lấy lại vị trí.
+  ({double lat, double lng, double accuracy})? _photosAt;
+
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
     required LocationService locationService,
     PositionRules Function()? rules,
+    ImagePicker? picker,
   })  : _repository = repository,
         _locationService = locationService,
+        _picker = picker ?? ImagePicker(),
         _rules = rules ?? (() => const PositionRules()),
         super(const PositionDeclarationState()) {
     init();
@@ -186,26 +191,31 @@ class PositionDeclarationViewModel
     }
   }
 
-  /// Toạ độ còn đúng chỗ đang đứng không — gọi ngay trước khi gửi, và ([force]) khi quay lại từ màn khác. Quá cũ thì đo lại; đã đi xa
-  /// thì bỏ ảnh chụp ở chỗ trước. Trả `false` = chưa gửi được, đã báo lý do.
+  /// Toạ độ còn đúng chỗ đang đứng không — gọi ngay trước khi gửi, và ([force]) khi quay lại từ màn khác. Quá cũ thì đo lại; ảnh chụp ở
+  /// chỗ khác thì bỏ. Trả `false` = chưa gửi được, đã báo lý do.
   Future<bool> ensureFreshLocation(BuildContext? context, {bool force = false}) async {
-    final (oldLat, oldLng, address, at) = (state.lat, state.lng, state.address, _locatedAt);
-    if (oldLat == null || oldLng == null) return false;
-    if (!force && at != null && DateTime.now().difference(at).abs() <= _maxFallbackAge) return true;
-
-    await fetchCurrentLocation(context);
-    final (lat, lng) = (state.lat, state.lng);
-    if (!mounted || lat == null || lng == null) return false;
-    if (!(haversineMeters(oldLat, oldLng, lat, lng) > _movedM)) {
-      if (state.address == null && address != null) state = state.copyWith(address: address);
-      return true;
+    final (address, at) = (state.address, _locatedAt);
+    if (force || at == null || DateTime.now().difference(at).abs() > _maxFallbackAge) {
+      await fetchCurrentLocation(context);
+      if (!mounted) return false;
+      // Đứng nguyên thì địa chỉ cũ còn đúng — thẻ bản đồ chỉ tra lại khi toạ độ đổi.
+      if (state.address == null && address != null && !_photosTakenElsewhere()) state = state.copyWith(address: address);
     }
-    if (state.photos.isEmpty) return true;
+    if (state.lat == null || state.lng == null) return false;
+    if (!_photosTakenElsewhere()) return true;
+
     state = state.copyWith(
       photos: [],
       errorMessage: 'Vị trí đã thay đổi so với lúc chụp ảnh. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
     );
     return false;
+  }
+
+  /// Ảnh đang giữ chụp ở chỗ khác chỗ đang đứng. Trừ sai số của cả hai lần đo: đứng yên mà GPS nhảy thì không phải đã đi.
+  bool _photosTakenElsewhere() {
+    final (from, lat, lng) = (_photosAt, state.lat, state.lng);
+    if (state.photos.isEmpty || from == null || lat == null || lng == null) return false;
+    return haversineMeters(from.lat, from.lng, lat, lng) - from.accuracy - (state.accuracyM ?? 0) > _movedM;
   }
 
   /// Địa chỉ thẻ bản đồ vừa tra được cho toạ độ ([lat], [lng]) — chỉ nhận khi đó còn là toạ độ hiện tại: lượt tra của lần
@@ -238,6 +248,7 @@ class PositionDeclarationViewModel
       return false;
     }
 
+    final (shotLat, shotLng, shotAccuracy) = (state.lat!, state.lng!, state.accuracyM ?? 0);
     try {
       final picked = await _picker.pickImage(
         source: ImageSource.camera,
@@ -251,15 +262,16 @@ class PositionDeclarationViewModel
         final watermarked = await PhotoWatermarkHelper.addWatermark(
           imageFile: file,
           timestamp: DateTime.now(),
-          latitude: state.lat,
-          longitude: state.lng,
-          accuracy: state.accuracyM,
+          latitude: shotLat,
+          longitude: shotLng,
+          accuracy: shotAccuracy,
           locationName: (state.address != null && state.address!.isNotEmpty)
               ? state.address!
               : 'Khai báo vị trí',
         );
         // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
         await PhotoTempFiles.deleteUnlessSame(file, watermarked);
+        if (state.photos.isEmpty) _photosAt = (lat: shotLat, lng: shotLng, accuracy: shotAccuracy);
         final updatedPhotos = List<File>.from(state.photos)..add(watermarked);
         state = state.copyWith(
           photos: updatedPhotos,

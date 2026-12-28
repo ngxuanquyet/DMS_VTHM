@@ -454,44 +454,15 @@ void main() {
       expect(await db.isVisitCreateHeld(b2), isFalse);
     });
 
-    test('khai báo vị trí (28/12/2026): chờ check-out lượt trước, bị báo còn lượt mở thì CHỜ, gửi kèm điểm bán liên quan', () async {
-      boot((o) => o.path == '/dms/position-declarations'
-          ? (422, {'success': false, 'code': openVisitErrorCode, 'message': 'còn lượt'})
-          : null);
+    test('khai báo vị trí (28/12/2026) KHÔNG chờ check-out lượt trước — chờ lâu là lệch giờ khai; gửi kèm điểm bán liên quan', () async {
+      boot((o) => null);
       final later = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
-      final close = await enqueue('visit', 'checkout', 'coA', parent: 'visitA', payload: '{"visit_id":901}', nextAttemptAt: later);
-      final id = await enqueue('declaration', 'create', 'declB', payload: '{"reason_id":1,"lat":21.0,"lng":105.8,"outlet_id":77}');
-      expect(await db.isVisitCreateHeld(await row(id)), isTrue);
-      await container.read(syncServiceProvider).syncQueue();
-      expect(adapter.calls.where((c) => c.path == '/dms/position-declarations'), isEmpty, reason: 'check-out chưa đi thì chưa gửi');
-
-      await (db.delete(db.syncQueueEntries)..where((t) => t.id.equals(close))).go();
+      await enqueue('visit', 'checkout', 'coA', parent: 'visitA', payload: '{"visit_id":901}', nextAttemptAt: later);
+      await enqueue('declaration', 'create', 'declB', payload: '{"reason_id":1,"lat":21.0,"lng":105.8,"outlet_id":77}');
       await container.read(syncServiceProvider).syncQueue();
       final sent = adapter.calls.firstWhere((c) => c.path == '/dms/position-declarations').data as Map;
       expect(sent['outlet_id'], 77);
-      expect((await row(id)).state, 'pending', reason: 'chờ lượt trước đóng, không bỏ khai báo');
-
-      // Quá trần số lần vẫn không chết (khai báo chết là mất hẳn), và ảnh đã tải không tải lại.
-      final photo = File('${Directory.systemTemp.path}/decl_zz.jpg')..writeAsBytesSync([1, 2, 3]);
-      addTearDown(() => photo.deleteSync());
-      final token = 'a' * 32;
-      await db.updatePayload(
-          id,
-          jsonEncode({
-            'reason_id': 1,
-            'lat': 21.0,
-            'lng': 105.8,
-            'local_photo_paths': [photo.path],
-            declarationUploadedTokensKey: {
-              photo.path: {'token': token, 'at': DateTime.now().millisecondsSinceEpoch}
-            },
-            openVisitCountKey: openVisitMaxAttempts,
-          }));
-      adapter.calls.clear();
-      await container.read(syncServiceProvider).syncQueue(force: true);
-      expect(adapter.calls.where((c) => c.path == '/dms/position-photos'), isEmpty);
-      expect((adapter.calls.firstWhere((c) => c.path == '/dms/position-declarations').data as Map)['photo_tokens'], [token]);
-      expect((await row(id)).state, 'pending');
+      expect(sent['is_offline_sync'], isTrue);
     });
 
     test('DMS_VISIT_STILL_OPEN quá trần số lần ⇒ báo lỗi (dead), không thử mãi', () async {

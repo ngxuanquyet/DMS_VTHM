@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:vthm_dms/core/rules/mobile_rules_model.dart';
 import 'package:vthm_dms/core/services/location_service.dart';
 import 'package:vthm_dms/features/position_declaration/data/models/position_declaration_request_model.dart';
@@ -36,14 +35,20 @@ class _Repo implements PositionDeclarationRepository {
 class _Location implements LocationService {
   double lat = 21;
   Duration age = Duration.zero;
+  double accuracy = 5;
 
   @override
   Future<Position?> getFreshPosition({Duration timeLimit = const Duration(seconds: 8)}) async => Position(
-      latitude: lat, longitude: 105, timestamp: DateTime.now().subtract(age), accuracy: 5, altitude: 0, altitudeAccuracy: 0, heading: 0,
+      latitude: lat, longitude: 105, timestamp: DateTime.now().subtract(age), accuracy: accuracy, altitude: 0, altitudeAccuracy: 0, heading: 0,
       headingAccuracy: 0, speed: 0, speedAccuracy: 0);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Picker implements ImagePicker {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<XFile?>.value(XFile('khong_co.jpg'));
 }
 
 void main() {
@@ -55,7 +60,7 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     repo = _Repo();
     location = _Location();
-    vm = PositionDeclarationViewModel(repository: repo, locationService: location, rules: () => rules);
+    vm = PositionDeclarationViewModel(repository: repo, locationService: location, rules: () => rules, picker: _Picker());
     addTearDown(vm.dispose);
     await tester.pumpWidget(const SizedBox());
     await vm.fetchCurrentLocation(tester.element(find.byType(SizedBox)));
@@ -118,13 +123,23 @@ void main() {
     expect(await vm.ensureFreshLocation(null), isTrue);
     expect(vm.state.lat, 21.0005);
 
-    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-    vm.state = vm.state.copyWith(photos: [File('a.jpg')]);
+    expect(await tester.runAsync(vm.takePhotoFromCamera), isTrue);
     location.lat = 21.2; // ~22 km
-    expect(await vm.ensureFreshLocation(null, force: true), isFalse);
+    await vm.fetchCurrentLocation(null); // người dùng tự bấm «Cập nhật lại vị trí» rồi gửi
+    expect(await vm.ensureFreshLocation(null), isFalse);
     expect(vm.state.photos, isEmpty);
     expect(vm.state.errorMessage, contains('Vị trí đã thay đổi'));
     expect(vm.state.lat, 21.2);
+
+    // Sai số lớn: đứng yên mà GPS nhảy 350 m thì giữ ảnh.
+    location.accuracy = 400;
+    await vm.fetchCurrentLocation(null);
+    expect(await tester.runAsync(vm.takePhotoFromCamera), isTrue);
+    location
+      ..accuracy = 5
+      ..lat = 21.20315;
+    expect(await vm.ensureFreshLocation(null, force: true), isTrue);
+    expect(vm.state.photos, hasLength(1));
   });
 
   testWidgets('máy chủ chưa gửi danh sách văn phòng ⇒ app không tự chặn', (tester) async {
