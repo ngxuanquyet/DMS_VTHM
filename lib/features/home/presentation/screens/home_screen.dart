@@ -27,6 +27,7 @@ import '../../../forms/presentation/viewmodels/forms_view_model.dart';
 import '../../../route/presentation/viewmodels/route_view_model.dart';
 import '../../../../core/services/anti_fraud_service.dart';
 import '../states/home_state.dart';
+import '../widgets/festive_greeting.dart';
 import '../viewmodels/home_view_model.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/database_provider.dart';
@@ -410,6 +411,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final strings = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final attState = ref.watch(attendanceViewModelProvider);
+    final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
 
     ref.listen<HomeState>(homeViewModelProvider, (prev, next) {
       if (next.status == HomeStatus.error &&
@@ -475,7 +477,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                       children: [
                         // Greeting
                         if (homeState.dashboard?.greeting != null)
-                          GreetingHeader(greeting: homeState.dashboard!.greeting),
+                          if (isFestive)
+                            FestiveGreeting(child: GreetingHeader(greeting: homeState.dashboard!.greeting))
+                          else
+                            GreetingHeader(greeting: homeState.dashboard!.greeting),
                         const SizedBox(height: AppSpacing.stackLg),
 
                         // Card trạng thái chấm công

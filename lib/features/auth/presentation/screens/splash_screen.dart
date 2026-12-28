@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -5,9 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/network/connectivity_provider.dart';
+import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/festive_animation.dart';
 import '../../../profile/presentation/viewmodels/profile_view_model.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../consent/data/privacy_consent_service.dart';
@@ -126,62 +130,90 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
+    final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
+    final screen = MediaQuery.sizeOf(context);
+
     return Scaffold(
       backgroundColor: AppColors.surfaceBright,
       body: SafeArea(
         child: Column(
           children: [
-            const Spacer(flex: 3),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Ngày Tết: hiệu ứng ở trên cùng, logo sát dưới. Cỡ hiệu ứng theo chỗ còn lại sau khối logo + tên app;
+                  // quá chật (màn nằm ngang, chữ rất lớn) thì dùng bố cục thường.
+                  final festiveLogo = screen.height < 700 ? 84.0 : 112.0;
+                  // Cộng từng dòng theo cỡ riêng: Android 14+ phóng chữ nhỏ nhiều hơn chữ lớn.
+                  final scaler = MediaQuery.textScalerOf(context);
+                  final nameHeight = 32 + scaler.scale(28) * 52 / 45 + scaler.scale(12) * 16 / 11;
+                  final festiveSize = [screen.width * 0.66, screen.height * 0.33, box.maxHeight - festiveLogo - nameHeight].reduce(math.min);
+                  final showFestive = isFestive && festiveSize >= 120;
+                  final logoSize = showFestive ? festiveLogo : 120.0;
 
-            // Brand Identity Section
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Brand Logo
-                    SvgPicture.asset(
-                      AppAssets.logo,
-                      width: 120,
-                      height: 120,
-                    ),
-                    const SizedBox(height: 18),
+                  return Column(
+                    children: [
+                      if (showFestive) ...[
+                        FestiveAnimation(asset: AppAssets.happyNewYear, size: festiveSize),
+                        const Spacer(),
+                      ] else
+                        const Spacer(flex: 3),
 
-                    // Primary Brand Name
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        AppConstants.appName.toUpperCase(),
-                        maxLines: 1,
-                        style: AppTypography.displayLarge(
-                          color: AppColors.primary,
-                        ).copyWith(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2.0,
+                      // Brand Identity Section
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Brand Logo
+                              SvgPicture.asset(
+                                AppAssets.logo,
+                                key: const ValueKey('splash_logo'),
+                                width: logoSize,
+                                height: logoSize,
+                              ),
+                              const SizedBox(height: 18),
+
+                              // Primary Brand Name
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  AppConstants.appName.toUpperCase(),
+                                  maxLines: 1,
+                                  style: AppTypography.displayLarge(
+                                    color: AppColors.primary,
+                                  ).copyWith(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 2.0,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+
+                              // Subtitle
+                              Text(
+                                'VTHM GROUP',
+                                style: AppTypography.labelSmall(
+                                  color: AppColors.onSurfaceVariant,
+                                ).copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1.8,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
 
-                    // Subtitle
-                    Text(
-                      'VTHM GROUP',
-                      style: AppTypography.labelSmall(
-                        color: AppColors.onSurfaceVariant,
-                      ).copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.8,
-                      ),
-                    ),
-                  ],
-                ),
+                      const Spacer(flex: 3),
+                    ],
+                  );
+                },
               ),
             ),
-
-            const Spacer(flex: 3),
 
             // Brand Tagline
             Padding(

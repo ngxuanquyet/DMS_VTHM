@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import '../utils/geo.dart';
 
 /// Mô hình luật thị trường cho app di động (GET /dms/mobile-rules)
@@ -223,12 +225,39 @@ class AppUpdateRules {
   int get hashCode => Object.hash(minBuild, androidManifestUrl, iosLatestBuild, iosUpdateUrl);
 }
 
+/// Giao diện Tết (mobile-rules `festive`) — bật/tắt và khoảng ngày đặt trên One. Server cũ không gửi ⇒ tắt.
+class FestiveRules {
+  final bool enabled;
+
+  /// Ngày đầu / ngày cuối còn hiện, dạng `YYYY-MM-DD`.
+  final String startDate;
+  final String endDate;
+
+  const FestiveRules({this.enabled = false, this.startDate = '', this.endDate = ''});
+
+  /// [now] (giờ máy) nằm trong khoảng ngày, tính cả hai đầu. Thiếu một đầu ⇒ không hiện.
+  bool isActive(DateTime now) {
+    if (!enabled || startDate.isEmpty || endDate.isEmpty) return false;
+    final today = DateFormat('yyyy-MM-dd').format(now);
+    return today.compareTo(startDate) >= 0 && today.compareTo(endDate) <= 0;
+  }
+
+  factory FestiveRules.fromJson(Map<String, dynamic> json) => FestiveRules(
+        enabled: json['enabled'] == true,
+        startDate: json['start_date']?.toString() ?? '',
+        endDate: json['end_date']?.toString() ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {'enabled': enabled, 'start_date': startDate, 'end_date': endDate};
+}
+
 class MobileRules {
   final VisitRules visit;
   final PositionRules position;
   final FormsRules forms;
   final ClockRules clock;
   final AppUpdateRules appUpdate;
+  final FestiveRules festive;
 
   const MobileRules({
     this.visit = const VisitRules(),
@@ -236,6 +265,7 @@ class MobileRules {
     this.forms = const FormsRules(),
     this.clock = const ClockRules(),
     this.appUpdate = const AppUpdateRules(),
+    this.festive = const FestiveRules(),
   });
 
   factory MobileRules.fromJson(Map<String, dynamic> json) {
@@ -255,6 +285,9 @@ class MobileRules {
       appUpdate: json['app_update'] is Map<String, dynamic>
           ? AppUpdateRules.fromJson(json['app_update'] as Map<String, dynamic>)
           : const AppUpdateRules(),
+      festive: json['festive'] is Map<String, dynamic>
+          ? FestiveRules.fromJson(json['festive'] as Map<String, dynamic>)
+          : const FestiveRules(),
     );
   }
 
@@ -264,5 +297,6 @@ class MobileRules {
         'forms': forms.toJson(),
         'clock': clock.toJson(),
         'app_update': appUpdate.toJson(),
+        'festive': festive.toJson(),
       };
 }

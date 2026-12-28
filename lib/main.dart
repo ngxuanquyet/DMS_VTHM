@@ -10,6 +10,7 @@ import 'core/constants/app_constants.dart';
 import 'core/localization/language_provider.dart';
 import 'core/network/connectivity_provider.dart';
 import 'core/router/app_router.dart';
+import 'core/rules/mobile_rules_service.dart';
 import 'core/services/app_notification_service.dart';
 import 'core/services/error_tracker_service.dart';
 import 'core/services/fcm_push_service.dart';
@@ -99,6 +100,8 @@ void main() async {
   } catch (e) {
     debugPrint('[Main] Khởi tạo FcmPushService lỗi: $e');
   }
+
+  MobileRulesNotifier.preloaded = await MobileRulesNotifier.getCachedRules();
 
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(

@@ -37,12 +37,14 @@ class GreetingHeader extends ConsumerWidget {
                   : AppColors.onSurfaceVariant,
             ),
             const SizedBox(width: 6),
-            Text(
-              greeting.role,
-              style: AppTypography.bodyMedium(
-                color: isDark
-                    ? AppColors.darkOnSurfaceVariant
-                    : AppColors.onSurfaceVariant,
+            Expanded(
+              child: Text(
+                greeting.role,
+                style: AppTypography.bodyMedium(
+                  color: isDark
+                      ? AppColors.darkOnSurfaceVariant
+                      : AppColors.onSurfaceVariant,
+                ),
               ),
             ),
           ],

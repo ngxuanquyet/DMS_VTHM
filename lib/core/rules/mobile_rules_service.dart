@@ -16,7 +16,10 @@ class MobileRulesNotifier extends StateNotifier<MobileRules> with WidgetsBinding
   static const String cacheKey = 'dms_mobile_rules_cache_v1';
   bool _isFetching = false;
 
-  MobileRulesNotifier(this._apiClient) : super(const MobileRules()) {
+  /// Bản lưu đọc sẵn trong `main()` trước khung hình đầu — màn mở đầu biết ngay có hiện giao diện Tết không, không nhảy bố cục.
+  static MobileRules? preloaded;
+
+  MobileRulesNotifier(this._apiClient) : super(preloaded ?? const MobileRules()) {
     try {
       WidgetsBinding.instance.addObserver(this);
     } catch (_) {}

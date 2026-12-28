@@ -94,6 +94,7 @@ flutter:
     - assets/icons/
     - assets/images/
     - assets/animations/
+    - assets/animations/animation_new_year/
     - shorebird.yaml
 
   # An image asset can refer to one or more resolution-specific "variants", see
