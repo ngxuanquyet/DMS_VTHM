@@ -48,7 +48,9 @@ class _Location implements LocationService {
 
 class _Picker implements ImagePicker {
   @override
-  dynamic noSuchMethod(Invocation invocation) => Future<XFile?>.value(XFile('khong_co.jpg'));
+  dynamic noSuchMethod(Invocation invocation) => Future<XFile?>.value(XFile('khong_co_${_n++}.jpg'));
+
+  int _n = 0;
 }
 
 void main() {
@@ -128,8 +130,26 @@ void main() {
     await vm.fetchCurrentLocation(null); // người dùng tự bấm «Cập nhật lại vị trí» rồi gửi
     expect(await vm.ensureFreshLocation(null), isFalse);
     expect(vm.state.photos, isEmpty);
-    expect(vm.state.errorMessage, contains('Vị trí đã thay đổi'));
+    expect(vm.state.errorMessage, contains('vị trí đã thay đổi'));
     expect(vm.state.lat, 21.2);
+
+    // Ảnh chỗ cũ + ảnh chỗ mới: chỉ bỏ tấm chụp ở chỗ cũ.
+    expect(await tester.runAsync(vm.takePhotoFromCamera), isTrue);
+    location.lat = 21.4;
+    await vm.fetchCurrentLocation(null);
+    expect(await tester.runAsync(vm.takePhotoFromCamera), isTrue);
+    expect(await vm.ensureFreshLocation(null), isFalse);
+    expect(vm.state.photos, hasLength(1));
+    expect(await vm.ensureFreshLocation(null), isTrue);
+    vm.removePhoto(0);
+
+    // Đi chỗ khác thì không mang theo địa chỉ chỗ cũ; đứng nguyên thì giữ.
+    vm.setResolvedAddress(21.4, 105, 'Chỗ cũ');
+    expect(await vm.ensureFreshLocation(null, force: true), isTrue);
+    expect(vm.state.address, 'Chỗ cũ');
+    location.lat = 21.2;
+    expect(await vm.ensureFreshLocation(null, force: true), isTrue);
+    expect(vm.state.address, isNull);
 
     // Sai số lớn: đứng yên mà GPS nhảy 350 m thì giữ ảnh.
     location.accuracy = 400;

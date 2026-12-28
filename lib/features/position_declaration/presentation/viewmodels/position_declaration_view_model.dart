@@ -47,8 +47,8 @@ class PositionDeclarationViewModel
   /// Lúc đo toạ độ đang giữ trong state.
   DateTime? _locatedAt;
 
-  /// Chỗ chụp tấm ảnh ĐẦU của lượt đang soạn — giữ riêng, không mất khi lấy lại vị trí.
-  ({double lat, double lng, double accuracy})? _photosAt;
+  /// Chỗ chụp của từng ảnh (theo đường dẫn) — giữ riêng, không mất khi lấy lại vị trí.
+  final Map<String, ({double lat, double lng, double accuracy})> _photosAt = {};
 
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
@@ -194,27 +194,32 @@ class PositionDeclarationViewModel
   /// Toạ độ còn đúng chỗ đang đứng không — gọi ngay trước khi gửi, và ([force]) khi quay lại từ màn khác. Quá cũ thì đo lại; ảnh chụp ở
   /// chỗ khác thì bỏ. Trả `false` = chưa gửi được, đã báo lý do.
   Future<bool> ensureFreshLocation(BuildContext? context, {bool force = false}) async {
-    final (address, at) = (state.address, _locatedAt);
+    final (address, at, oldLat, oldLng) = (state.address, _locatedAt, state.lat, state.lng);
     if (force || at == null || DateTime.now().difference(at).abs() > _maxFallbackAge) {
       await fetchCurrentLocation(context);
       if (!mounted) return false;
-      // Đứng nguyên thì địa chỉ cũ còn đúng — thẻ bản đồ chỉ tra lại khi toạ độ đổi.
-      if (state.address == null && address != null && !_photosTakenElsewhere()) state = state.copyWith(address: address);
+      // Đứng nguyên thì địa chỉ cũ còn đúng — mất mạng thì không tra lại được. Đã đi chỗ khác thì để trống, không gắn địa chỉ chỗ cũ.
+      final (lat, lng) = (state.lat, state.lng);
+      if (state.address == null && address != null && oldLat != null && oldLng != null && lat != null && lng != null &&
+          haversineMeters(oldLat, oldLng, lat, lng) <= _movedM) {
+        state = state.copyWith(address: address);
+      }
     }
     if (state.lat == null || state.lng == null) return false;
-    if (!_photosTakenElsewhere()) return true;
+    final here = state.photos.where((f) => !_takenElsewhere(f)).toList();
+    if (here.length == state.photos.length) return true;
 
     state = state.copyWith(
-      photos: [],
-      errorMessage: 'Vị trí đã thay đổi so với lúc chụp ảnh. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
+      photos: here,
+      errorMessage: 'Đã bỏ ảnh chụp ở chỗ khác vì vị trí đã thay đổi. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
     );
     return false;
   }
 
-  /// Ảnh đang giữ chụp ở chỗ khác chỗ đang đứng. Trừ sai số của cả hai lần đo: đứng yên mà GPS nhảy thì không phải đã đi.
-  bool _photosTakenElsewhere() {
-    final (from, lat, lng) = (_photosAt, state.lat, state.lng);
-    if (state.photos.isEmpty || from == null || lat == null || lng == null) return false;
+  /// Ảnh [photo] chụp ở chỗ khác chỗ đang đứng. Trừ sai số của cả hai lần đo: đứng yên mà GPS nhảy thì không phải đã đi.
+  bool _takenElsewhere(File photo) {
+    final (from, lat, lng) = (_photosAt[photo.path], state.lat, state.lng);
+    if (from == null || lat == null || lng == null) return false;
     return haversineMeters(from.lat, from.lng, lat, lng) - from.accuracy - (state.accuracyM ?? 0) > _movedM;
   }
 
@@ -271,7 +276,7 @@ class PositionDeclarationViewModel
         );
         // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
         await PhotoTempFiles.deleteUnlessSame(file, watermarked);
-        if (state.photos.isEmpty) _photosAt = (lat: shotLat, lng: shotLng, accuracy: shotAccuracy);
+        _photosAt[watermarked.path] = (lat: shotLat, lng: shotLng, accuracy: shotAccuracy);
         final updatedPhotos = List<File>.from(state.photos)..add(watermarked);
         state = state.copyWith(
           photos: updatedPhotos,
