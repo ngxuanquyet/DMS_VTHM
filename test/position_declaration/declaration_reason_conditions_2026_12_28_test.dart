@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -33,10 +35,11 @@ class _Repo implements PositionDeclarationRepository {
 
 class _Location implements LocationService {
   double lat = 21;
+  Duration age = Duration.zero;
 
   @override
   Future<Position?> getFreshPosition({Duration timeLimit = const Duration(seconds: 8)}) async => Position(
-      latitude: lat, longitude: 105, timestamp: DateTime.now(), accuracy: 5, altitude: 0, altitudeAccuracy: 0, heading: 0,
+      latitude: lat, longitude: 105, timestamp: DateTime.now().subtract(age), accuracy: 5, altitude: 0, altitudeAccuracy: 0, heading: 0,
       headingAccuracy: 0, speed: 0, speedAccuracy: 0);
 
   @override
@@ -97,6 +100,31 @@ void main() {
     expect(repo.sent, isNull);
     vm.selectReason(_khac);
     expect(vm.reasonProblem(), isNull);
+  });
+
+  testWidgets('màn mở lâu rồi mới gửi: đo lại vị trí; đã đi xa thì bỏ ảnh cũ và chưa gửi', (tester) async {
+    await open(tester);
+    location.lat = 21.5;
+    expect(await vm.ensureFreshLocation(null), isTrue);
+    expect(vm.state.lat, 21, reason: 'vừa lấy xong thì không đo lại');
+
+    location
+      ..age = const Duration(minutes: 10)
+      ..lat = 21;
+    await vm.fetchCurrentLocation(null);
+    location
+      ..age = Duration.zero
+      ..lat = 21.0005; // ~55 m
+    expect(await vm.ensureFreshLocation(null), isTrue);
+    expect(vm.state.lat, 21.0005);
+
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    vm.state = vm.state.copyWith(photos: [File('a.jpg')]);
+    location.lat = 21.2; // ~22 km
+    expect(await vm.ensureFreshLocation(null, force: true), isFalse);
+    expect(vm.state.photos, isEmpty);
+    expect(vm.state.errorMessage, contains('Vị trí đã thay đổi'));
+    expect(vm.state.lat, 21.2);
   });
 
   testWidgets('máy chủ chưa gửi danh sách văn phòng ⇒ app không tự chặn', (tester) async {

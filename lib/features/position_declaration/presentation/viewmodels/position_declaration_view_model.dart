@@ -10,6 +10,7 @@ import '../../../../core/rules/mobile_rules_model.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/errors/app_exceptions.dart';
+import '../../../../core/utils/geo.dart';
 import '../../../../core/utils/photo_watermark_helper.dart';
 import '../../../../core/utils/photo_temp_files.dart';
 import '../../../../core/utils/string_utils.dart';
@@ -39,6 +40,12 @@ class PositionDeclarationViewModel
 
   /// Vị trí trong bộ nhớ đệm chỉ được dùng thay GPS mới khi chưa quá tuổi này.
   static const _maxFallbackAge = Duration(minutes: 5);
+
+  /// Đi xa hơn chừng này so với lúc lấy vị trí thì ảnh đã chụp không còn là ảnh ở chỗ đang đứng.
+  static const _movedM = 200.0;
+
+  /// Lúc đo toạ độ đang giữ trong state.
+  DateTime? _locatedAt;
 
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
@@ -157,6 +164,7 @@ class PositionDeclarationViewModel
       }
 
       if (pos != null) {
+        _locatedAt = pos.timestamp;
         state = state.copyWith(
           lat: pos.latitude,
           lng: pos.longitude,
@@ -176,6 +184,28 @@ class PositionDeclarationViewModel
         errorMessage: 'Lỗi khi lấy vị trí: $e',
       );
     }
+  }
+
+  /// Toạ độ còn đúng chỗ đang đứng không — gọi ngay trước khi gửi, và ([force]) khi quay lại từ màn khác. Quá cũ thì đo lại; đã đi xa
+  /// thì bỏ ảnh chụp ở chỗ trước. Trả `false` = chưa gửi được, đã báo lý do.
+  Future<bool> ensureFreshLocation(BuildContext? context, {bool force = false}) async {
+    final (oldLat, oldLng, address, at) = (state.lat, state.lng, state.address, _locatedAt);
+    if (oldLat == null || oldLng == null) return false;
+    if (!force && at != null && DateTime.now().difference(at).abs() <= _maxFallbackAge) return true;
+
+    await fetchCurrentLocation(context);
+    final (lat, lng) = (state.lat, state.lng);
+    if (!mounted || lat == null || lng == null) return false;
+    if (!(haversineMeters(oldLat, oldLng, lat, lng) > _movedM)) {
+      if (state.address == null && address != null) state = state.copyWith(address: address);
+      return true;
+    }
+    if (state.photos.isEmpty) return true;
+    state = state.copyWith(
+      photos: [],
+      errorMessage: 'Vị trí đã thay đổi so với lúc chụp ảnh. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
+    );
+    return false;
   }
 
   /// Địa chỉ thẻ bản đồ vừa tra được cho toạ độ ([lat], [lng]) — chỉ nhận khi đó còn là toạ độ hiện tại: lượt tra của lần

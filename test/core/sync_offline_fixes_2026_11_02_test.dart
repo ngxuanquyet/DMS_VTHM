@@ -470,6 +470,28 @@ void main() {
       final sent = adapter.calls.firstWhere((c) => c.path == '/dms/position-declarations').data as Map;
       expect(sent['outlet_id'], 77);
       expect((await row(id)).state, 'pending', reason: 'chờ lượt trước đóng, không bỏ khai báo');
+
+      // Quá trần số lần vẫn không chết (khai báo chết là mất hẳn), và ảnh đã tải không tải lại.
+      final photo = File('${Directory.systemTemp.path}/decl_zz.jpg')..writeAsBytesSync([1, 2, 3]);
+      addTearDown(() => photo.deleteSync());
+      final token = 'a' * 32;
+      await db.updatePayload(
+          id,
+          jsonEncode({
+            'reason_id': 1,
+            'lat': 21.0,
+            'lng': 105.8,
+            'local_photo_paths': [photo.path],
+            declarationUploadedTokensKey: {
+              photo.path: {'token': token, 'at': DateTime.now().millisecondsSinceEpoch}
+            },
+            openVisitCountKey: openVisitMaxAttempts,
+          }));
+      adapter.calls.clear();
+      await container.read(syncServiceProvider).syncQueue(force: true);
+      expect(adapter.calls.where((c) => c.path == '/dms/position-photos'), isEmpty);
+      expect((adapter.calls.firstWhere((c) => c.path == '/dms/position-declarations').data as Map)['photo_tokens'], [token]);
+      expect((await row(id)).state, 'pending');
     });
 
     test('DMS_VISIT_STILL_OPEN quá trần số lần ⇒ báo lỗi (dead), không thử mãi', () async {

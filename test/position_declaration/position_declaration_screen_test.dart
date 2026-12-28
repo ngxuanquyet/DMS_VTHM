@@ -48,6 +48,9 @@ class FakePositionDeclarationViewModel
   String? reasonProblem() => null;
 
   @override
+  Future<bool> ensureFreshLocation(BuildContext? context, {bool force = false}) async => true;
+
+  @override
   void clearLocation() {
     state = state.copyWith(clearLocation: true);
   }

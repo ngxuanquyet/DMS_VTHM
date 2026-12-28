@@ -288,11 +288,12 @@ class _PositionDeclarationScreenState
       activeVisit: active,
       activeDealerName: active.customerName.isNotEmpty ? active.customerName : 'Điểm bán',
       blockedReason: 'Bạn chưa thể khai báo vị trí khi lượt viếng thăm này chưa kết thúc.',
-      blockedInstruction: 'Hãy check-out hoặc huỷ lượt, rồi quay lại gửi khai báo. Lý do và ảnh đã chụp vẫn được giữ.',
+      blockedInstruction: 'Hãy check-out hoặc huỷ lượt, rồi quay lại gửi khai báo.',
     );
     if (dealer != null && mounted) {
       ref.read(checkInViewModelProvider.notifier).initCheckinWithDealer(dealer);
       await context.push('/check-in', extra: dealer);
+      if (mounted) await ref.read(positionDeclarationViewModelProvider.notifier).ensureFreshLocation(context, force: true);
     }
     return true;
   }
@@ -751,20 +752,28 @@ class _PositionDeclarationScreenState
         }
 
         if (await _blockedByOpenVisit() || !context.mounted) return;
+        // Màn mở lâu (vừa đi chỗ khác) ⇒ đo lại vị trí; điều kiện văn phòng xét lại theo chỗ mới.
+        if (!await vm.ensureFreshLocation(context) || !context.mounted) return;
+        final movedProblem = vm.reasonProblem();
+        if (movedProblem != null) {
+          AppSnackBar.showError(context, movedProblem);
+          return;
+        }
+        final current = ref.read(positionDeclarationViewModelProvider);
 
         // 🔴 KIỂM TRA CHỐNG GIAN LẬN TRƯỚC KHI GỬI KHAI BÁO VỊ TRÍ
         final pos = Position(
-          latitude: state.lat!,
-          longitude: state.lng!,
+          latitude: current.lat!,
+          longitude: current.lng!,
           timestamp: DateTime.now(),
-          accuracy: state.accuracyM ?? 0,
+          accuracy: current.accuracyM ?? 0,
           altitude: 0,
           altitudeAccuracy: 0,
           heading: 0,
           headingAccuracy: 0,
           speed: 0,
           speedAccuracy: 0,
-          isMocked: state.isMockLocation,
+          isMocked: current.isMockLocation,
         );
 
         final fraudCheck = await ref.read(antiFraudServiceProvider).validateAction(

@@ -177,6 +177,10 @@ class _ParentPendingException extends AppException {
 /// (#26462). Không bao giờ gửi lên máy chủ (CustomerPayloadHelper chỉ lấy khoá trong danh sách trắng; còn gỡ thẳng).
 const String customerUploadedTokensKey = '_uploaded_photo_tokens';
 
+/// Token ảnh khai báo vị trí đã tải lên: `{đường dẫn: {token, at}}` — lần thử sau dùng lại, chỉ trong [customerUploadedTokenReuseWindow] (máy chủ
+/// dọn ảnh không gắn khai báo sau 1 ngày; token đã bị dọn thì khai báo bị từ chối vì thiếu ảnh).
+const String declarationUploadedTokensKey = '_uploaded_declaration_tokens';
+
 /// Token ảnh tạm của máy chủ bị dọn sau khoảng một ngày ⇒ chỉ dùng lại token tải trong vòng này; cũ hơn thì tải lại từ tệp
 /// gốc (không gửi token có thể đã chết ⇒ 422 dòng tạo).
 const Duration customerUploadedTokenReuseWindow = Duration(hours: 12);
@@ -1782,6 +1786,9 @@ class SyncService {
     }
 
     final localPaths = rawSource['local_photo_paths'];
+    final savedTokens = rawSource[declarationUploadedTokensKey];
+    final uploaded = <String, dynamic>{if (savedTokens is Map) ...Map<String, dynamic>.from(savedTokens)};
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     if (localPaths is List) {
       for (final p in localPaths) {
         final path = p.toString().trim();
@@ -1792,7 +1799,19 @@ class SyncService {
           if (file == null) {
             throw const AppException('Ảnh khai báo vị trí không còn trên máy, không gửi được.', 410);
           }
-          final token = await _uploadTempPhoto('/dms/position-photos', file);
+          final saved = uploaded[path];
+          final savedAt = saved is Map ? (saved['at'] as num?)?.toInt() ?? 0 : 0;
+          final String token;
+          if (saved is Map && nowMs - savedAt < customerUploadedTokenReuseWindow.inMilliseconds) {
+            token = saved['token'].toString();
+          } else {
+            token = await _uploadTempPhoto('/dms/position-photos', file);
+            uploaded[path] = {'token': token, 'at': nowMs};
+            // Ghi NGAY: khai báo chờ lượt trước đóng được thử lại nhiều lần, không tải lại ảnh mỗi lần.
+            final stored = jsonDecode((await _db.getEntryById(entry.id))?.payload ?? entry.payload) as Map<String, dynamic>;
+            stored[declarationUploadedTokensKey] = uploaded;
+            await _db.updatePayload(entry.id, jsonEncode(stored));
+          }
           if (!resolvedTokens.contains(token)) {
             resolvedTokens.add(token);
           }
@@ -2137,7 +2156,8 @@ class SyncService {
     if (stillOpen) {
       Map<String, dynamic> p = {};
       try {
-        p = jsonDecode(entry.payload) as Map<String, dynamic>;
+        // Đọc lại dòng: lượt gửi vừa rồi có thể đã ghi token ảnh vào payload.
+        p = jsonDecode((await _db.getEntryById(entry.id))?.payload ?? entry.payload) as Map<String, dynamic>;
       } catch (_) {}
       // Server từ 15/11/2026 gửi kèm ĐÚNG lượt đang chặn (#25390) ⇒ lưu vào payload: hàng đợi và cổng chặn xoá lệnh đóng
       // ([AppDatabase.isHoldingLaterVisit]) cùng xét theo lượt đó; server cũ ⇒ đoán theo lệnh đóng bị từ chối.
@@ -2156,7 +2176,8 @@ class SyncService {
       var count = (p[openVisitCountKey] as num?)?.toInt() ?? 0;
       if (!waitsForClose) p[openVisitCountKey] = ++count;
       await _db.updatePayload(entry.id, jsonEncode(p));
-      if (!waitsForClose && count >= openVisitMaxAttempts) {
+      // Khai báo vị trí KHÔNG chết vì còn lượt mở: người dùng không gửi lại được dòng chết, mà lượt treo tự hết chặn khi qua ngày.
+      if (!waitsForClose && count >= openVisitMaxAttempts && entry.entity != 'declaration') {
         stillOpen = false;
         final name = blocker == null ? null : (await findOpenVisitByRef(_ref.read(visitRepositoryProvider), blocker))?.customerName;
         errorMsg = (name ?? '').isNotEmpty

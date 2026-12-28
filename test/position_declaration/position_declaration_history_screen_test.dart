@@ -44,6 +44,9 @@ class MockPositionDeclarationViewModel
   String? reasonProblem() => null;
 
   @override
+  Future<bool> ensureFreshLocation(BuildContext? context, {bool force = false}) async => true;
+
+  @override
   void clearLocation() {}
 
   @override
