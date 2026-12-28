@@ -191,6 +191,10 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
   /// ngầm ghi xong (đúng lỗi tuyến 1.090 điểm hiện 199), nên chạy lại lượt ngầm ngay khi lượt thường xong.
   bool _silentPending = false;
 
+  /// Số tín hiệu «có bản mới» đã tới trong lúc lượt thường chạy. Lượt làm mới tự sinh đúng MỘT (lượt tải của chính nó, xong trước
+  /// khi đọc máy); nhiều hơn là có bản khác ⇒ vẫn phải nạp lại.
+  int _silentSignals = 0;
+
   CustomerViewModel(
     this._repository, {
     this.routeApiService,
@@ -203,10 +207,12 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
     // Đang có lượt thường chạy ⇒ bỏ lượt ngầm (lượt thường tự đọc bản mới trong máy).
     if (silent && _normalLoadsInFlight > 0) {
       _silentPending = true;
+      _silentSignals++;
       return;
     }
     final seq = silent ? _loadSeq : ++_loadSeq;
     final silentSeq = silent ? ++_silentSeq : _silentSeq;
+    final signalsAtStart = _silentSignals;
     if (!silent) {
       _normalLoadsInFlight++;
       state = state.copyWith(isLoading: true, errorMessage: null);
@@ -263,6 +269,9 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
 
       // Lượt thường mới hơn (hoặc lượt ngầm mới hơn) đã bắt đầu ⇒ bỏ kết quả lượt này.
       if (!mounted || seq != _loadSeq || (silent && silentSeq != _silentSeq)) return;
+      // Lượt làm mới đọc máy SAU khi chính nó tải xong và kết quả ĐƯỢC ÁP ⇒ tín hiệu «có bản mới» của lượt tải đó đã dùng, không
+      // nạp lại lần nữa. Lượt bị bỏ ở trên thì giữ tín hiệu — không thì màn kẹt bản cũ.
+      if (isRefresh && !silent && _silentSignals - signalsAtStart <= 1) _silentPending = false;
       state = state.copyWith(
         allCustomers: CustomerLocalDataSource.deduplicateCustomers(resolvedCustomers),
         assignedRoutes: assignedRouteNames,

@@ -1212,12 +1212,49 @@ class AppDatabase extends _$AppDatabase {
   /// Giá trị trả về là của câu INSERT — lượt bị bỏ qua vẫn trả số khác 0, đừng dùng nó để biết đã ghi hay chưa.
   /// Điều kiện nằm trong chính câu upsert (`ON CONFLICT … DO UPDATE … WHERE`) — kiểm rồi ghi riêng là hở giữa hai bước.
   Future<int> insertOrUpdateCustomer(LocalCustomersCompanion customer) {
+    final (row, onConflict) = _customerUpsert(customer);
+    return into(localCustomers).insert(row, onConflict: onConflict);
+  }
+
+  /// Như [insertOrUpdateCustomer] nhưng xếp vào [batch] — ghi nhiều điểm bán trong một lượt gửi sang luồng DB.
+  void batchInsertOrUpdateCustomer(Batch batch, LocalCustomersCompanion customer) {
+    final (row, onConflict) = _customerUpsert(customer);
+    batch.insert(localCustomers, row, onConflict: onConflict);
+  }
+
+  /// Khoá (`client_uuid` → id máy chủ, mã) của các điểm bán thuộc [owner] trùng id / mã / uuid cho trước.
+  Future<Map<String, ({int? id, String code})>> customerKeysMatching(int owner,
+      {required Set<int> ids, required Set<String> codes, required Set<String> uuids}) async {
+    final t = localCustomers;
+    final rows = await (selectOnly(t)
+          ..addColumns([t.clientUuid, t.id, t.code])
+          ..where(t.ownerUserId.equals(owner) & (t.id.isIn(ids) | t.code.isIn(codes) | t.clientUuid.isIn(uuids)))
+          ..orderBy([OrderingTerm.asc(t.rowId)]))
+        .get();
+    return {for (final r in rows) r.read(t.clientUuid)!: (id: r.read(t.id), code: r.read(t.code)!)};
+  }
+
+  /// Trong [uuids], các khoá đang thuộc dòng CHƯA GỬI của tài khoản khác — ghi điểm bán trùng khoá đó sẽ bị bỏ qua
+  /// (điều kiện `where` ở [_customerUpsert]; sửa một bên thì phải sửa bên kia).
+  Future<Set<String>> customerUuidsHeldByOthers(int owner, Set<String> uuids) async {
+    final t = localCustomers;
+    final rows = await (selectOnly(t)
+          ..addColumns([t.clientUuid])
+          ..where(t.clientUuid.isIn(uuids) &
+              t.syncStatus.equals('synced').not() &
+              t.ownerUserId.isNotNull() &
+              t.ownerUserId.equals(owner).not()))
+        .get();
+    return {for (final r in rows) r.read(t.clientUuid)!};
+  }
+
+  (LocalCustomersCompanion, DoUpdate<$LocalCustomersTable, LocalCustomer>) _customerUpsert(LocalCustomersCompanion customer) {
     final owner = customer.ownerUserId.present ? customer.ownerUserId.value : (_ownerUserId ?? _lastOwnerUserId);
     // Chưa rõ chủ ⇒ BỎ cột chủ khỏi câu ghi (kể cả nơi gọi truyền `Value(null)`) để dòng có sẵn giữ chủ của nó.
     final row = customer.copyWith(ownerUserId: owner == null ? const Value.absent() : Value(owner));
-    return into(localCustomers).insert(
+    return (
       row,
-      onConflict: DoUpdate(
+      DoUpdate(
         (_) => row,
         where: (old) =>
             old.syncStatus.equals('synced') |

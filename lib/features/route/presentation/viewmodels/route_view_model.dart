@@ -177,6 +177,10 @@ class RouteViewModel extends StateNotifier<RouteState> {
   /// ngầm ghi xong (đúng lỗi tuyến 1.090 điểm hiện 199), nên chạy lại lượt ngầm ngay khi lượt thường xong.
   bool _silentPending = false;
 
+  /// Số tín hiệu «có bản mới» đã tới trong lúc lượt thường chạy. Lượt làm mới tự sinh đúng MỘT (lượt tải của chính nó, xong trước
+  /// khi đọc máy); nhiều hơn là có bản khác ⇒ vẫn phải nạp lại.
+  int _silentSignals = 0;
+
   RouteViewModel({
     required this.customerRepository,
     required this.getRouteDetailUseCase,
@@ -636,22 +640,27 @@ class RouteViewModel extends StateNotifier<RouteState> {
   }
 
   /// [silent]: nạp lại ngầm (sau lượt tải ngầm) — không chuyển sang trạng thái tải, danh sách đang xem giữ nguyên.
-  Future<void> loadRouteDetail({bool isRefresh = false, bool silent = false}) async {
+  /// [customersJustRefreshed]: danh sách điểm bán + danh mục vừa tải xong ở bước trước của cùng lượt đồng bộ ⇒ đọc từ máy, không
+  /// tải và ghi lại cả danh sách lần hai (28/12/2026).
+  Future<void> loadRouteDetail({bool isRefresh = false, bool silent = false, bool customersJustRefreshed = false}) async {
     // Đang có lượt thường chạy ⇒ bỏ lượt ngầm: lượt thường đọc bản mới trong máy và áp cả lượt viếng thăm mới.
     if (silent && _normalLoadsInFlight > 0) {
       _silentPending = true;
+      _silentSignals++;
       return;
     }
     final seq = silent ? _loadSeq : ++_loadSeq;
     final silentSeq = silent ? ++_silentSeq : _silentSeq;
+    final signalsAtStart = _silentSignals;
     if (!silent) {
       _normalLoadsInFlight++;
       state = state.copyWith(status: RouteStatus.loading);
     }
     try {
       // 1. Fetch user's customers from customer repository
+      final refreshCustomers = isRefresh && !customersJustRefreshed;
       final customers = await customerRepository.getCustomers(
-        forceRefresh: isRefresh,
+        forceRefresh: refreshCustomers,
       );
 
       // 2. Lượt viếng thăm hôm nay (§2.3) — nạp ngầm giữ nguyên lượt đang có, xem [_loadTodayVisits].
@@ -759,7 +768,7 @@ class RouteViewModel extends StateNotifier<RouteState> {
       // Trích xuất danh sách loại khách hàng từ meta hệ thống và khách hàng thực tế
       CustomerMetaData? meta;
       try {
-        meta = await customerRepository.getCustomerMeta(forceRefresh: isRefresh);
+        meta = await customerRepository.getCustomerMeta(forceRefresh: refreshCustomers);
       } catch (_) {}
 
       final typeSet = <String>{};
@@ -796,6 +805,8 @@ class RouteViewModel extends StateNotifier<RouteState> {
 
       // Lượt thường mới hơn đã bắt đầu ⇒ bỏ kết quả lượt này (kể cả `_rawCustomers` — gán sau chốt này).
       if (!mounted || seq != _loadSeq || (silent && silentSeq != _silentSeq)) return;
+      // Như [CustomerViewModel.loadCustomers]: kết quả đọc sau khi tải xong đã được áp ⇒ không nạp ngầm lại.
+      if (refreshCustomers && !silent && _silentSignals - signalsAtStart <= 1) _silentPending = false;
       _rawCustomers = rawCustomers;
       state = state.copyWith(
         availableRoutes: availableRoutes,

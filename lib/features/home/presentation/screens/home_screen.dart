@@ -287,12 +287,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     }
 
     // 3. Cập nhật khách hàng (/dms/customers)
+    final listVersion = mounted ? ref.read(customerCacheVersionProvider) : null;
     try {
       await progress.step('Tải danh sách điểm bán', () => ref.read(customerViewModelProvider.notifier).loadCustomers(isRefresh: true));
     } catch (e) {
       debugPrint('[HomeScreenSync] Lỗi loadCustomers: $e');
       failureCount++;
     }
+
+    // Bước trên nuốt lỗi mạng (trả bản trong máy) ⇒ chỉ coi là đã tải khi bản trong máy THẬT SỰ mới; không thì bước tuyến tải lại.
+    final customersDownloaded = mounted && ref.read(customerCacheVersionProvider) != listVersion;
 
     // 3b. Cập nhật form thêm khách hàng & danh mục (/dms/customer-form-schema, /dms/customers/meta)
     try {
@@ -334,7 +338,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
 
     // 4. Cập nhật tuyến bán hàng & lượt viếng thăm hôm nay
     try {
-      await progress.step('Tải tuyến & lượt viếng thăm', () => ref.read(routeViewModelProvider.notifier).loadRouteDetail(isRefresh: true));
+      await progress.step('Tải tuyến & lượt viếng thăm', () => ref.read(routeViewModelProvider.notifier).loadRouteDetail(isRefresh: true, customersJustRefreshed: customersDownloaded));
     } catch (e) {
       debugPrint('[HomeScreenSync] Lỗi loadRouteDetail: $e');
       failureCount++;

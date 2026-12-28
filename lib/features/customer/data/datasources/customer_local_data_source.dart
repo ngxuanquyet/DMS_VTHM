@@ -1,4 +1,5 @@
 import '../../domain/entities/contacts_stale_notice.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:drift/drift.dart';
@@ -30,6 +31,7 @@ class CustomerLocalDataSource {
   /// - Ghi vào SQLite (LocalCustomers)
   /// - Đẩy vào hàng đợi sync_queue (SyncQueueEntries)
   Future<CustomerEntity> createCustomerOffline(Map<String, dynamic> data) async {
+    _writes++;
     // 1. Sinh client_uuid LÚC NHẬP (BB-2: một lần duy nhất, không sinh lại lúc gửi). Nơi gọi đã sinh (lần gửi trực tuyến
     // vừa hỏng mang uuid này) thì DÙNG LẠI — server chống trùng theo nó (#24698 lỗi 9).
     final givenUuid = data['client_uuid']?.toString();
@@ -270,9 +272,35 @@ class CustomerLocalDataSource {
   /// Đọc danh sách điểm bán từ SQLite cục bộ và khử trùng lặp. Tìm kiếm làm TRONG BỘ NHỚ ở màn Khách hàng (#26289) — tầng
   /// dữ liệu không còn đường tìm theo từ khoá (#26372).
   Future<List<CustomerEntity>> getLocalCustomers() async {
+    // Đang giải mã mà có lệnh sửa / tạo / xoá điểm bán chen vào ⇒ bản vừa đọc đã cũ, trả ra là đè mất phần vừa sửa trong bộ nhớ: đọc lại
+    // (có trần — lượt tải đủ ghi nhiều lô thì chính nó báo màn nạp lại sau khi xong).
+    for (var attempt = 0; ; attempt++) {
+      final startedBefore = _writes;
+      // Lệnh ghi đã XONG trong lúc đọc: nghe thẳng bảng, gồm cả nơi ghi không qua lớp này (hàng đợi đồng bộ).
+      var committed = false;
+      final updates = _db.tableUpdates(TableUpdateQuery.onTable(_db.localCustomers)).listen((_) => committed = true);
+      final List<CustomerEntity> list;
+      try {
+        list = await _readLocalCustomers();
+      } finally {
+        unawaited(updates.cancel());
+      }
+      if ((startedBefore == _writes && !committed) || attempt == 2) return list;
+    }
+  }
+
+  /// Số lệnh ghi bảng điểm bán đã BẮT ĐẦU qua lớp này (chưa chắc đã xong) — xem [getLocalCustomers].
+  int _writes = 0;
+
+  Future<List<CustomerEntity>> _readLocalCustomers() async {
     final rows = await _db.getAllLocalCustomers();
 
-    final entities = rows.map(_mapRowToEntity).toList();
+    // Mỗi dòng phải giải mã JSON: làm một mạch 1.000+ điểm bán là đứng hình ⇒ nhường luồng giao diện sau mỗi [_mapChunk] dòng.
+    final entities = <CustomerEntity>[];
+    for (var i = 0; i < rows.length; i += _mapChunk) {
+      if (i > 0) await Future<void>.delayed(Duration.zero);
+      entities.addAll(rows.sublist(i, math.min(i + _mapChunk, rows.length)).map(_mapRowToEntity));
+    }
     return deduplicateCustomers(entities);
   }
 
@@ -331,6 +359,7 @@ class CustomerLocalDataSource {
     Future<bool> Function()? isStale,
     bool localEdit = false,
   }) async {
+    _writes++;
     // Chủ của danh sách = người đang đăng nhập LÚC BẮT ĐẦU ghi — đổi tài khoản giữa một lô thì phần còn lại vẫn mang chủ
     // cũ (rồi bị ẩn với người mới) chứ không chảy sang người mới (#24698 nhóm 3). Chưa đăng nhập ⇒ không ghi.
     final owner = _db.ownerUserId;
@@ -358,6 +387,9 @@ class CustomerLocalDataSource {
 
   static const _cacheChunk = 200;
 
+  /// Số dòng xử lý liền một mạch trên luồng giao diện (giải mã khi đọc / mã hoá khi ghi) trước khi nhường.
+  static const _mapChunk = 50;
+
   /// Ảnh chụp ID điểm bán đã đồng bộ — lấy TRƯỚC khi tải danh sách, truyền vào [cacheRemoteCustomers].
   Future<Set<int>> syncedServerIds() => _db.syncedCustomerIds();
 
@@ -367,43 +399,57 @@ class CustomerLocalDataSource {
   /// cũ hơn bản lệnh đồng bộ vừa ghi, #26311).
   Future<void> _cacheRemoteChunk(List<CustomerEntity> remoteList, int owner,
       {({Set<int> ids, Set<String> uuids})? unsentEdits, bool keepContactsVersion = false}) async {
+    // Khoá các dòng đã có liên quan tới lô — đọc MỘT lần rồi tự cập nhật theo từng lệnh ghi, thay vì hỏi DB 2–3 lần mỗi điểm bán
+    // (1.500 điểm bán = hàng nghìn lượt qua lại với luồng DB trong lúc đồng bộ, 28/12/2026).
+    final uuids = {
+      for (final r in remoteList) ...[if (r.clientUuid?.isNotEmpty ?? false) r.clientUuid!, 'server_${r.id}'],
+    };
+    final heldByOthers = await _db.customerUuidsHeldByOthers(owner, uuids);
+    final known = await _db.customerKeysMatching(
+      owner,
+      ids: {for (final r in remoteList) if (r.id > 0) r.id},
+      codes: {for (final r in remoteList) if (_isServerCode(r.code)) r.code},
+      uuids: uuids,
+    );
+    for (var i = 0; i < remoteList.length; i += _mapChunk) {
+      final part = remoteList.sublist(i, math.min(i + _mapChunk, remoteList.length));
+      await _db.batch((batch) => _writeRemotePart(batch, part, owner, known, heldByOthers, unsentEdits, keepContactsVersion));
+    }
+  }
+
+  static bool _isServerCode(String code) => code.isNotEmpty && !code.startsWith('PENDING_');
+
+  /// Xếp lệnh ghi của [remoteList] vào [batch]; [known] (`client_uuid` → id, mã) được cập nhật theo từng lệnh để dòng sau trong lô
+  /// thấy đúng như đã ghi.
+  void _writeRemotePart(Batch batch, List<CustomerEntity> remoteList, int owner, Map<String, ({int? id, String code})> known,
+      Set<String> heldByOthers, ({Set<int> ids, Set<String> uuids})? unsentEdits, bool keepContactsVersion) {
     for (final remote in remoteList) {
-      // 1. Kiểm tra xem điểm bán này đã tồn tại trên SQLite chưa (theo serverId, code hoặc clientUuid)
-      LocalCustomer? existing;
+      // 1. Điểm bán này đã có trên SQLite chưa (theo serverId, code hoặc clientUuid)
+      String? existingUuid;
       if (remote.id > 0) {
-        final matches = await (_db.select(_db.localCustomers)
-              ..where((tbl) => tbl.ownerUserId.equals(owner) & tbl.id.equals(remote.id)))
-            .get();
-        if (matches.isNotEmpty) existing = matches.first;
+        existingUuid = known.entries.where((e) => e.value.id == remote.id).firstOrNull?.key;
       }
-      if (existing == null && remote.code.isNotEmpty && !remote.code.startsWith('PENDING_')) {
-        final matches = await (_db.select(_db.localCustomers)
-              ..where((tbl) => tbl.ownerUserId.equals(owner) & tbl.code.equals(remote.code)))
-            .get();
-        if (matches.isNotEmpty) existing = matches.first;
+      if (existingUuid == null && _isServerCode(remote.code)) {
+        existingUuid = known.entries.where((e) => e.value.code == remote.code).firstOrNull?.key;
       }
-      if (existing == null && remote.clientUuid != null && remote.clientUuid!.isNotEmpty) {
-        final matches = await (_db.select(_db.localCustomers)
-              ..where((tbl) => tbl.ownerUserId.equals(owner) & tbl.clientUuid.equals(remote.clientUuid!)))
-            .get();
-        if (matches.isNotEmpty) existing = matches.first;
-      }
+      if (existingUuid == null && known.containsKey(remote.clientUuid)) existingUuid = remote.clientUuid;
 
       // Dòng của chính mình còn lệnh SỬA chưa gửi ⇒ KHÔNG đè bằng bản server (cũ hơn phần sửa): đè thì phần sửa ngoại tuyến
       // "biến mất" trên máy — kể cả toạ độ dùng tính khoảng cách check-in (#24698 vòng 3). Gửi xong thì lần tải sau cập nhật.
       if (unsentEdits != null &&
-          existing != null &&
-          existing.ownerUserId == owner &&
-          (unsentEdits.ids.contains(existing.id) || unsentEdits.uuids.contains(existing.clientUuid))) {
+          existingUuid != null &&
+          (unsentEdits.ids.contains(known[existingUuid]!.id) || unsentEdits.uuids.contains(existingUuid))) {
         continue;
       }
 
       // Giữ nguyên clientUuid của bản ghi hiện có để UPDATE thay vì INSERT thêm bản ghi mới. Trùng khoá dòng chờ gửi của
-      // tài khoản khác ⇒ [AppDatabase.insertOrUpdateCustomer] bỏ qua, không ghi đè.
-      final clientUuid = existing?.clientUuid ?? remote.clientUuid ?? 'server_${remote.id}';
+      // tài khoản khác ⇒ bỏ qua, không ghi đè.
+      final clientUuid = existingUuid ?? remote.clientUuid ?? 'server_${remote.id}';
+      if (heldByOthers.contains(clientUuid)) continue;
       final nameUnaccent = StringUtils.toUnaccentedLower(remote.name);
 
-      await _db.insertOrUpdateCustomer(
+      _db.batchInsertOrUpdateCustomer(
+        batch,
         LocalCustomersCompanion(
           id: Value(remote.id),
           clientUuid: Value(clientUuid),
@@ -460,22 +506,25 @@ class CustomerLocalDataSource {
       );
 
       // Nếu có bản ghi trùng thừa khác có cùng server ID nhưng clientUuid khác -> dọn dẹp
-      if (remote.id > 0) {
-        await (_db.delete(_db.localCustomers)
-              ..where((tbl) => tbl.ownerUserId.equals(owner) & tbl.id.equals(remote.id) & tbl.clientUuid.isNotValue(clientUuid)))
-            .go();
+      known[clientUuid] = (id: remote.id, code: remote.code);
+      if (remote.id > 0 && known.entries.any((e) => e.value.id == remote.id && e.key != clientUuid)) {
+        batch.deleteWhere(_db.localCustomers,
+            (tbl) => tbl.ownerUserId.equals(owner) & tbl.id.equals(remote.id) & tbl.clientUuid.isNotValue(clientUuid));
+        known.removeWhere((uuid, k) => k.id == remote.id && uuid != clientUuid);
       }
     }
   }
 
   /// Xóa điểm bán khỏi SQLite cục bộ
   Future<void> deleteCustomerLocal(int id) async {
+    _writes++;
     await _db.deleteCustomerById(id);
   }
 
   /// Xóa bản ghi điểm bán chờ đồng bộ khỏi SQLite và hủy hàng đợi sync
   /// `false` = điểm bán có thể đã lên server, không xoá ([AppDatabase.deletePendingCustomer]).
   Future<bool> deletePendingCustomer(String clientUuid) async {
+    _writes++;
     return _db.deletePendingCustomer(clientUuid);
   }
 
@@ -488,6 +537,7 @@ class CustomerLocalDataSource {
     String clientUuid,
     Map<String, dynamic> changesIn,
   ) async {
+    _writes++;
     var changes = changesIn;
     final existingRows = await (_db.select(_db.localCustomers)
           ..where((tbl) => tbl.clientUuid.equals(clientUuid)))
