@@ -53,12 +53,8 @@ class PositionDeclarationEntity {
   bool get isPending => syncStatus == 'pending';
   bool get hasError => syncStatus == 'error';
 
-  String get reasonDisplay {
-    if (reasonCode != null && reasonCode!.isNotEmpty && reasonName != null) {
-      return '[$reasonCode] $reasonName';
-    }
-    return reasonName ?? 'Lý do #$reasonId';
-  }
+  /// Tên lý do — không kèm mã (chủ hệ thống yêu cầu 28/12/2026).
+  String get reasonDisplay => reasonName ?? 'Lý do #$reasonId';
 
   PositionDeclarationEntity copyWith({
     int? id,

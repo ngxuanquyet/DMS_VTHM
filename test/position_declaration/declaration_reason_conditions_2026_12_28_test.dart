@@ -174,6 +174,7 @@ void main() {
         const {'type': 'declaration', 'declaration_id': 5, 'code': '001', 'name': 'Xử lý khiếu nại', 'at': '2026-12-28 10:00:00+07'});
     expect(e.typeLabel, 'Khai báo vị trí');
     expect(e.displayName, 'Xử lý khiếu nại');
+    expect(e.displayCode, isNull);
     expect(e.formattedTime, '10:00');
   });
 }

@@ -344,7 +344,7 @@ class _PositionDeclarationScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      selected != null ? selected.displayName : 'Chọn lý do khai báo',
+                      selected != null ? selected.name : 'Chọn lý do khai báo',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -445,25 +445,13 @@ class _PositionDeclarationScreenState
                             vertical: 4,
                           ),
                           leading: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
                               color: reason.colorValue.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: reason.colorValue.withValues(alpha: 0.4),
-                              ),
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Text(
-                              reason.code,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: reason.colorValue,
-                              ),
-                            ),
+                            child: Icon(Icons.work_outline_rounded, size: 18, color: reason.colorValue),
                           ),
                           title: Text(
                             reason.name,

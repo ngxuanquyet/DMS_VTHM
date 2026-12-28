@@ -163,18 +163,18 @@ void main() {
       expect(find.text('1'), findsWidgets); // 1 synced, 1 pending
 
       // Check card 1
-      expect(find.text('[GAP_KH] Gặp khách hàng phát sinh'), findsOneWidget);
+      expect(find.text('Gặp khách hàng phát sinh'), findsOneWidget);
       expect(find.text('123 Lê Lợi, Quận 1, TP.HCM'), findsOneWidget);
       expect(find.text('Đã đồng bộ (#101)'), findsOneWidget);
       expect(find.text('Khảo sát thêm quầy'), findsOneWidget);
 
       // Check card 2
-      expect(find.text('[SUA_XE] Hỏng xe trên đường'), findsOneWidget);
+      expect(find.text('Hỏng xe trên đường'), findsOneWidget);
       expect(find.text('456 Hai Bà Trưng, Quận 3'), findsOneWidget);
       expect(find.text('Chờ đồng bộ'), findsWidgets);
 
       // Tap card 1 to open detail bottom sheet
-      await tester.tap(find.text('[GAP_KH] Gặp khách hàng phát sinh'));
+      await tester.tap(find.text('Gặp khách hàng phát sinh'));
       await tester.pumpAndSettle();
 
       expect(find.text('Chi tiết lượt khai báo'), findsOneWidget);
@@ -189,8 +189,8 @@ void main() {
       await tester.tap(find.text('Chờ gửi (1)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('[SUA_XE] Hỏng xe trên đường'), findsOneWidget);
-      expect(find.text('[GAP_KH] Gặp khách hàng phát sinh'), findsNothing);
+      expect(find.text('Hỏng xe trên đường'), findsOneWidget);
+      expect(find.text('Gặp khách hàng phát sinh'), findsNothing);
     });
   });
 }

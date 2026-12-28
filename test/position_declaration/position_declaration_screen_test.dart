@@ -199,6 +199,25 @@ void main() {
     expect(find.text('MẤT MẠNG'), findsOneWidget);
   });
 
+  testWidgets('ô lý do và bảng chọn chỉ hiện TÊN, không hiện mã', (tester) async {
+    const a = PositionReasonEntity(id: 1, code: '001', name: 'Xử lý việc A');
+    const b = PositionReasonEntity(id: 2, code: '002', name: 'Xử lý việc B');
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        positionDeclarationViewModelProvider
+            .overrideWith((ref) => FakePositionDeclarationViewModel(const PositionDeclarationState(reasons: [a, b], selectedReason: a))),
+      ],
+      child: const MaterialApp(home: PositionDeclarationScreen()),
+    ));
+    await tester.pump();
+    await tester.tap(find.text('Xử lý việc A'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Xử lý việc B'), findsOneWidget);
+    expect(find.textContaining('001'), findsNothing);
+    expect(find.textContaining('002'), findsNothing);
+  });
+
   testWidgets('còn lượt viếng thăm đang mở ⇒ hiện hộp chặn, không gửi (chốt 28/12/2026)', (tester) async {
     final fakeVm = FakePositionDeclarationViewModel(PositionDeclarationState(
       selectedReason: const PositionReasonEntity(id: 1, code: '001', name: 'Họp'),

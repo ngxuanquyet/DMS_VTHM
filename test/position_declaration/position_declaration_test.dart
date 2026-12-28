@@ -21,7 +21,7 @@ void main() {
       expect(reason.code, "001");
       expect(reason.name, "Công tác ngoại tỉnh");
       expect(reason.color, "primary");
-      expect(reason.displayName, "[001] Công tác ngoại tỉnh");
+      expect(reason.name, "Công tác ngoại tỉnh");
     });
 
     test('Handles null color and maps Bootstrap colors properly', () {
@@ -35,7 +35,7 @@ void main() {
       final reason = PositionReasonEntity.fromJson(json);
       expect(reason.id, 2);
       expect(reason.color, isNull);
-      expect(reason.displayName, "[002] Phối hợp giải quyết công việc ngoài tuyến");
+      expect(reason.name, "Phối hợp giải quyết công việc ngoài tuyến");
       expect(reason.colorValue, isNotNull);
     });
   });
@@ -183,7 +183,7 @@ void main() {
       expect(restored.reasonId, 1);
       expect(restored.reasonCode, "001");
       expect(restored.reasonName, "Công tác ngoại tỉnh");
-      expect(restored.reasonDisplay, "[001] Công tác ngoại tỉnh");
+      expect(restored.reasonDisplay, "Công tác ngoại tỉnh");
       expect(restored.lat, 10.7725);
       expect(restored.lng, 106.6980);
       expect(restored.accuracyM, 5.0);

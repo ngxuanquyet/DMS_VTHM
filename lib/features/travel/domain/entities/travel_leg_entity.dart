@@ -75,6 +75,7 @@ class TravelEndpointEntity {
 
   /// Mã phụ hiển thị (nếu có và khác tên hiển thị chính)
   String? get displayCode {
+    if (isDeclaration) return null; // mã lý do không có nghĩa với nhân viên
     if (code != null && code!.trim().isNotEmpty) {
       final trimmedCode = code!.trim();
       if (trimmedCode != displayName) {

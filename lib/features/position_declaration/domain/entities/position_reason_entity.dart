@@ -24,9 +24,6 @@ class PositionReasonEntity {
     this.officeOnly = false,
   });
 
-  /// Hiển thị mã cạnh tên theo §2: [code] name
-  String get displayName => '[$code] $name';
-
   factory PositionReasonEntity.fromJson(Map<String, dynamic> json) {
     return PositionReasonEntity(
       id: json['id'] as int? ?? 0,
