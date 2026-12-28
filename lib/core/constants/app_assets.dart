@@ -6,5 +6,5 @@ class AppAssets {
 
   // Giao diện Tết
   static const String happyNewYear = 'assets/animations/animation_new_year/happy_new_year_2027.json';
-  static const String lunarBranch = 'assets/animations/animation_new_year/ani_lunar.json';
+  static const String lunarBranch = 'assets/animations/animation_new_year/ani_lunar.webp';
 }
