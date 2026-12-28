@@ -20,3 +20,6 @@ Future<VisitEntity?> findOpenVisit(T Function<T>(ProviderListenable<T> provider)
   } catch (_) {}
   return null;
 }
+
+/// [findOpenVisit] dạng provider — màn chỉ cần câu hỏi «còn lượt đang mở không» và test thay được câu trả lời.
+final openVisitFinderProvider = Provider<Future<VisitEntity?> Function()>((ref) => () => findOpenVisit(ref.read));

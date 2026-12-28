@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:vthm_dms/core/rules/mobile_rules_model.dart';
 import 'package:vthm_dms/core/services/location_service.dart';
 import 'package:vthm_dms/features/position_declaration/domain/entities/position_declaration_entity.dart';
 import 'package:vthm_dms/features/position_declaration/domain/entities/position_reason_entity.dart';
@@ -60,7 +61,7 @@ void main() {
   Future<BuildContext> open(WidgetTester tester, {int minPhotos = 1}) async {
     repo = _Repo();
     location = _Location();
-    vm = PositionDeclarationViewModel(repository: repo, locationService: location, minPhotos: () => minPhotos);
+    vm = PositionDeclarationViewModel(repository: repo, locationService: location, rules: () => PositionRules(minPhotos: minPhotos));
     addTearDown(vm.dispose);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart' show Position;
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../core/rules/mobile_rules_model.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/errors/app_exceptions.dart';
@@ -23,7 +24,7 @@ final positionDeclarationViewModelProvider = StateNotifierProvider<
   return PositionDeclarationViewModel(
     repository: ref.read(positionDeclarationRepositoryProvider),
     locationService: ref.read(locationServiceProvider),
-    minPhotos: () => ref.read(mobileRulesProvider).position.minPhotos,
+    rules: () => ref.read(mobileRulesProvider).position,
   );
 });
 
@@ -33,8 +34,8 @@ class PositionDeclarationViewModel
   final LocationService _locationService;
   final ImagePicker _picker = ImagePicker();
 
-  /// Số ảnh tối thiểu do máy chủ cấp (mobile-rules `position.min_photos`).
-  final int Function() _minPhotos;
+  /// Luật máy chủ cấp (mobile-rules `position`): số ảnh tối thiểu, danh sách văn phòng.
+  final PositionRules Function() _rules;
 
   /// Vị trí trong bộ nhớ đệm chỉ được dùng thay GPS mới khi chưa quá tuổi này.
   static const _maxFallbackAge = Duration(minutes: 5);
@@ -42,10 +43,10 @@ class PositionDeclarationViewModel
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
     required LocationService locationService,
-    int Function()? minPhotos,
+    PositionRules Function()? rules,
   })  : _repository = repository,
         _locationService = locationService,
-        _minPhotos = minPhotos ?? (() => 1),
+        _rules = rules ?? (() => const PositionRules()),
         super(const PositionDeclarationState()) {
     init();
   }
@@ -104,8 +105,36 @@ class PositionDeclarationViewModel
 
   /// Chọn lý do khai báo
   void selectReason(PositionReasonEntity reason) {
-    state = state.copyWith(selectedReason: reason);
+    // Đổi lý do ⇒ bỏ điểm bán đã chọn: nó thuộc về việc của lý do trước.
+    state = state.copyWith(selectedReason: reason, clearOutlet: reason.id != state.selectedReason?.id);
   }
+
+  /// Chọn điểm bán liên quan (`null` = bỏ chọn).
+  void setOutlet(int? outletId) {
+    state = state.copyWith(outletId: outletId, clearOutlet: outletId == null);
+  }
+
+  /// Điều kiện theo lý do còn thiếu, `null` = đủ. Máy chủ kiểm lại lúc nhận; kiểm ở đây để báo ngay, kể cả khi mất mạng.
+  String? reasonProblem() {
+    final reason = state.selectedReason;
+    if (reason == null) return 'Hãy chọn một lý do trong danh mục.';
+    if (reason.requiresOutlet && state.outletId == null) {
+      return 'Lý do «${reason.name}» cần chọn điểm bán liên quan.';
+    }
+    if (reason.officeOnly && state.lat != null && state.lng != null) {
+      final near = _rules().nearestOffice(state.lat!, state.lng!);
+      if (near != null && near.gapM > 0) {
+        return 'Lý do «${reason.name}» chỉ gửi được khi đang ở văn phòng. Gần nhất là ${near.office.name}, '
+            'còn cách ${formatGap(near.gapM)}.';
+      }
+    }
+    return null;
+  }
+
+  /// Khoảng cách tới mép vùng: `120 m`, `1,3 km`.
+  static String formatGap(double meters) => meters >= 1000
+      ? '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km'
+      : '${meters.ceil()} m';
 
   static bool _isRecent(Position pos) => DateTime.now().difference(pos.timestamp).abs() <= _maxFallbackAge;
 
@@ -230,7 +259,7 @@ class PositionDeclarationViewModel
   }
 
   String get _photoRequiredMessage =>
-      'Vui lòng chụp ít nhất ${_minPhotos()} ảnh chứng minh trước khi gửi khai báo.';
+      'Vui lòng chụp ít nhất ${_rules().minPhotos} ảnh chứng minh trước khi gửi khai báo.';
 
   /// Báo lỗi khi người dùng chưa chụp đủ ảnh chứng minh
   void setPhotoRequiredError() {
@@ -244,8 +273,9 @@ class PositionDeclarationViewModel
     String? title,
     String? note,
   }) async {
-    if (state.selectedReason == null) {
-      const msg = 'Hãy chọn một lý do trong danh mục.';
+    final problem = reasonProblem();
+    if (problem != null) {
+      final msg = problem;
       state = state.copyWith(errorMessage: msg);
       return (false, msg);
     }
@@ -256,7 +286,7 @@ class PositionDeclarationViewModel
       return (false, msg);
     }
 
-    if (state.photos.length < _minPhotos()) {
+    if (state.photos.length < _rules().minPhotos) {
       final msg = _photoRequiredMessage;
       state = state.copyWith(errorMessage: msg);
       return (false, msg);
@@ -279,6 +309,7 @@ class PositionDeclarationViewModel
       reasonCode: state.selectedReason!.code,
       reasonName: state.selectedReason!.name,
       reasonColor: state.selectedReason!.color,
+      outletId: state.selectedReason!.requiresOutlet ? state.outletId : null,
       lat: state.lat!,
       lng: state.lng!,
       accuracyM: state.accuracyM,
@@ -303,6 +334,7 @@ class PositionDeclarationViewModel
           successMessage: successMsg,
           lastSubmitted: result,
           photos: [], // Reset form
+          clearOutlet: true,
           clearSelectedReason: false,
         );
         return (true, successMsg);
@@ -314,6 +346,7 @@ class PositionDeclarationViewModel
           successMessage: offlineMsg,
           lastSubmitted: result,
           photos: [], // Reset form
+          clearOutlet: true,
         );
         return (true, offlineMsg);
       }

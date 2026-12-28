@@ -2,6 +2,7 @@
 /// Theo đặc tả §4.1 API-KHAI-BAO-VI-TRI-MOBILE-2026-10-01.md
 class PositionDeclarationRequestModel {
   final int reasonId;
+  final int? outletId;
   final double lat;
   final double lng;
   final List<String> photoTokens;
@@ -19,6 +20,7 @@ class PositionDeclarationRequestModel {
 
   const PositionDeclarationRequestModel({
     required this.reasonId,
+    this.outletId,
     required this.lat,
     required this.lng,
     this.photoTokens = const [],
@@ -43,6 +45,9 @@ class PositionDeclarationRequestModel {
       'photo_tokens': photoTokens,
     };
 
+    if (outletId != null) {
+      map['outlet_id'] = outletId;
+    }
     if (title != null && title!.trim().isNotEmpty) {
       map['title'] = title!.trim();
     }
@@ -86,6 +91,7 @@ class PositionDeclarationRequestModel {
   factory PositionDeclarationRequestModel.fromJson(Map<String, dynamic> json) {
     return PositionDeclarationRequestModel(
       reasonId: json['reason_id'] as int? ?? 0,
+      outletId: json['outlet_id'] as int?,
       lat: (json['lat'] as num?)?.toDouble() ?? 0.0,
       lng: (json['lng'] as num?)?.toDouble() ?? 0.0,
       photoTokens: (json['photo_tokens'] as List<dynamic>?)

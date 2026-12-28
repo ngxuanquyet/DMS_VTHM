@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// Thực thể biểu diễn mốc đầu / mốc cuối của một chặng di chuyển (from / to)
 /// Theo đặc tả API-QUANG-DUONG-MOBILE-2026-10-08.md §4.2 (cập nhật 13/10/2026)
 class TravelEndpointEntity {
-  final String type; // 'punch' | 'visit' | 'missing'
+  final String type; // 'punch' | 'visit' | 'declaration' | 'missing'
   final String? label; // Câu hiển thị sẵn khi type == 'missing'
   final int? punchId; // Khi type == 'punch'
   final int? visitId; // Khi type == 'visit'
@@ -25,12 +25,14 @@ class TravelEndpointEntity {
 
   bool get isPunch => type.toLowerCase() == 'punch';
   bool get isVisit => type.toLowerCase() == 'visit';
+  bool get isDeclaration => type.toLowerCase() == 'declaration'; // Khai báo vị trí: `name` = lý do (28/12/2026)
   bool get isMissing => type.toLowerCase() == 'missing';
 
   /// Nhãn loại mốc hiển thị dạng badge
   String get typeLabel {
     if (isPunch) return 'Chấm công vào';
     if (isVisit) return 'Điểm bán';
+    if (isDeclaration) return 'Khai báo vị trí';
     if (isMissing) return 'Thiếu mốc';
     return type;
   }

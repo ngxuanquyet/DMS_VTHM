@@ -10,6 +10,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/connectivity_provider.dart';
+import '../../../../core/sync/sync_service.dart';
 import '../../../../core/utils/account_key.dart';
 import '../../../../core/utils/offline_photo_store.dart';
 import '../../../../core/utils/system_clock.dart';
@@ -161,8 +162,13 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     // 1. Lưu bản ghi cục bộ ở trạng thái pending trước
     await saveLocalDeclaration(declaration);
 
+    // Check-out / huỷ của lượt trước còn nằm hàng đợi ⇒ máy chủ vẫn coi lượt đó đang mở và từ chối khai báo. Đẩy chúng đi trước;
+    // chưa đi hết thì khai báo cũng vào hàng đợi, đứng sau chúng (cùng cách check-in lượt mới).
+    final canSendNow = _isOnline &&
+        (!await _database.hasOpenVisitLifecycleEntries() || await _ref.read(syncServiceProvider).flushVisitLifecycle());
+
     // 2. Nếu đang online -> Cố gắng tải ảnh & gửi trực tiếp
-    if (_isOnline) {
+    if (canSendNow) {
       try {
         final tokens = List<String>.from(declaration.photoTokens);
 
@@ -179,6 +185,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
 
         final request = PositionDeclarationRequestModel(
           reasonId: declaration.reasonId,
+          outletId: declaration.outletId,
           lat: declaration.lat,
           lng: declaration.lng,
           photoTokens: tokens,
@@ -261,6 +268,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
   }) async {
     final payloadMap = {
       'reason_id': declaration.reasonId,
+      'outlet_id': declaration.outletId,
       'lat': declaration.lat,
       'lng': declaration.lng,
       'photo_tokens': declaration.photoTokens,

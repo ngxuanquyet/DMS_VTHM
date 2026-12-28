@@ -9,6 +9,8 @@ import 'package:vthm_dms/features/position_declaration/domain/entities/position_
 import 'package:vthm_dms/features/position_declaration/presentation/screens/position_declaration_screen.dart';
 import 'package:vthm_dms/features/position_declaration/presentation/states/position_declaration_state.dart';
 import 'package:vthm_dms/features/position_declaration/presentation/viewmodels/position_declaration_view_model.dart';
+import 'package:vthm_dms/features/route/presentation/viewmodels/open_visit.dart';
+import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 
 class FakePositionDeclarationViewModel
     extends StateNotifier<PositionDeclarationState>
@@ -38,6 +40,12 @@ class FakePositionDeclarationViewModel
 
   @override
   void setResolvedAddress(double lat, double lng, String? address) {}
+
+  @override
+  void setOutlet(int? outletId) {}
+
+  @override
+  String? reasonProblem() => null;
 
   @override
   void clearLocation() {
@@ -157,6 +165,7 @@ void main() {
       overrides: [
         positionDeclarationViewModelProvider.overrideWith((ref) => fakeVm),
         antiFraudServiceProvider.overrideWith((ref) => _AllowAll()),
+        openVisitFinderProvider.overrideWith((ref) => () async => null),
       ],
       child: const MaterialApp(home: PositionDeclarationScreen()),
     ));
@@ -186,6 +195,42 @@ void main() {
     expect(find.text('Đã lưu trên máy'), findsNothing);
     expect(find.text('MẤT MẠNG'), findsOneWidget);
   });
+
+  testWidgets('còn lượt viếng thăm đang mở ⇒ hiện hộp chặn, không gửi (chốt 28/12/2026)', (tester) async {
+    final fakeVm = FakePositionDeclarationViewModel(PositionDeclarationState(
+      selectedReason: const PositionReasonEntity(id: 1, code: '001', name: 'Họp'),
+      lat: 10,
+      lng: 106,
+      photos: [File('${Directory.systemTemp.path}/khong_co.jpg')],
+    ));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        positionDeclarationViewModelProvider.overrideWith((ref) => fakeVm),
+        antiFraudServiceProvider.overrideWith((ref) => _AllowAll()),
+        openVisitFinderProvider.overrideWith((ref) => () async => _OpenVisit()),
+      ],
+      child: const MaterialApp(home: PositionDeclarationScreen()),
+    ));
+    await tester.pump();
+    tester.takeException(); // ảnh giả không đọc được
+    await tester.tap(find.text('GỬI KHAI BÁO VỊ TRÍ'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Lượt viếng thăm chưa đóng'), findsOneWidget);
+    expect(find.text('Đại lý A'), findsOneWidget);
+    expect(fakeVm.submitCalled, isFalse);
+  });
+}
+
+class _OpenVisit implements VisitEntity {
+  @override
+  String get customerName => 'Đại lý A';
+
+  @override
+  DateTime? get checkinAt => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _SlowSubmitViewModel extends FakePositionDeclarationViewModel {

@@ -1,3 +1,5 @@
+import '../utils/geo.dart';
+
 /// Mô hình luật thị trường cho app di động (GET /dms/mobile-rules)
 /// Theo đặc tả API-THAY-DOI-CHO-MOBILE-2026-10-01.md (§1)
 class VisitRules {
@@ -56,25 +58,65 @@ class VisitRules {
       };
 }
 
+/// Văn phòng dùng cho lý do khai báo «chỉ tại văn phòng» (mobile-rules `position.offices` — địa điểm chấm công có bán kính).
+class OfficeLocation {
+  final int id;
+  final String name;
+  final double lat;
+  final double lng;
+  final double radiusM;
+
+  const OfficeLocation({required this.id, required this.name, required this.lat, required this.lng, required this.radiusM});
+
+  factory OfficeLocation.fromJson(Map<String, dynamic> json) => OfficeLocation(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        name: json['name']?.toString() ?? '',
+        lat: (json['lat'] as num?)?.toDouble() ?? double.nan,
+        lng: (json['lng'] as num?)?.toDouble() ?? double.nan,
+        radiusM: (json['radius_m'] as num?)?.toDouble() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'lat': lat, 'lng': lng, 'radius_m': radiusM};
+}
+
+/// Kết quả so chỗ đứng với danh sách văn phòng: [office] gần nhất, [gapM] số mét còn cách mép vùng (≤ 0 = đang ở trong).
+typedef OfficeCheck = ({OfficeLocation office, double gapM});
+
 class PositionRules {
   final int minPhotos;
   final bool blockOnMockLocation;
 
+  /// `null` = máy chủ chưa gửi danh sách ⇒ app không tự chặn, để máy chủ xét.
+  final List<OfficeLocation>? offices;
+
   const PositionRules({
     this.minPhotos = 1,
     this.blockOnMockLocation = false,
+    this.offices,
   });
+
+  /// Văn phòng gần chỗ đứng nhất (tính tới mép vùng), `null` khi chưa có danh sách / danh sách rỗng. Cùng phép đo với máy chủ.
+  OfficeCheck? nearestOffice(double lat, double lng) {
+    OfficeCheck? best;
+    for (final o in offices ?? const <OfficeLocation>[]) {
+      final gap = haversineMeters(lat, lng, o.lat, o.lng) - o.radiusM;
+      if (gap.isFinite && (best == null || gap < best.gapM)) best = (office: o, gapM: gap);
+    }
+    return best;
+  }
 
   factory PositionRules.fromJson(Map<String, dynamic> json) {
     return PositionRules(
       minPhotos: (json['min_photos'] as num?)?.toInt() ?? 1,
       blockOnMockLocation: json['block_on_mock_location'] as bool? ?? false,
+      offices: (json['offices'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().map(OfficeLocation.fromJson).toList(),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'min_photos': minPhotos,
         'block_on_mock_location': blockOnMockLocation,
+        if (offices != null) 'offices': offices!.map((o) => o.toJson()).toList(),
       };
 }
 

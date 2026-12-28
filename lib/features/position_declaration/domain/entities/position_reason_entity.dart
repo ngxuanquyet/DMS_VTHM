@@ -9,11 +9,19 @@ class PositionReasonEntity {
   final String name;
   final String? color; // Mã Bootstrap: 'success' | 'danger' | 'warning' | 'info' | 'primary' | 'secondary' | 'dark' | null
 
+  /// Phải chọn điểm bán liên quan (vd điểm bán phát sinh khiếu nại) — KHÔNG tính là lượt viếng thăm điểm bán đó.
+  final bool requiresOutlet;
+
+  /// Chỉ gửi được khi đứng trong bán kính một văn phòng (mobile-rules `position.offices`).
+  final bool officeOnly;
+
   const PositionReasonEntity({
     required this.id,
     required this.code,
     required this.name,
     this.color,
+    this.requiresOutlet = false,
+    this.officeOnly = false,
   });
 
   /// Hiển thị mã cạnh tên theo §2: [code] name
@@ -25,6 +33,8 @@ class PositionReasonEntity {
       code: json['code']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       color: json['color']?.toString(),
+      requiresOutlet: json['requires_outlet'] == true,
+      officeOnly: json['office_only'] == true,
     );
   }
 
@@ -33,6 +43,8 @@ class PositionReasonEntity {
     'code': code,
     'name': name,
     'color': color,
+    'requires_outlet': requiresOutlet,
+    'office_only': officeOnly,
   };
 
   /// Ánh xạ mã màu Bootstrap sang Color trong ứng dụng Flutter

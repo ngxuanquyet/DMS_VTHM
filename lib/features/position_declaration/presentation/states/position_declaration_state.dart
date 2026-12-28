@@ -14,6 +14,9 @@ class PositionDeclarationState {
   final PositionDeclarationStatus status;
   final List<PositionReasonEntity> reasons;
   final PositionReasonEntity? selectedReason;
+
+  /// Điểm bán liên quan — chỉ dùng khi lý do đòi ([PositionReasonEntity.requiresOutlet]).
+  final int? outletId;
   final List<File> photos;
   final double? lat;
   final double? lng;
@@ -31,6 +34,7 @@ class PositionDeclarationState {
     this.status = PositionDeclarationStatus.initial,
     this.reasons = const [],
     this.selectedReason,
+    this.outletId,
     this.photos = const [],
     this.lat,
     this.lng,
@@ -56,6 +60,8 @@ class PositionDeclarationState {
     List<PositionReasonEntity>? reasons,
     PositionReasonEntity? selectedReason,
     bool clearSelectedReason = false,
+    int? outletId,
+    bool clearOutlet = false,
     List<File>? photos,
     bool clearLocation = false,
     double? lat,
@@ -75,6 +81,7 @@ class PositionDeclarationState {
       reasons: reasons ?? this.reasons,
       selectedReason:
           clearSelectedReason ? null : (selectedReason ?? this.selectedReason),
+      outletId: clearOutlet ? null : (outletId ?? this.outletId),
       photos: photos ?? this.photos,
       lat: clearLocation ? null : (lat ?? this.lat),
       lng: clearLocation ? null : (lng ?? this.lng),

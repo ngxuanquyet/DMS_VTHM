@@ -38,6 +38,12 @@ class MockPositionDeclarationViewModel
   void setResolvedAddress(double lat, double lng, String? address) {}
 
   @override
+  void setOutlet(int? outletId) {}
+
+  @override
+  String? reasonProblem() => null;
+
+  @override
   void clearLocation() {}
 
   @override

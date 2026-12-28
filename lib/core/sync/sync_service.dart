@@ -553,9 +553,9 @@ class SyncService {
             continue;
           }
 
-          // Check-in lượt sau nhường check-out còn chờ của lượt trước (server không mở lượt mới khi lượt cũ còn mở).
+          // Check-in lượt sau / khai báo vị trí nhường check-out còn chờ của lượt trước (server không mở lượt mới khi lượt cũ còn mở).
           if (await _db.isVisitCreateHeld(entry)) {
-            debugPrint('[SyncService] Hoãn check-in #${entry.id}: check-out của lượt trước chưa gửi.');
+            debugPrint('[SyncService] Hoãn ${entry.entity} #${entry.id}: check-out của lượt trước chưa gửi.');
             retryableCount++;
             continue;
           }
@@ -1820,6 +1820,9 @@ class SyncService {
     if (queuedSeconds != null) {
       payloadMap['queued_seconds'] = queuedSeconds;
     }
+    if (rawSource['outlet_id'] != null) {
+      payloadMap['outlet_id'] = rawSource['outlet_id'];
+    }
     if (rawSource['accuracy_m'] != null) {
       payloadMap['accuracy_m'] = rawSource['accuracy_m'];
     }
@@ -2129,7 +2132,8 @@ class SyncService {
     // 408 (quá giờ) / 429 (quá tải — proxy/LB trả) là lỗi TẠM, cùng luật đường trực tuyến (CustomerRepositoryImpl).
     // Check-in bị từ chối vì còn lượt trước chưa check-out (DMS_VISIT_STILL_OPEN): CHỜ — lượt trước được check-out /
     // huỷ là gửi được; coi là lỗi vĩnh viễn thì lượt mới (cùng ảnh, phiếu, check-out của nó) bị bỏ trắng.
-    var stillOpen = errorCode == openVisitErrorCode && entry.entity == 'visit' && entry.op == 'create';
+    // Khai báo vị trí chịu cùng luật (28/12/2026).
+    var stillOpen = errorCode == openVisitErrorCode && AppDatabase.needsVisitsClosed(entry);
     if (stillOpen) {
       Map<String, dynamic> p = {};
       try {

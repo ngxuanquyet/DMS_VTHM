@@ -195,6 +195,10 @@ class TravelLegItemCard extends StatelessWidget {
         iconBg = isDark ? const Color(0xFF7C2D12) : const Color(0xFFFFF7ED);
       }
       iconData = Icons.storefront_rounded;
+    } else if (endpoint.isDeclaration) {
+      iconColor = const Color(0xFF0284C7); // Sky
+      iconBg = isDark ? const Color(0xFF0C4A6E) : const Color(0xFFF0F9FF);
+      iconData = Icons.add_location_alt_rounded;
     } else if (endpoint.isMissing) {
       iconColor = const Color(0xFFDC2626); // Red
       iconBg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEF2F2);
@@ -209,7 +213,7 @@ class TravelLegItemCard extends StatelessWidget {
     String? timePrefix;
     if (formattedTime != null) {
       if (isFrom) {
-        timePrefix = endpoint.isVisit ? 'Rời' : 'Chấm';
+        timePrefix = endpoint.isVisit ? 'Rời' : (endpoint.isDeclaration ? 'Khai báo' : 'Chấm');
       } else {
         timePrefix = 'Đến';
       }

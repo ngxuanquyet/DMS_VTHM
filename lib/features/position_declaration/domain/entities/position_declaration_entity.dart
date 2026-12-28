@@ -7,6 +7,7 @@ class PositionDeclarationEntity {
   final String? reasonCode;
   final String? reasonName;
   final String? reasonColor;
+  final int? outletId; // Điểm bán liên quan (lý do `requires_outlet`)
   final double lat;
   final double lng;
   final double? accuracyM;
@@ -30,6 +31,7 @@ class PositionDeclarationEntity {
     this.reasonCode,
     this.reasonName,
     this.reasonColor,
+    this.outletId,
     required this.lat,
     required this.lng,
     this.accuracyM,
@@ -65,6 +67,7 @@ class PositionDeclarationEntity {
     String? reasonCode,
     String? reasonName,
     String? reasonColor,
+    int? outletId,
     double? lat,
     double? lng,
     double? accuracyM,
@@ -89,6 +92,7 @@ class PositionDeclarationEntity {
       reasonCode: reasonCode ?? this.reasonCode,
       reasonName: reasonName ?? this.reasonName,
       reasonColor: reasonColor ?? this.reasonColor,
+      outletId: outletId ?? this.outletId,
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
       accuracyM: accuracyM ?? this.accuracyM,
@@ -115,6 +119,7 @@ class PositionDeclarationEntity {
       reasonCode: json['reason_code']?.toString(),
       reasonName: json['reason_name']?.toString(),
       reasonColor: json['reason_color']?.toString(),
+      outletId: json['outlet_id'] as int?,
       lat: (json['lat'] as num?)?.toDouble() ?? 0.0,
       lng: (json['lng'] as num?)?.toDouble() ?? 0.0,
       accuracyM: (json['accuracy_m'] as num?)?.toDouble(),
@@ -146,6 +151,7 @@ class PositionDeclarationEntity {
     'reason_code': reasonCode,
     'reason_name': reasonName,
     'reason_color': reasonColor,
+    'outlet_id': outletId,
     'lat': lat,
     'lng': lng,
     'accuracy_m': accuracyM,

@@ -454,6 +454,24 @@ void main() {
       expect(await db.isVisitCreateHeld(b2), isFalse);
     });
 
+    test('khai báo vị trí (28/12/2026): chờ check-out lượt trước, bị báo còn lượt mở thì CHỜ, gửi kèm điểm bán liên quan', () async {
+      boot((o) => o.path == '/dms/position-declarations'
+          ? (422, {'success': false, 'code': openVisitErrorCode, 'message': 'còn lượt'})
+          : null);
+      final later = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
+      final close = await enqueue('visit', 'checkout', 'coA', parent: 'visitA', payload: '{"visit_id":901}', nextAttemptAt: later);
+      final id = await enqueue('declaration', 'create', 'declB', payload: '{"reason_id":1,"lat":21.0,"lng":105.8,"outlet_id":77}');
+      expect(await db.isVisitCreateHeld(await row(id)), isTrue);
+      await container.read(syncServiceProvider).syncQueue();
+      expect(adapter.calls.where((c) => c.path == '/dms/position-declarations'), isEmpty, reason: 'check-out chưa đi thì chưa gửi');
+
+      await (db.delete(db.syncQueueEntries)..where((t) => t.id.equals(close))).go();
+      await container.read(syncServiceProvider).syncQueue();
+      final sent = adapter.calls.firstWhere((c) => c.path == '/dms/position-declarations').data as Map;
+      expect(sent['outlet_id'], 77);
+      expect((await row(id)).state, 'pending', reason: 'chờ lượt trước đóng, không bỏ khai báo');
+    });
+
     test('DMS_VISIT_STILL_OPEN quá trần số lần ⇒ báo lỗi (dead), không thử mãi', () async {
       boot((o) => o.path == '/dms/visits'
           ? (422, {'success': false, 'code': openVisitErrorCode, 'message': 'Bạn còn một lượt viếng thăm chưa check-out.'})

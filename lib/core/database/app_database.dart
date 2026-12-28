@@ -770,7 +770,7 @@ class AppDatabase extends _$AppDatabase {
           ..where((t) =>
               isMine(t) &
               t.id.isBiggerThanValue(row.id) &
-              t.entity.equals('visit') &
+              (t.entity.equals('visit') | t.entity.equals('declaration')) &
               t.op.equals('create') &
               (t.state.equals('pending') | t.state.equals('sending'))))
         .get();
@@ -1009,12 +1009,18 @@ class AppDatabase extends _$AppDatabase {
     return rows.any((c) => released == null || !released(c));
   }
 
+  /// Dòng mà máy chủ từ chối khi còn lượt viếng thăm đang mở (422 DMS_VISIT_STILL_OPEN): check-in lượt mới, và khai báo vị trí
+  /// (chủ hệ thống chốt 28/12/2026 — phải kết thúc lượt đang mở trước).
+  static bool needsVisitsClosed(SyncQueueEntry entry) =>
+      (entry.entity == 'visit' || entry.entity == 'declaration') && entry.op == 'create';
+
   /// Dòng TẠO lượt viếng thăm phải đứng sau check-out / huỷ còn chờ của lượt KHÁC nhập trước nó: server không mở lượt
   /// mới khi lượt trước còn mở (422 DMS_VISIT_STILL_OPEN). Chỉ xét `pending`: trong một lô các mục đi lần lượt nên lúc
   /// tới dòng tạo, dòng 'sending' của lượt trước chỉ có thể là mồ côi (app bị tắt giữa chừng) — giữ theo nó là kẹt tới
   /// lần khởi động sau.
+  /// Khai báo vị trí chịu cùng luật ([needsVisitsClosed]).
   Future<bool> isVisitCreateHeld(SyncQueueEntry entry) async {
-    if (entry.entity != 'visit' || entry.op != 'create') return false;
+    if (!needsVisitsClosed(entry)) return false;
     final rows = await _otherVisitClosesBefore(entry, 'pending');
     if (rows.isEmpty) return false;
     // Lệnh của lượt kẹt vĩnh viễn (điểm bán ngoại tuyến bị từ chối) không giữ — cùng luật cổng check-in trực tuyến.
@@ -1070,7 +1076,7 @@ class AppDatabase extends _$AppDatabase {
   /// cho cả hàng đợi lẫn cổng chặn xoá. Biết lượt chặn (server gửi kèm, lưu ở [openVisitBlockerKey] — hoặc [blocker] vừa
   /// nhận) ⇒ xét ĐÚNG lượt đó trong chính ngày của [create] (#25390); không biết ⇒ đoán [hasDeadVisitCloseBefore].
   Future<bool> isCreateWaitingOnClose(SyncQueueEntry create, {(int, String)? blocker, int? nowMs, int? onlyCloseId}) async {
-    if (create.entity != 'visit' || create.op != 'create') return false;
+    if (!needsVisitsClosed(create)) return false;
     final by = blocker ?? _storedOpenVisitBlocker(create);
     if (by == null) return hasDeadVisitCloseBefore(create, nowMs: nowMs, onlyCloseId: onlyCloseId);
     // Chặn trên thời gian miễn như luật cũ: qua ngày thì cron đánh dấu lượt kia, còn chặn là do lượt khác ⇒ đếm trần.
@@ -1124,7 +1130,7 @@ class AppDatabase extends _$AppDatabase {
   /// Ngày so theo giờ máy (máy ở VN ⇒ trùng ngày server); lượt check-in trực tuyến không có dòng tạo ⇒ lấy ngày của lệnh đóng.
   /// [onlyCloseId]: chỉ xét đúng lệnh đóng đó ([isHoldingLaterVisit]).
   Future<bool> hasDeadVisitCloseBefore(SyncQueueEntry entry, {int? nowMs, int? onlyCloseId}) async {
-    if (entry.entity != 'visit' || entry.op != 'create') return false;
+    if (!needsVisitsClosed(entry)) return false;
     final day = _dayOf(entry.createdAt);
     if (_dayOf(nowMs ?? DateTime.now().millisecondsSinceEpoch) != day) return false;
     // Lệnh đóng đứng sau check-in của lượt đó ⇒ lượt check-in trong ngày [day] có lệnh đóng tạo từ đầu ngày [day].

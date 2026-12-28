@@ -12,8 +12,26 @@ import '../../../../core/widgets/camera_permission_dialog.dart';
 import '../../../../core/widgets/form_fields/form_field_parts.dart';
 import '../../../../core/widgets/form_fields/form_template_parts.dart';
 import '../../../../core/widgets/voice_input_mic_button.dart';
+import '../../../forms/domain/entities/market_form_entity.dart';
+import '../../../forms/presentation/widgets/dynamic_renderer/ref_customer_field_widget.dart';
+import '../../../route/presentation/viewmodels/open_visit.dart';
+import '../../../route/presentation/viewmodels/route_view_model.dart';
+import '../../../route/presentation/widgets/active_visit_blocking_dialog.dart';
 import '../states/position_declaration_state.dart';
 import '../viewmodels/position_declaration_view_model.dart';
+
+/// Khối ảo cho ô chọn điểm bán liên quan — [RefCustomerFieldWidget] nhận cấu hình theo khối biểu mẫu.
+const _outletBlock = MarketFormBlockEntity(
+  ref: 'outlet_id',
+  type: 'field',
+  required: true,
+  resolved: MarketFormResolvedEntity(
+    code: 'outlet_id',
+    label: 'Điểm bán liên quan',
+    inputType: 'ref_customer',
+    description: 'Không tính là lượt viếng thăm điểm bán này',
+  ),
+);
 
 class PositionDeclarationScreen extends ConsumerStatefulWidget {
   const PositionDeclarationScreen({super.key});
@@ -159,6 +177,16 @@ class _PositionDeclarationScreenState
                       trailingTag: 'Bắt buộc',
                       children: [
                         _buildReasonSelector(context, state, vm, isDark),
+                        if (state.selectedReason?.requiresOutlet ?? false) ...[
+                          const SizedBox(height: 14),
+                          // Ô chọn điểm bán dùng chung với biểu mẫu (tìm không dấu, xếp theo khoảng cách, có bản lưu khi mất mạng).
+                          RefCustomerFieldWidget(
+                            block: _outletBlock,
+                            isRequired: true,
+                            selectedId: state.outletId,
+                            onChanged: vm.setOutlet,
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ],
                     ),
@@ -185,6 +213,7 @@ class _PositionDeclarationScreenState
                           onLocationChanged: vm.setResolvedAddress,
                           onCleared: vm.clearLocation,
                         ),
+                        if (hasCoords && (state.selectedReason?.officeOnly ?? false)) _buildOfficeStatus(state, isDark),
                       ],
                     ),
                     FormSectionCard(
@@ -216,6 +245,56 @@ class _PositionDeclarationScreenState
         ),
       ),
     );
+  }
+
+  /// Đang ở văn phòng nào / còn cách bao xa — chỉ hiện với lý do «chỉ tại văn phòng».
+  Widget _buildOfficeStatus(PositionDeclarationState state, bool isDark) {
+    final near = ref.watch(mobileRulesProvider).position.nearestOffice(state.lat!, state.lng!);
+    if (near == null) return const SizedBox.shrink();
+    final inside = near.gapM <= 0;
+    final color = inside
+        ? (isDark ? AppColors.primaryFixedDim : FormTemplateTokens.badgeGreen)
+        : (isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(inside ? Icons.check_circle_rounded : Icons.wrong_location_outlined, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              inside
+                  ? 'Đang ở ${near.office.name}'
+                  : 'Chưa ở văn phòng. Gần nhất là ${near.office.name}, còn cách '
+                      '${PositionDeclarationViewModel.formatGap(near.gapM)}.',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.35, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Còn lượt viếng thăm đang mở ⇒ hộp chặn dùng chung với check-in, có nút vào thẳng lượt đó để check-out hoặc huỷ.
+  Future<bool> _blockedByOpenVisit() async {
+    final active = await ref.read(openVisitFinderProvider)();
+    if (active == null) return false;
+    if (!mounted) return true;
+    final dealer = await showActiveVisitBlockingDialog(
+      context: context,
+      ref: ref,
+      activeVisit: active,
+      activeDealerName: active.customerName.isNotEmpty ? active.customerName : 'Điểm bán',
+      blockedReason: 'Bạn chưa thể khai báo vị trí khi lượt viếng thăm này chưa kết thúc.',
+      blockedInstruction: 'Hãy check-out hoặc huỷ lượt, rồi quay lại gửi khai báo. Lý do và ảnh đã chụp vẫn được giữ.',
+    );
+    if (dealer != null && mounted) {
+      ref.read(checkInViewModelProvider.notifier).initCheckinWithDealer(dealer);
+      await context.push('/check-in', extra: dealer);
+    }
+    return true;
   }
 
   Widget _buildReasonSelector(
@@ -657,6 +736,11 @@ class _PositionDeclarationScreenState
           );
           return;
         }
+        final problem = vm.reasonProblem();
+        if (problem != null) {
+          AppSnackBar.showError(context, problem);
+          return;
+        }
         if (state.photos.length < minPhotos) {
           AppSnackBar.showError(
             context,
@@ -665,6 +749,8 @@ class _PositionDeclarationScreenState
           vm.setPhotoRequiredError();
           return;
         }
+
+        if (await _blockedByOpenVisit() || !context.mounted) return;
 
         // 🔴 KIỂM TRA CHỐNG GIAN LẬN TRƯỚC KHI GỬI KHAI BÁO VỊ TRÍ
         final pos = Position(
