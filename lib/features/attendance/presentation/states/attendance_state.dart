@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 import '../../domain/entities/attendance_entity.dart';
 
 enum AttendanceStatus { initial, loading, loaded, error }
@@ -17,10 +20,6 @@ class AttendanceState {
   final bool isUploadingPhoto;
   final String? errorMessage;
   final String? successMessage;
-  /// Số giây đã làm việc tính tới [workDurationAsOf] (lúc tải dữ liệu); đồng hồ trên màn tự cộng thêm thời gian trôi qua
-  /// ([workDurationAt]) — KHÔNG cập nhật state mỗi giây (trước đây làm Home + mọi màn theo dõi state dựng lại mỗi giây).
-  final int liveWorkDurationSeconds;
-  final DateTime? workDurationAsOf;
   final AttendanceDetailEntity? detail;
   final Position? currentPosition;
   final List<AttendanceShiftScheduleEntity> shifts;
@@ -42,8 +41,6 @@ class AttendanceState {
     this.isUploadingPhoto = false,
     this.errorMessage,
     this.successMessage,
-    this.liveWorkDurationSeconds = 0,
-    this.workDurationAsOf,
     this.detail,
     this.currentPosition,
     this.shifts = const [],
@@ -94,18 +91,51 @@ class AttendanceState {
   bool get needsPhotos =>
       latestPunch != null && !latestPunch!.requirements.satisfied;
 
-  /// Chuỗi thời gian làm việc HH:mm:ss tại [now] từ [baseSeconds] tính tới [asOf]: chưa vào ca (0 giây) thì đứng ở 00:00:00, cộng
-  /// thêm thời gian từ lúc tải dữ liệu — như đồng hồ cũ tăng 1 giây mỗi giây.
-  static String workDurationAt(int baseSeconds, DateTime? asOf, DateTime now) {
-    var total = baseSeconds;
-    if (total > 0 && asOf != null) {
-      final elapsed = now.difference(asOf).inSeconds;
-      if (elapsed > 0) total += elapsed;
+  /// Giờ Vào / giờ Ra gần nhất hôm nay — một nguồn cho Trang chủ và màn Chấm công; `null` = hôm nay chưa chấm lượt nào.
+  ///
+  /// Giờ Vào theo khối "hôm nay" của máy chủ (gồm cả lượt ở MÁY chấm công). Lịch sử trong app chỉ có lượt chấm bằng app nên
+  /// KHÔNG so số lượt hai bên; nó chỉ bù hai việc: chưa có khối máy chủ thì lượt sớm nhất = Vào, và lượt app MỚI HƠN giờ Ra
+  /// máy chủ đang giữ (bảng công 15 phút mới nhận lượt mới) = Ra gần nhất. Lượt máy chủ ghi chiều "Vào" (bấm lại trong vài
+  /// phút, bảng công ghi thiếu ra) không thành Ra; máy chủ ghi thiếu Vào thì giờ Vào để trống, không lấy lượt Ra thế vào.
+  AttendanceTodayEntity? get todaySummary {
+    DateTime? parse(String? raw) => raw == null ? null : DateTime.tryParse(raw.replaceAll(' ', 'T'))?.toLocal();
+    final block = config?.currentToday;
+    final server = (block?.punchCount ?? 0) > 0 ? block : null;
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final punches = [
+      for (final p in history)
+        if (p.punchAt.startsWith(todayStr) && p.punchAtDateTime != null) 
+          // Lượt chờ gửi đã được kho cộng sẵn vào khối "hôm nay"; bản trong lịch sử mang giờ MÁY, lệch giờ máy chủ ghi cho
+          // chính lượt đó ⇒ tính lại là lượt Vào thành Ra.
+          if (server == null || p.id > 0) (at: p.punchAtDateTime!.toLocal(), isIn: p.direction == 'in'),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    if (server == null && punches.isEmpty) return null;
+
+    final inAt = server == null ? punches.first.at : parse(server.firstInAt);
+    var outAt = parse(server?.lastOutAt);
+    for (final p in punches) {
+      if (!p.isIn && (inAt == null || p.at.isAfter(inAt)) && (outAt == null || p.at.isAfter(outAt))) outAt = p.at;
     }
+    String? raw(DateTime? d) => d == null ? null : DateFormat('yyyy-MM-dd HH:mm:ss').format(d);
+    return AttendanceTodayEntity(
+      workDate: todayStr,
+      punchCount: math.max(server?.punchCount ?? 0, punches.length),
+      firstInAt: raw(inAt),
+      lastOutAt: raw(outAt),
+      shift: block?.shift,
+    );
+  }
+
+  /// Chuỗi thời gian làm việc HH:mm:ss tại [now]: từ giờ Vào tới giờ Ra GẦN NHẤT (chấm Ra thêm thì tính tới lượt mới); chưa
+  /// chấm Ra thì đếm tới [now]. Chưa có giờ Vào ⇒ 00:00:00. Màn tự gọi mỗi giây, KHÔNG cập nhật state mỗi giây.
+  static String workDurationAt(AttendanceTodayEntity? today, DateTime now) {
+    DateTime? parse(String? raw) => raw == null ? null : DateTime.tryParse(raw.replaceAll(' ', 'T'));
+    final inAt = parse(today?.firstInAt);
+    final seconds = inAt == null ? 0 : (parse(today?.lastOutAt) ?? now).difference(inAt).inSeconds;
+    final total = seconds < 0 ? 0 : seconds;
     final hours = (total ~/ 3600).toString().padLeft(2, '0');
     final minutes = ((total % 3600) ~/ 60).toString().padLeft(2, '0');
-    final seconds = (total % 60).toString().padLeft(2, '0');
-    return '$hours:$minutes:$seconds';
+    return '$hours:$minutes:${(total % 60).toString().padLeft(2, '0')}';
   }
 
   AttendanceState copyWith({
@@ -120,8 +150,6 @@ class AttendanceState {
     bool? isUploadingPhoto,
     String? errorMessage,
     String? successMessage,
-    int? liveWorkDurationSeconds,
-    DateTime? workDurationAsOf,
     AttendanceDetailEntity? detail,
     Position? currentPosition,
     List<AttendanceShiftScheduleEntity>? shifts,
@@ -140,8 +168,6 @@ class AttendanceState {
       isUploadingPhoto: isUploadingPhoto ?? this.isUploadingPhoto,
       errorMessage: errorMessage,
       successMessage: successMessage,
-      liveWorkDurationSeconds: liveWorkDurationSeconds ?? this.liveWorkDurationSeconds,
-      workDurationAsOf: workDurationAsOf ?? this.workDurationAsOf,
       detail: detail ?? this.detail,
       currentPosition: currentPosition ?? this.currentPosition,
       shifts: shifts ?? this.shifts,

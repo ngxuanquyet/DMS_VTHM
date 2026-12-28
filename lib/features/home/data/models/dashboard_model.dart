@@ -35,13 +35,11 @@ class DashboardGreetingModel {
 class DashboardAttendanceModel {
   final bool isCheckedIn;
   final String checkInTime;
-  final String workDuration;
   final String statusLabel;
 
   const DashboardAttendanceModel({
     required this.isCheckedIn,
     required this.checkInTime,
-    required this.workDuration,
     required this.statusLabel,
   });
 
@@ -49,7 +47,6 @@ class DashboardAttendanceModel {
     return DashboardAttendanceModel(
       isCheckedIn: json['isCheckedIn'] as bool? ?? false,
       checkInTime: json['checkInTime'] as String? ?? '',
-      workDuration: json['workDuration'] as String? ?? '',
       statusLabel: json['statusLabel'] as String? ?? '',
     );
   }
@@ -57,14 +54,12 @@ class DashboardAttendanceModel {
   Map<String, dynamic> toJson() => {
         'isCheckedIn': isCheckedIn,
         'checkInTime': checkInTime,
-        'workDuration': workDuration,
         'statusLabel': statusLabel,
       };
 
   DashboardAttendanceEntity toEntity() => DashboardAttendanceEntity(
         isCheckedIn: isCheckedIn,
         checkInTime: checkInTime,
-        workDuration: workDuration,
         statusLabel: statusLabel,
       );
 }

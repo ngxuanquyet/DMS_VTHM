@@ -214,7 +214,38 @@ class AppStrings {
   String get checkInTime => isVietnamese ? 'Giờ vào' : 'Check-in Time';
   String get workDuration =>
       isVietnamese ? 'Thời gian làm việc' : 'Work Duration';
-  String get workingTimeShort => isVietnamese ? 'Thời gian làm' : 'Work Time';
+  // Bảng «Hôm nay»
+  String get todayTitle => isVietnamese ? 'Hôm nay' : 'Today';
+  String todayDate(DateTime d) {
+    const vi = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+    const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${(isVietnamese ? vi : en)[d.weekday - 1]}, ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+  }
+  String get notPunchedYet => isVietnamese ? 'Chưa chấm công' : 'Not checked in';
+  String get punchedOut => isVietnamese ? 'Đã chấm ra' : 'Checked out';
+  String get latestCheckOutTime => isVietnamese ? 'Giờ ra gần nhất' : 'Latest check-out';
+  String get shiftDayOff => isVietnamese ? 'Hôm nay nghỉ' : 'Day off today';
+  String get shiftNone => isVietnamese ? 'Hôm nay không xếp ca' : 'No shift today';
+  String get todayVisits => isVietnamese ? 'Viếng thăm' : 'Visits';
+  String get noVisitYet => isVietnamese ? 'Chưa ghé' : 'None yet';
+  String visitingNow(int n) => isVietnamese ? 'Đang ở $n điểm' : 'At $n stop(s)';
+  String get visitsDone => isVietnamese ? 'Đã ghé xong' : 'All done';
+  String get todayTravel => isVietnamese ? 'Di chuyển' : 'Travel';
+  String get travelNone => isVietnamese ? 'Chưa có chặng' : 'No trips yet';
+  String get travelPartial => isVietnamese ? 'Chưa tính đủ' : 'Incomplete';
+  String travelMissing(int n) => isVietnamese ? '$n chặng thiếu mốc' : '$n trips unmeasured';
+  String get notLoaded => isVietnamese ? 'Chưa tải được' : 'Unavailable';
+  String travelAsOf(String hhmm) => isVietnamese ? 'Lúc $hhmm' : 'At $hhmm';
+  String get pendingUpload => isVietnamese ? 'Chờ gửi' : 'To send';
+  String get itemsUnit => isVietnamese ? 'mục' : 'items';
+  String get errorsUnit => isVietnamese ? 'lỗi' : 'failed';
+  String get allSent => isVietnamese ? 'Đã gửi hết' : 'All sent';
+  String get sendingNow => isVietnamese ? 'Đang gửi' : 'Sending';
+  String get waitingNetwork => isVietnamese ? 'Chờ có mạng' : 'Offline';
+  String get needsReview => isVietnamese ? 'Cần xem lại' : 'Needs review';
+  String alsoWaiting(int n) => isVietnamese ? '$n đang chờ' : '$n waiting';
+  String failedItemsBanner(int n) => isVietnamese ? '$n mục gửi lỗi, cần xem lại' : '$n items failed to send';
+  String get viewAction => isVietnamese ? 'Xem' : 'View';
   String get routeProgress =>
       isVietnamese ? 'Tiến độ' : 'Progress';
   String get nextStopLabel => isVietnamese ? 'Điểm tiếp theo:' : 'Next stop:';

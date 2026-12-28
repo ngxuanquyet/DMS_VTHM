@@ -13,13 +13,11 @@ class DashboardGreetingEntity {
 class DashboardAttendanceEntity {
   final bool isCheckedIn;
   final String checkInTime;
-  final String workDuration;
   final String statusLabel;
 
   const DashboardAttendanceEntity({
     required this.isCheckedIn,
     required this.checkInTime,
-    required this.workDuration,
     required this.statusLabel,
   });
 }

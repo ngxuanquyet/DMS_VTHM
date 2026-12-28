@@ -13,6 +13,10 @@ import 'package:vthm_dms/features/attendance/presentation/viewmodels/attendance_
 /// Kho giả: ghi lại `geofenceId` của mỗi lượt chấm.
 class _Repo implements AttendanceRepository {
   final sent = <int?>[];
+  List<AttendancePunchEntity>? history;
+
+  @override
+  Future<List<AttendancePunchEntity>> getHistory({int days = 30}) async => history ?? (throw UnimplementedError());
 
   @override
   Future<AttendanceConfigEntity> getConfig({double? lat, double? lng, bool cacheOnly = false}) async => const AttendanceConfigEntity(
@@ -102,6 +106,20 @@ void main() {
     expect(vm.state.selectedLocation?.id, 1, reason: 'về địa điểm gần nhất');
     await vm.punch(position: _pos(), addToHistory: false);
     expect(repo.sent, [null], reason: 'lỗi cũ: lựa chọn buổi sáng còn gửi buổi chiều ⇒ server chặn 422 khi đứng ngoài nó');
+  });
+
+  test('còn lượt chờ gửi trong lịch sử ⇒ mở màn tải lại CẢ lịch sử, giờ Ra gửi bù không biến mất (28/12/2026)', () async {
+    AttendancePunchEntity punch(int id) => AttendancePunchEntity(
+        id: id, punchAt: '2026-12-28 17:05:00', clientUuid: 'u', lat: 1, lng: 2, requirements: const AttendanceRequirementsEntity());
+    // ignore: invalid_use_of_protected_member
+    vm.state = vm.state.copyWith(history: [punch(-5)]);
+    repo.history = [punch(77)];
+    await vm.updateUserLocation(_pos());
+    expect(vm.state.history.single.id, 77);
+    // Hết lượt chờ gửi thì không tải thừa; tải lỗi thì giữ bản đang có.
+    repo.history = [punch(88)];
+    await vm.updateUserLocation(_pos());
+    expect(vm.state.history.single.id, 77);
   });
 
   test('payload gửi lên (kể cả hàng đợi ngoại tuyến) mang geofence_id', () {

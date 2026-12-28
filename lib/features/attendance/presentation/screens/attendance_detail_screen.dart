@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/map/goong_models.dart';
@@ -107,21 +106,11 @@ class _AttendanceDetailScreenState extends ConsumerState<AttendanceDetailScreen>
       }
     });
 
-    // Tính toán ca làm việc hôm nay: ưu tiên config.today (§2 SPEC-2026-10-06), fallback sang history
-    final today = state.config?.currentToday;
-    final now = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(now);
-    final todayPunches = state.history.where((p) => p.punchAt.startsWith(todayStr)).toList();
+    // Giờ vào / ra hôm nay: khối "hôm nay" của máy chủ, thiếu thì theo lịch sử trong máy
+    final today = state.todaySummary;
 
-    String firstCheckIn = today?.firstInTimeFormatted ?? '--:--';
-    String lastCheckOut = today?.lastOutTimeFormatted ?? '--:--';
-    if (firstCheckIn == '--:--' && todayPunches.isNotEmpty) {
-      todayPunches.sort((a, b) => a.punchAt.compareTo(b.punchAt));
-      firstCheckIn = todayPunches.first.timeFormatted;
-      if (todayPunches.length > 1) {
-        lastCheckOut = todayPunches.last.timeFormatted;
-      }
-    }
+    final firstCheckIn = today?.firstInTimeFormatted ?? '--:--';
+    final lastCheckOut = today?.lastOutTimeFormatted ?? '--:--';
 
     final locationEntity = AttendanceLocationEntity(
       address: 'Vị trí hiện tại',
@@ -201,7 +190,7 @@ class _AttendanceDetailScreenState extends ConsumerState<AttendanceDetailScreen>
                               ),
                             ],
                           ),
-                          if (todayPunches.length > 1) ...[
+                          if (today?.lastOutAt != null) ...[
                             const SizedBox(height: 8),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -409,10 +398,8 @@ class _LiveWorkDurationState extends ConsumerState<_LiveWorkDuration> {
 
   @override
   Widget build(BuildContext context) {
-    final base = ref.watch(
-      attendanceViewModelProvider.select((s) => (s.liveWorkDurationSeconds, s.workDurationAsOf)),
-    );
-    final text = AttendanceState.workDurationAt(base.$1, base.$2, DateTime.now());
+    final today = ref.watch(attendanceViewModelProvider).todaySummary;
+    final text = AttendanceState.workDurationAt(today, DateTime.now());
     return Text(text, style: widget.style);
   }
 }

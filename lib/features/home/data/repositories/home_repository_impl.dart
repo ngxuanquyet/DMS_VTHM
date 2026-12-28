@@ -60,7 +60,6 @@ class HomeRepositoryImpl implements HomeRepository {
     // 2. Chấm công thực tế từ lịch sử module Attendance (SPEC 2026-10-05)
     bool isCheckedIn = false;
     String checkInTime = '--:--';
-    String workDuration = '00:00';
     String statusLabel = 'Chưa vào ca';
 
     // CHỈ lượt chấm công thật của CHÍNH tài khoản này (bộ đệm lịch sử theo tài khoản). KHÔNG lấy giờ check-in viếng thăm
@@ -97,10 +96,6 @@ class HomeRepositoryImpl implements HomeRepository {
             final cleanIso = firstPunchAt.replaceAll('+07', '+0700');
             final dt = DateTime.parse(cleanIso);
             checkInTime = DateFormat('HH:mm').format(dt.toLocal());
-            final diff = now.difference(dt.toLocal());
-            final hours = diff.inHours.toString().padLeft(2, '0');
-            final mins = (diff.inMinutes % 60).toString().padLeft(2, '0');
-            workDuration = '$hours:$mins';
           } catch (_) {
             if (firstPunchAt.length >= 16) {
               checkInTime = firstPunchAt.substring(11, 16);
@@ -301,7 +296,6 @@ class HomeRepositoryImpl implements HomeRepository {
       attendance: DashboardAttendanceEntity(
         isCheckedIn: isCheckedIn,
         checkInTime: checkInTime,
-        workDuration: workDuration,
         statusLabel: statusLabel,
       ),
       routeSummary: DashboardRouteEntity(

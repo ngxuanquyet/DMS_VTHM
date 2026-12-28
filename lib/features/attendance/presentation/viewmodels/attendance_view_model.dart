@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -111,31 +110,13 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
       // 2. Tải lịch sử chấm công của chính mình
       final history = await getHistoryUseCase(days: state.selectedDays);
 
-      // 3. Tính toán thời gian làm việc hôm nay (ưu tiên today.first_in_at từ server §2)
-      final now = DateTime.now();
-      int workDuration = 0;
-      final firstInAt = config.currentToday?.firstInAt;
-      if (firstInAt != null) {
-        final dt = DateTime.tryParse(firstInAt.replaceAll(' ', 'T'));
-        if (dt != null) {
-          workDuration = now.difference(dt).inSeconds;
-          if (workDuration < 0) workDuration = 0;
-        }
-      }
-
-      final todayStr = DateFormat('yyyy-MM-dd').format(now);
+      // 3. Lượt chấm gần nhất hôm nay
+      final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final todayPunches = history.where((p) => p.punchAt.startsWith(todayStr)).toList();
 
       AttendancePunchEntity? latest;
       if (todayPunches.isNotEmpty) {
         todayPunches.sort((a, b) => a.punchAt.compareTo(b.punchAt));
-        if (workDuration == 0) {
-          final firstPunchTime = todayPunches.first.punchAtDateTime;
-          if (firstPunchTime != null) {
-            workDuration = now.difference(firstPunchTime).inSeconds;
-            if (workDuration < 0) workDuration = 0;
-          }
-        }
         latest = todayPunches.last;
       }
 
@@ -163,8 +144,6 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
         locationPickedByUser: picked,
         history: history,
         latestPunch: latest,
-        liveWorkDurationSeconds: workDuration,
-        workDurationAsOf: DateTime.now(),
         detail: legacyDetail,
         shifts: shiftsList,
         errorMessage: null,
@@ -229,11 +208,23 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
         lng: position.longitude,
       );
       if (!mounted || seq != _locationRefreshSeq) return;
+      // Lịch sử còn lượt chờ gửi: có thể đã gửi xong ở nền ⇒ tải lại CÙNG cấu hình, không thì giờ Ra vừa chấm biến mất khi khối
+      // "hôm nay" mới của máy chủ chưa tính lượt đó.
+      List<AttendancePunchEntity>? history;
+      if (state.history.any((p) => p.id <= 0)) {
+        try {
+          history = await getHistoryUseCase(days: state.selectedDays);
+        } catch (e) {
+          debugPrint('[AttendanceViewModel] Lỗi tải lại lịch sử: $e');
+        }
+      }
+      if (!mounted || seq != _locationRefreshSeq) return;
 
       final (activeLoc, picked) = _pickLocation(updatedConfig);
 
       state = state.copyWith(
         config: updatedConfig,
+        history: history,
         selectedLocation: activeLoc,
         locationPickedByUser: picked,
         errorMessage: state.errorMessage,
@@ -522,7 +513,7 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
 
   /// Lượt vừa chấm đã lên máy chủ ⇒ tải lại cấu hình (khối "hôm nay": nút Vào/Ra, giờ Vào/Ra) theo vị trí lúc chấm, chạy
   /// nền — không thì nút / giờ đứng nguyên tới lần tải sau (#24698 nhóm 4). Như [updateUserLocation] (khớp lại địa điểm
-  /// đang chọn) + dựng lại đồng hồ giờ làm theo giờ Vào, và GIỮ câu báo đang hiện (copyWith xoá nếu không truyền).
+  /// đang chọn), và GIỮ câu báo đang hiện (copyWith xoá nếu không truyền).
   /// Lượt chờ gửi cũng tải lại: kho cấu hình tự cộng các lượt chờ gửi hôm nay vào khối "hôm nay" (nút sang «Chấm Ra»);
   /// ngoại tuyến đọc bộ đệm trong máy, nhanh. Không tự đẩy trong RAM — chồng lên khối đã cộng sẵn là đếm đôi (05/12/2026).
   void _refreshTodayAfterPunch(AttendancePunchEntity punch, Position position) {
@@ -534,15 +525,10 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
         final config = await getConfigUseCase(lat: position.latitude, lng: position.longitude, cacheOnly: punch.id <= 0);
         if (!mounted || seq != _todayRefreshSeq) return;
         final (activeLoc, picked) = _pickLocation(config);
-        final firstIn = config.currentToday?.firstInAt;
-        final inAt = firstIn == null ? null : DateTime.tryParse(firstIn.replaceAll(' ', 'T'));
         state = state.copyWith(
           config: config,
           selectedLocation: activeLoc,
           locationPickedByUser: picked,
-          liveWorkDurationSeconds:
-              inAt == null ? null : math.max(0, DateTime.now().difference(inAt).inSeconds),
-          workDurationAsOf: inAt == null ? null : DateTime.now(),
           successMessage: state.successMessage,
           errorMessage: state.errorMessage,
         );
