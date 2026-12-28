@@ -1288,6 +1288,17 @@ class AppDatabase extends _$AppDatabase {
     return row.read(count) ?? 0;
   }
 
+  /// Số điểm bán của người đang đăng nhập theo tên tỉnh/thành; bỏ điểm bán chưa có tỉnh.
+  Future<Map<String, int>> countLocalCustomersByProvince() async {
+    final count = localCustomers.clientUuid.count();
+    final rows = await (selectOnly(localCustomers)
+          ..addColumns([localCustomers.provinceName, count])
+          ..where(isMyCustomer(localCustomers) & localCustomers.provinceName.isNotNull() & localCustomers.provinceName.equals('').not())
+          ..groupBy([localCustomers.provinceName]))
+        .get();
+    return {for (final r in rows) r.read(localCustomers.provinceName)!: r.read(count)!};
+  }
+
   /// Tên điểm bán ĐẦU TIÊN (cùng thứ tự với [getAllLocalCustomers]) chưa có trong [visitedIds] — điểm chưa có id máy
   /// chủ (tạo offline) tính là chưa ghé, như vòng lặp cũ.
   Future<String?> firstLocalCustomerNameNotIn(Set<int> visitedIds) async {

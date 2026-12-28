@@ -20,6 +20,7 @@ import 'package:vthm_dms/features/attendance/presentation/viewmodels/attendance_
 import 'package:vthm_dms/features/home/presentation/states/home_state.dart';
 import 'package:vthm_dms/features/home/presentation/viewmodels/home_view_model.dart';
 import 'package:vthm_dms/features/home/presentation/widgets/attendance_summary_card.dart';
+import 'package:vthm_dms/features/home/presentation/widgets/festive_pattern_strip.dart';
 import 'package:vthm_dms/features/route/presentation/states/route_state.dart';
 import 'package:vthm_dms/features/route/presentation/viewmodels/route_view_model.dart';
 import 'package:vthm_dms/features/travel/data/repositories/travel_repository_impl.dart';
@@ -134,6 +135,7 @@ Future<void> _pump(
   Size size = const Size(390, 420),
   double scale = 1,
   bool dark = false,
+  bool festive = false,
   String shot = '',
 }) async {
   tester.view.physicalSize = size * 2;
@@ -144,8 +146,8 @@ Future<void> _pump(
   final router = GoRouter(routes: [
     GoRoute(
       path: '/',
-      builder: (_, __) => const Scaffold(
-        body: SingleChildScrollView(padding: EdgeInsets.all(16), child: AttendanceSummaryCard()),
+      builder: (_, __) => Scaffold(
+        body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: AttendanceSummaryCard(festive: festive)),
       ),
     ),
     for (final p in ['/attendance', '/routes', '/travel']) GoRoute(path: p, builder: (_, __) => page(p)),
@@ -309,6 +311,16 @@ void main() {
     expect(_in('today_travel', '12,0 km'), findsOneWidget);
     expect(_in('today_travel', '2 chặng thiếu mốc'), findsOneWidget);
   });
+
+  for (final dark in [false, true]) {
+    testWidgets('ngày Tết: dải hoa văn ở mép trên, đủ bề ngang, không che nội dung${dark ? ' (tối)' : ''}', (tester) async {
+      await _pump(tester, att: _att(vao: '07:58:00'), dark: dark, festive: true, shot: '6-tet${dark ? '-toi' : ''}');
+      final strip = tester.getRect(find.byType(FestivePatternStrip));
+      final card = tester.getRect(find.byType(AttendanceSummaryCard));
+      expect(strip.width, closeTo(card.width, 3));
+      expect(strip.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('today_attendance'))).top));
+    });
+  }
 
   testWidgets('bấm từng phần mở đúng màn', (tester) async {
     for (final (key, path) in [('today_attendance', '/attendance'), ('today_visits', '/routes'), ('today_travel', '/travel')]) {

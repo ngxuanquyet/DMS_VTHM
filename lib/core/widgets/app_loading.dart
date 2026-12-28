@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
+import '../rules/mobile_rules_service.dart';
+import 'festive_blossom_loading.dart';
+
 /// Reusable loading indicator powered by Lottie animation `loading.json`.
+/// Ngày Tết (mobile-rules `festive`) thay bằng hoa mai sáng dần từng cánh ([FestiveBlossomLoading]).
 /// Falls back to [CircularProgressIndicator] if the animation cannot be rendered.
 class AppLoading extends StatelessWidget {
   final double? size;
@@ -22,6 +26,17 @@ class AppLoading extends StatelessWidget {
     // Generous default size for prominent, clear visibility
     final effectiveWidth = size ?? width ?? 200.0;
     final effectiveHeight = size ?? height ?? 200.0;
+
+    final rules = MobileRulesNotifier.latest ?? MobileRulesNotifier.preloaded;
+    if (rules?.festive.isActive(DateTime.now()) ?? false) {
+      // Hình Lottie có lề trong khung; hoa thì không ⇒ khung lớn lấy bông vừa phải, khung nhỏ (trong nút, dòng chữ) lấy gần trọn.
+      final box = effectiveWidth < effectiveHeight ? effectiveWidth : effectiveHeight;
+      return SizedBox(
+        width: effectiveWidth,
+        height: effectiveHeight,
+        child: Center(child: FestiveBlossomLoading(size: box > 100 ? box * 0.5 : box * 0.9)),
+      );
+    }
 
     return SizedBox(
       width: effectiveWidth,

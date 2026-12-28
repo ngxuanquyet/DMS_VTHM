@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/location/location_provider.dart';
@@ -28,6 +29,7 @@ import '../../../route/presentation/viewmodels/route_view_model.dart';
 import '../../../../core/services/anti_fraud_service.dart';
 import '../states/home_state.dart';
 import '../widgets/festive_greeting.dart';
+import '../viewmodels/festive_branch_provider.dart';
 import '../viewmodels/home_view_model.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/database_provider.dart';
@@ -416,6 +418,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final attState = ref.watch(attendanceViewModelProvider);
     final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
+    // Đọc máy hỏng thì vẫn có hoa đào.
+    final festiveBranch = !isFestive
+        ? null
+        : ref.watch(festiveBranchProvider.select((v) => v.valueOrNull ?? (v.hasError ? AppAssets.lunarBranch : null)));
 
     ref.listen<HomeState>(homeViewModelProvider, (prev, next) {
       if (next.status == HomeStatus.error &&
@@ -482,13 +488,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                         // Greeting
                         if (homeState.dashboard?.greeting != null)
                           if (isFestive)
-                            FestiveGreeting(child: GreetingHeader(greeting: homeState.dashboard!.greeting))
+                            FestiveGreeting(
+                              branch: festiveBranch,
+                              child: GreetingHeader(greeting: homeState.dashboard!.greeting),
+                            )
                           else
                             GreetingHeader(greeting: homeState.dashboard!.greeting),
                         const SizedBox(height: AppSpacing.stackLg),
 
                         // Card trạng thái chấm công
-                        AttendanceSummaryCard(attendance: homeState.dashboard?.attendance),
+                        AttendanceSummaryCard(attendance: homeState.dashboard?.attendance, festive: isFestive),
                         const SizedBox(height: AppSpacing.stackMd),
 
                         // Thao tác nhanh dạng card màu (Chấm công · Viếng thăm / Thêm mới NPP · Thêm mới điểm bán / Báo cáo · Khai báo vị trí)

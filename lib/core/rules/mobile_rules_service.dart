@@ -19,6 +19,15 @@ class MobileRulesNotifier extends StateNotifier<MobileRules> with WidgetsBinding
   /// Bản lưu đọc sẵn trong `main()` trước khung hình đầu — màn mở đầu biết ngay có hiện giao diện Tết không, không nhảy bố cục.
   static MobileRules? preloaded;
 
+  /// Luật đang áp, cho widget dùng chung không có `ref` (hình chờ [AppLoading]).
+  static MobileRules? latest;
+
+  @override
+  set state(MobileRules value) {
+    super.state = value;
+    latest = value;
+  }
+
   MobileRulesNotifier(this._apiClient) : super(preloaded ?? const MobileRules()) {
     try {
       WidgetsBinding.instance.addObserver(this);

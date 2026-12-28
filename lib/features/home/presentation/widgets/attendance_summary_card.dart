@@ -24,6 +24,7 @@ import '../../../travel/presentation/viewmodels/travel_view_model.dart';
 import '../../../visit/domain/entities/visit_entity.dart';
 import '../../domain/entities/dashboard_entity.dart';
 import '../viewmodels/home_view_model.dart';
+import 'festive_pattern_strip.dart';
 
 /// Bảng «Hôm nay» ở Trang chủ: giờ vào / giờ ra gần nhất, ca, số điểm đã ghé, km di chuyển, dữ liệu chờ gửi — mỗi phần bấm
 /// vào mở màn tương ứng. Mockup đã duyệt 28/12/2026: `docs/mockups/dms-home-dashboard-2026-12-28` (repo appnew), phương án A.
@@ -31,7 +32,10 @@ class AttendanceSummaryCard extends ConsumerStatefulWidget {
   /// Chấm công theo bộ đệm của Trang chủ — chỉ dùng khi màn Chấm công chưa tải xong lần đầu.
   final DashboardAttendanceEntity? attendance;
 
-  const AttendanceSummaryCard({super.key, this.attendance});
+  /// Ngày Tết: dải hoa văn ở mép trên + viền vàng.
+  final bool festive;
+
+  const AttendanceSummaryCard({super.key, this.attendance, this.festive = false});
 
   @override
   ConsumerState<AttendanceSummaryCard> createState() => _AttendanceSummaryCardState();
@@ -129,9 +133,11 @@ class _AttendanceSummaryCardState extends ConsumerState<AttendanceSummaryCard> {
       maxScaleFactor: 1.15,
       child: AppCard(
         padding: EdgeInsets.zero,
+        borderColor: widget.festive ? FestivePatternStrip.borderColor : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.festive) const FestivePatternStrip(),
             InkWell(
               key: const ValueKey('today_attendance'),
               onTap: () => context.push('/attendance'),

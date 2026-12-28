@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vthm_dms/core/constants/app_assets.dart';
 import 'package:vthm_dms/core/rules/mobile_rules_model.dart';
 import 'package:vthm_dms/core/rules/mobile_rules_service.dart';
 import 'package:vthm_dms/core/theme/app_spacing.dart';
@@ -152,13 +153,14 @@ void main() {
             padding: EdgeInsets.symmetric(horizontal: AppSpacing.marginMobile, vertical: AppSpacing.stackMd),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               FestiveGreeting(
+                branch: AppAssets.lunarBranch,
                 child: GreetingHeader(
                   greeting: DashboardGreetingEntity(
                       userName: 'Nguyễn Hoàng Phương Khánh', role: 'Giám sát bán hàng khu vực miền Bắc', currentDate: ''),
                 ),
               ),
               SizedBox(height: AppSpacing.stackLg),
-              AttendanceSummaryCard(),
+              AttendanceSummaryCard(festive: true),
               SizedBox(height: AppSpacing.stackMd),
               HomeQuickActions(),
             ]),
@@ -194,7 +196,7 @@ void main() {
 
   testWidgets('lời chào ngắn: thẻ chấm công vẫn nằm dưới đèn lồng', (tester) async {
     await tester.pumpWidget(const MaterialApp(
-      home: Column(children: [SizedBox(height: AppSpacing.stackMd), FestiveGreeting(child: SizedBox(height: 40, width: 100)), SizedBox(key: ValueKey('duoi'), height: AppSpacing.stackLg)]),
+      home: Column(children: [SizedBox(height: AppSpacing.stackMd), FestiveGreeting(branch: AppAssets.lunarBranch, child: SizedBox(height: 40, width: 100)), SizedBox(key: ValueKey('duoi'), height: AppSpacing.stackLg)]),
     ));
     final ani = tester.getRect(find.byType(FestiveAnimation));
     expect(tester.getRect(find.byKey(const ValueKey('duoi'))).bottom, greaterThanOrEqualTo(ani.top + ani.height * 0.73));
