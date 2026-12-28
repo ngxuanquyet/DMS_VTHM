@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,7 +31,9 @@ final dioProvider = Provider<Dio>((ref) {
   dio.interceptors.addAll([
     AuthInterceptor(dio),
     ServerTimeInterceptor(),
-    AppApiLoggerInterceptor(),
+    // CHỈ bản debug: log dựng lại TOÀN BỘ nội dung trả về thành chữ trên luồng giao diện (đồng bộ hàng MB ⇒ giật), và lệnh cURL
+    // mang nguyên token đăng nhập — không được in ra log máy của nhân viên.
+    if (kDebugMode) AppApiLoggerInterceptor(),
   ]);
 
   // Lỗi app gửi về máy chủ (thay Telegram, 26/10/2026). Gọi thẳng `dio`, KHÔNG qua `ApiClient`: lỗi của chính lời gọi

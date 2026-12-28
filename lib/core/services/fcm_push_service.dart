@@ -135,7 +135,7 @@ class FcmPushService {
               if (apnsToken != null) break;
             }
           }
-          debugPrint('[FcmPushService] iOS APNs Token: $apnsToken');
+          debugPrint('[FcmPushService] iOS APNs Token: ${apnsToken == null ? 'chưa có' : 'đã nhận'}');
         }
 
         final token = await FirebaseMessaging.instance.getToken();
@@ -143,7 +143,7 @@ class FcmPushService {
           _fcmToken = token;
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(_prefsTokenKey, token);
-          debugPrint('[FcmPushService] FCM Token hiện tại: $token');
+          debugPrint('[FcmPushService] Đã nhận FCM Token');
         }
       } catch (e) {
         debugPrint('[FcmPushService] Lấy FCM Token ban đầu lỗi: $e');
@@ -151,7 +151,7 @@ class FcmPushService {
 
       // 5. Lắng nghe sự kiện token refresh (§3.1)
       FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
-        debugPrint('[FcmPushService] FCM Token được làm mới: $newToken');
+        debugPrint('[FcmPushService] FCM Token được làm mới');
         _fcmToken = newToken;
         registerDeviceToken(token: newToken);
       });
@@ -528,7 +528,7 @@ class FcmPushService {
       final prefs = await SharedPreferences.getInstance();
       final pendingToken = prefs.getString(_prefsPendingReleaseKey);
       if (pendingToken != null && pendingToken.isNotEmpty) {
-        debugPrint('[FcmPushService] Giải phóng pending release token: $pendingToken');
+        debugPrint('[FcmPushService] Giải phóng pending release token');
         await releaseDeviceTokenPublic(token: pendingToken);
       }
     } catch (_) {}
