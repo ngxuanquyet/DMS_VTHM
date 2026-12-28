@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/utils/geo.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import 'package:image_picker/image_picker.dart';
@@ -699,7 +700,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(
-          child: CircularProgressIndicator(),
+          child: AppLoading(size: 140),
         ),
       );
 

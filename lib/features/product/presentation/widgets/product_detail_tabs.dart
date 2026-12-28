@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -500,7 +501,7 @@ class _ProductDisplayPhotosTabState extends ConsumerState<ProductDisplayPhotosTa
     if (state.loading && state.items.isEmpty) {
       // Trong _tabScroll (chừa chỗ thanh tab ghim), không đặt giữa cả vùng thân.
       return _tabScroll(storageKey: 'display_loading', slivers: const [
-        SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator())),
+        SliverFillRemaining(hasScrollBody: false, child: Center(child: AppLoading(size: 140))),
       ]);
     }
     if (state.error != null && state.items.isEmpty) {

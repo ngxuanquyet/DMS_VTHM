@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/dynamic_form/widgets/display_matrix_field_widget.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/connectivity_provider.dart';
@@ -138,7 +139,7 @@ class _CustomerSosHistoryCardState extends ConsumerState<CustomerSosHistoryCard>
     final muted = isDark ? AppColors.darkOnSurfaceVariant : AppColors.onSurfaceVariant;
 
     final Widget content = _loading && items == null
-        ? const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+        ? const Padding(padding: EdgeInsets.all(12), child: Center(child: AppLoading(size: 36, spinner: true)))
         : Column(
             children: [
               for (final it in items ?? const <CustomerSosHistoryItem>[])

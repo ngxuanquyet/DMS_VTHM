@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_fullscreen_image_viewer.dart';
 
@@ -160,7 +161,7 @@ class ProductLoadMoreFooter extends StatelessWidget {
     if (loading) {
       return const Padding(
         padding: EdgeInsets.all(16),
-        child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))),
+        child: Center(child: AppLoading(size: 28, spinner: true)),
       );
     }
     if (errorText == null) return const SizedBox.shrink();

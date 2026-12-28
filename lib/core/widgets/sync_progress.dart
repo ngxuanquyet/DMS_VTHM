@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../rules/mobile_rules_service.dart';
+import 'festive_blossom_loading.dart';
+
 /// Thanh tiến trình ĐỒNG BỘ 0→100% theo BƯỚC — dùng chung cho mọi nút "Đồng bộ" (Trang chủ, Điểm bán, Tuyến, Biểu mẫu;
 /// chủ hệ thống yêu cầu 10/11/2026). Hiện ở SnackBar nổi: tên bước đang chạy + % + thanh ngang; % tăng khi một bước XONG
 /// (kể cả bước lỗi — lỗi vẫn do nơi gọi xử lý như trước). Không đoán % theo thời gian: thanh chỉ chạy khi việc thật chạy.
@@ -96,7 +99,14 @@ class SyncProgressBar extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
+            if (MobileRulesNotifier.isFestiveToday)
+              // Nền trắng: cánh hoa mờ dần, đặt thẳng lên thanh xanh thì xỉn màu.
+              const DecoratedBox(
+                decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: Padding(padding: EdgeInsets.all(2), child: FestiveBlossomLoading(size: 20)),
+              )
+            else
+              const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

@@ -16,6 +16,7 @@ import '../../../profile/presentation/viewmodels/profile_view_model.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../consent/data/privacy_consent_service.dart';
 import '../../../../core/services/route_restoration_service.dart';
+import '../../../home/presentation/viewmodels/festive_branch_provider.dart';
 import '../viewmodels/auth_view_model.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -70,6 +71,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
       _isAuthenticated = await ref.read(authViewModelProvider.notifier).checkAuth();
       if (_isAuthenticated) {
         ref.read(profileViewModelProvider.notifier).loadProfile();
+        // Khôi phục thẳng vào màn đang làm dở thì Trang chủ chưa dựng ⇒ chọn hoa theo miền cho hình chờ ngay từ đây.
+        if (MobileRulesNotifier.isFestiveToday) ref.read(festiveBranchProvider);
 
         // Kiểm đồng ý điều khoản trước khi vào app — chưa đồng ý thì lớp phủ che mọi màn (kể cả route khôi phục).
         await ref.read(privacyConsentGateProvider.notifier).check();

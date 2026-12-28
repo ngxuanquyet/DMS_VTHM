@@ -1138,7 +1138,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
             const Positioned.fill(
               child: ColoredBox(
                 color: Colors.black26,
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: AppLoading(size: 140)),
               ),
             ),
         ],

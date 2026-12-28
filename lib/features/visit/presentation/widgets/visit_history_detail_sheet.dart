@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/dynamic_form/formula_evaluator.dart';
 import '../../../../core/widgets/app_fullscreen_image_viewer.dart';
@@ -176,7 +177,7 @@ class _VisitHistoryDetailSheetState
                 ? const Center(
                     child: Padding(
                       padding: EdgeInsets.all(32.0),
-                      child: CircularProgressIndicator(color: Color(0xFF006E15)),
+                      child: AppLoading(size: 140),
                     ),
                   )
                 : _errorMessage != null && _detail == null

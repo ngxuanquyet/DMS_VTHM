@@ -22,6 +22,9 @@ class MobileRulesNotifier extends StateNotifier<MobileRules> with WidgetsBinding
   /// Luật đang áp, cho widget dùng chung không có `ref` (hình chờ [AppLoading]).
   static MobileRules? latest;
 
+  /// Hôm nay có hiện giao diện Tết không — cho widget dùng chung không có `ref`.
+  static bool get isFestiveToday => (latest ?? preloaded)?.festive.isActive(DateTime.now()) ?? false;
+
   @override
   set state(MobileRules value) {
     super.state = value;

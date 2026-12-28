@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -136,7 +137,7 @@ class _LocationAccessLogScreenState extends ConsumerState<LocationAccessLogScree
             if (_isLoading)
               const SliverFillRemaining(
                 child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
+                  child: AppLoading(size: 220),
                 ),
               )
             else if (_errorMessage != null)
@@ -210,7 +211,7 @@ class _LocationAccessLogScreenState extends ConsumerState<LocationAccessLogScree
                             ? const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 16.0),
                                 child: Center(
-                                  child: CircularProgressIndicator(color: AppColors.primary),
+                                  child: AppLoading(size: 36, spinner: true),
                                 ),
                               )
                             : const SizedBox.shrink();

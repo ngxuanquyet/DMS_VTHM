@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../daily_report/presentation/widgets/visit_detail_bottom_sheet.dart';
 import '../../../visit/data/repositories/visit_repository_impl.dart';
@@ -229,7 +230,7 @@ class _RejectedCustomersScreenState
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(40),
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                  child: AppLoading(size: 120),
                 ),
               )
             else if (rejectedCustomers.isEmpty)

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -249,7 +250,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
   Widget _body(AppStrings strings, PagedState<ProductRow> list, bool grid) {
     if (list.loading && list.items.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppLoading(size: 220));
     }
     if (list.error != null && list.items.isEmpty) {
       return _scrollableCenter(AppEmptyState(

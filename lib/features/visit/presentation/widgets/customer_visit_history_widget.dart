@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../domain/entities/visit_history_entity.dart';
 import '../../domain/usecases/visit_usecases.dart';
 import 'visit_history_detail_sheet.dart';
@@ -246,7 +247,7 @@ class _CustomerVisitHistoryWidgetState
               const Padding(
                 padding: EdgeInsets.all(20),
                 child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFF006E15)),
+                  child: AppLoading(size: 80),
                 ),
               )
             else if (_errorMessage != null)

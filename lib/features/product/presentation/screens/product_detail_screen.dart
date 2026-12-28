@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/language_provider.dart';
@@ -58,7 +59,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final loadingScreen = Scaffold(
       backgroundColor: bg,
       appBar: AppBar(title: Text(strings.productDetailTitle)),
-      body: const Center(child: CircularProgressIndicator()),
+      body: const Center(child: AppLoading(size: 220)),
     );
 
     Widget errorScreen(Object e) {

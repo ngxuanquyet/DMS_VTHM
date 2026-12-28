@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/daily_activity_entity.dart';
 import 'package:vthm_dms/features/position_declaration/presentation/viewmodels/position_declaration_view_model.dart';
@@ -244,7 +245,7 @@ class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
                       child: Center(
                         child: Padding(
                           padding: EdgeInsets.all(32),
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                          child: AppLoading(size: 120),
                         ),
                       ),
                     )

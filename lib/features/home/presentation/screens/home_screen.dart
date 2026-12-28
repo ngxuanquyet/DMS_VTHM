@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/location/location_provider.dart';
@@ -418,10 +417,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final attState = ref.watch(attendanceViewModelProvider);
     final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
-    // Đọc máy hỏng thì vẫn có hoa đào.
-    final festiveBranch = !isFestive
-        ? null
-        : ref.watch(festiveBranchProvider.select((v) => v.valueOrNull ?? (v.hasError ? AppAssets.lunarBranch : null)));
+    final festiveBranch = isFestive ? ref.watch(festiveBranchProvider).valueOrNull : null;
 
     ref.listen<HomeState>(homeViewModelProvider, (prev, next) {
       if (next.status == HomeStatus.error &&

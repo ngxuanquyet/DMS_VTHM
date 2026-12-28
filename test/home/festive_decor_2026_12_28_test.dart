@@ -86,17 +86,33 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory(), 1);
       final container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db)]);
       final seen = <String>[];
+      FestiveBlossomLoading.peach.value = true; // người miền Bắc vừa đăng xuất trên cùng máy
       final sub = container.listen(festiveBranchProvider, (_, v) {
         if (v.hasValue && !v.isLoading) seen.add(v.requireValue);
       });
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(seen, isEmpty);
+      expect(FestiveBlossomLoading.peach.value, isFalse, reason: 'không giữ hoa của người trước');
       await db.into(db.localCustomers).insert(LocalCustomersCompanion.insert(
           clientUuid: 'a', name: 'a', nameUnaccent: 'a', address: '', contactPerson: '', phone: '',
           provinceName: const Value('Cần Thơ'), ownerUserId: const Value(1)));
       container.read(customerCacheVersionProvider.notifier).state++;
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(seen, [AppAssets.lunarBranchMai]);
+      expect(FestiveBlossomLoading.peach.value, isFalse, reason: 'hình chờ cùng loại hoa với trang chủ');
+      sub.close();
+      container.dispose();
+      await db.close();
+    });
+
+    test('đọc máy lỗi ⇒ hoa đào, hình chờ cùng loại', () async {
+      final db = AppDatabase(NativeDatabase.memory(), 1);
+      await db.customStatement('DROP TABLE local_customers');
+      final container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db)]);
+      final sub = container.listen(festiveBranchProvider, (_, __) {});
+      expect(await container.read(festiveBranchProvider.future), AppAssets.lunarBranch);
+      expect(FestiveBlossomLoading.peach.value, isTrue);
+      FestiveBlossomLoading.peach.value = false;
       sub.close();
       container.dispose();
       await db.close();
@@ -109,6 +125,8 @@ void main() {
       final container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db)]);
       final sub = container.listen(festiveBranchProvider, (_, __) {});
       expect(await container.read(festiveBranchProvider.future), AppAssets.lunarBranch);
+      expect(FestiveBlossomLoading.peach.value, isTrue);
+      FestiveBlossomLoading.peach.value = false;
       sub.close();
       container.dispose();
       await db.close();

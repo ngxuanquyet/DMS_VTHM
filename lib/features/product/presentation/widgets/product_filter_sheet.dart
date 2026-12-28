@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -110,7 +111,7 @@ class _ProductFilterSheetState extends ConsumerState<_ProductFilterSheet> {
               const Divider(height: 1),
               Expanded(
                 child: options.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
+                  loading: () => const Center(child: AppLoading(size: 120)),
                   error: (_, __) => Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
