@@ -258,7 +258,7 @@ class _PositionDeclarationScreenState
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(inside ? Icons.check_circle_rounded : Icons.wrong_location_outlined, size: 18, color: color),
+          Icon(inside ? Icons.check_circle_rounded : Icons.location_off_outlined, size: 18, color: color),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
