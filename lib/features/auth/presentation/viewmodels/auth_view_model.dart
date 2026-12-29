@@ -30,6 +30,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/services/local_history_retention.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../customer/presentation/viewmodels/customer_view_model.dart';
+import '../../../forms/presentation/viewmodels/forms_view_model.dart';
 import '../../../product/presentation/providers/product_providers.dart';
 import '../../../customer/presentation/viewmodels/rejected_read_status_notifier.dart';
 import '../../../visit/data/repositories/visit_repository_impl.dart';
@@ -555,6 +556,8 @@ class AuthViewModel extends StateNotifier<AuthState> {
     r.invalidate(positionDeclarationViewModelProvider);
     r.invalidate(attendanceViewModelProvider);
     r.invalidate(customerViewModelProvider);
+    // Trang chủ giữ sống danh sách biểu mẫu (lối tắt #27819) — lượt tải trước khi đổi mật khẩu đã bị 403.
+    r.invalidate(formsViewModelProvider);
     if (r.exists(routeViewModelProvider)) {
       unawaited(r.read(routeViewModelProvider.notifier).loadRouteDetail(isRefresh: true, silent: true));
     }

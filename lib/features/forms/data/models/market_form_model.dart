@@ -21,6 +21,11 @@ class MarketFormConfigModel {
   /// nối). Lưu cùng bản biểu mẫu trong máy ⇒ ngoại tuyến vẫn điền sẵn. Rỗng = không có.
   final Map<String, dynamic> prefill;
 
+  /// Lối tắt ở Trang chủ (#27819) — lưu cùng bản biểu mẫu trong máy ⇒ mất mạng vẫn hiện.
+  final bool homeShortcut;
+  final String? homeTitle;
+  final String homeIcon;
+
   const MarketFormConfigModel({
     required this.configId,
     required this.formId,
@@ -34,6 +39,9 @@ class MarketFormConfigModel {
     this.visitScope = 'all',
     this.schemaToken,
     this.prefill = const {},
+    this.homeShortcut = false,
+    this.homeTitle,
+    this.homeIcon = 'clipboard',
   });
 
   factory MarketFormConfigModel.fromJson(Map<String, dynamic> json) {
@@ -59,6 +67,9 @@ class MarketFormConfigModel {
       schemaToken: json['schema_token']?.toString(),
       // Server trả `{}` (object) khi không có gì; PHP mảng rỗng có thể ra `[]` — chỉ nhận object.
       prefill: json['prefill'] is Map ? Map<String, dynamic>.from(json['prefill'] as Map) : const {},
+      homeShortcut: json['home_shortcut'] == true || json['home_shortcut'] == 1,
+      homeTitle: json['home_title']?.toString(),
+      homeIcon: json['home_icon']?.toString() ?? 'clipboard',
     );
   }
 
@@ -75,6 +86,9 @@ class MarketFormConfigModel {
         'visit_scope': visitScope,
         if (schemaToken != null) 'schema_token': schemaToken,
         if (prefill.isNotEmpty) 'prefill': prefill,
+        'home_shortcut': homeShortcut,
+        if (homeTitle != null) 'home_title': homeTitle,
+        'home_icon': homeIcon,
       };
 
   MarketFormConfigEntity toEntity() {
@@ -91,6 +105,9 @@ class MarketFormConfigModel {
       visitScope: visitScope,
       schemaToken: schemaToken,
       prefill: prefill,
+      homeShortcut: homeShortcut,
+      homeTitle: homeTitle,
+      homeIcon: homeIcon,
     );
   }
 }

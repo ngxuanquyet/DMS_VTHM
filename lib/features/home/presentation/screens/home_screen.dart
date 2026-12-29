@@ -23,6 +23,7 @@ import '../../../customer/presentation/viewmodels/customer_view_model.dart';
 import '../../../forms/data/services/route_customers_service.dart';
 import '../../../forms/domain/entities/market_form_entity.dart';
 import '../../../forms/presentation/screens/market_form_fill_screen.dart';
+import '../../../forms/presentation/states/forms_state.dart';
 import '../../../forms/presentation/viewmodels/forms_view_model.dart';
 import '../../../route/presentation/viewmodels/route_view_model.dart';
 import '../../../../core/services/anti_fraud_service.dart';
@@ -42,6 +43,7 @@ import '../../../notifications/presentation/viewmodels/notifications_view_model.
 import '../widgets/attendance_punch_reminder.dart';
 import '../widgets/attendance_summary_card.dart';
 import '../widgets/greeting_header.dart';
+import '../widgets/home_form_shortcuts.dart';
 import '../widgets/home_quick_actions.dart';
 import '../../../daily_report/domain/entities/daily_activity_entity.dart';
 import '../../../daily_report/presentation/widgets/daily_activity_timeline_card.dart';
@@ -63,6 +65,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
   bool _isSyncing = false;
   bool _isOpeningNpp = false;
+  int? _openingShortcutId;
   static DateTime? _lastAutoSyncTime;
   final GlobalKey _attendanceActionKey = GlobalKey();
   Timer? _punchReminderTimer;
@@ -241,6 +244,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       AppSnackBar.showInvalid(context, 'Bạn chưa được giao biểu mẫu Thêm mới NPP.');
       return;
     }
+    await _openCollectForm(form);
+  }
+
+  /// Lối tắt biểu mẫu: tải lại danh sách rồi mới mở — app để nền qua đêm thì biểu mẫu có thể đã tắt / hết hạn, không để nhân viên
+  /// điền xong mới bị từ chối. Mất mạng dùng bản đang có.
+  Future<void> _openShortcut(MarketFormConfigEntity form) async {
+    if (_openingShortcutId != null) return;
+    setState(() => _openingShortcutId = form.configId);
+    await ref.read(formsViewModelProvider.notifier).loadForms();
+    if (!mounted) return;
+    setState(() => _openingShortcutId = null);
+    final fresh = ref.read(formsViewModelProvider).marketForms.where((f) => f.configId == form.configId).firstOrNull;
+    if (fresh == null) {
+      AppSnackBar.showInvalid(context, 'Biểu mẫu «${form.homeTitle}» không còn áp dụng cho bạn.');
+      return;
+    }
+    await _openCollectForm(fresh);
+  }
+
+  /// Mở phiếu thu thập từ Trang chủ; nộp xong thì nạp lại Trang chủ.
+  Future<void> _openCollectForm(MarketFormConfigEntity form) async {
     final nop = await context.push<bool>('/forms/fill', extra: MarketFormFillArgs(config: form, kind: 'collect'));
     if (nop == true && mounted) ref.read(homeViewModelProvider.notifier).loadDashboard(isRefresh: true);
   }
@@ -417,7 +441,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final attState = ref.watch(attendanceViewModelProvider);
     final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
+    // Lối tắt biểu mẫu (#27819): cùng danh sách với tab Biểu mẫu — tải mới khi vào app / kéo xuống, mất mạng dùng bản trong máy.
+    final shortcutForms = homeShortcutForms(
+      ref.watch(formsViewModelProvider.select((s) => s.marketForms)),
+      ref.watch(mobileRulesProvider.select((r) => r.forms.homeShortcutMax)),
+    );
     final festiveBranch = isFestive ? ref.watch(festiveBranchProvider).valueOrNull : null;
+
+    // Mở app lúc mất sóng, máy chưa có bản lưu biểu mẫu ⇒ có mạng lại thì tải để lối tắt hiện ra.
+    ref.listen<bool>(connectivityProvider.select((s) => s.isOnline), (_, online) {
+      if (online && ref.read(formsViewModelProvider).status == FormsStatus.error) {
+        ref.read(formsViewModelProvider.notifier).loadForms();
+      }
+    });
 
     ref.listen<HomeState>(homeViewModelProvider, (prev, next) {
       if (next.status == HomeStatus.error &&
@@ -504,6 +540,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           isOpeningNpp: _isOpeningNpp,
                           attendanceKey: _attendanceActionKey,
                         ),
+                        HomeFormShortcuts(forms: shortcutForms, onOpen: _openShortcut, openingId: _openingShortcutId),
                         const SizedBox(height: AppSpacing.stackLg),
 
                         // Dòng thời gian hoạt động trong ngày (Daily Activity Timeline)

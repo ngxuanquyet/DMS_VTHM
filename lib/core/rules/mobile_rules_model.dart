@@ -134,18 +134,23 @@ class FormsRules {
   /// Mặc định khi server không gửi — trùng `DmsSettingProvider::DEFAULT_HOME_NPP_FORM` phía server.
   static const String defaultHomeNppFormCode = 'create_npp';
 
-  const FormsRules({this.fetchTimeoutSeconds = 5, this.homeNppFormCode = defaultHomeNppFormCode});
+  /// Số lối tắt biểu mẫu tối đa ở Trang chủ (tham số server `dms.form_home_shortcut_max`, #27819).
+  final int homeShortcutMax;
+
+  const FormsRules({this.fetchTimeoutSeconds = 5, this.homeNppFormCode = defaultHomeNppFormCode, this.homeShortcutMax = 4});
 
   factory FormsRules.fromJson(Map<String, dynamic> json) {
     return FormsRules(
       fetchTimeoutSeconds: ((json['fetch_timeout_seconds'] as num?)?.toInt() ?? 5).clamp(1, 15),
       homeNppFormCode: json['home_npp_form_code'] is String ? (json['home_npp_form_code'] as String).trim() : defaultHomeNppFormCode,
+      homeShortcutMax: AppUpdateRules._build(json['home_shortcut_max'] ?? 4).clamp(1, 8),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'fetch_timeout_seconds': fetchTimeoutSeconds,
         'home_npp_form_code': homeNppFormCode,
+        'home_shortcut_max': homeShortcutMax,
       };
 }
 

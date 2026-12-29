@@ -27,6 +27,14 @@ class MarketFormConfigEntity {
   /// đứng (vd NPP đang nối). Màn điền đặt làm giá trị ban đầu (DƯỚI nháp) và gửi lại phần đã hiện làm `target_base`.
   final Map<String, dynamic> prefill;
 
+  /// Hiện thành ô ở Trang chủ (`home_shortcut`, #27819).
+  final bool homeShortcut;
+
+  /// Mã biểu tượng của ô Trang chủ (`home_icon`).
+  final String homeIcon;
+
+  final String? _homeTitle;
+
   const MarketFormConfigEntity({
     required this.configId,
     required this.formId,
@@ -40,7 +48,16 @@ class MarketFormConfigEntity {
     this.visitScope = 'all',
     this.schemaToken,
     this.prefill = const {},
-  });
+    this.homeShortcut = false,
+    this.homeIcon = 'clipboard',
+    String? homeTitle,
+  }) : _homeTitle = homeTitle;
+
+  /// Tên trên ô Trang chủ; máy chủ không gửi thì lấy tên biểu mẫu.
+  String get homeTitle {
+    final t = _homeTitle?.trim() ?? '';
+    return t.isEmpty ? name : t;
+  }
 
   /// Mô tả đã cắt khoảng trắng; `null` khi không có gì để hiện.
   String? get descriptionText {

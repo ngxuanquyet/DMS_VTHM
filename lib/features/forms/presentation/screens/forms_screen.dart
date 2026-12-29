@@ -31,6 +31,17 @@ class _FormsScreenState extends ConsumerState<FormsScreen> {
   final ScrollController _scrollController = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    // Trang chủ đã giữ sống danh sách này (lối tắt #27819) ⇒ mở tab lần đầu phải tự tải lại, không thì kẹt ở lỗi / bản cũ của
+    // lúc vào app. Đang tải dở thì thôi.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ref.read(formsViewModelProvider).status == FormsStatus.loading) return;
+      ref.read(formsViewModelProvider.notifier).loadForms();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
