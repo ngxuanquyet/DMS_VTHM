@@ -150,8 +150,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     }
 
     // Chỉ hiện khi trang chủ đang thật sự ở trước mặt người dùng.
-    if (rootNavigatorKey.currentState?.canPop() ?? true) return;
-    if (GoRouter.of(context).routerDelegate.currentConfiguration.uri.path != '/home') return;
+    if (!_isHomeOnTop()) return;
 
     final shown = AttendancePunchReminder.show(
       context: context,
@@ -218,6 +217,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     } catch (_) {}
   }
 
+  /// Trang chủ đang ở trước mặt người dùng. `mounted` không đủ: đổi tab hay mở màn khác phủ lên thì Trang chủ vẫn mounted.
+  bool _isHomeOnTop() =>
+      !(rootNavigatorKey.currentState?.canPop() ?? true) &&
+      GoRouter.of(context).routerDelegate.currentConfiguration.uri.path == '/home';
+
   /// Nút «Thêm mới NPP»: mở biểu mẫu thu thập có mã cấu hình ở server (`forms.home_npp_form_code`, mobile-rules) trong
   /// danh sách biểu mẫu thu thập được giao cho người dùng (có mạng tải mới, mất mạng dùng bản lưu).
   Future<void> _openNppForm() async {
@@ -234,12 +238,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       form = forms.where((f) => f.code == code).firstOrNull;
     } catch (e) {
       // Mất mạng mà máy chưa từng tải biểu mẫu (cài mới / tài khoản mới), hoặc server lỗi.
-      if (mounted) AppSnackBar.showError(context, 'Không tải được biểu mẫu Thêm mới NPP. Kiểm tra mạng rồi thử lại.');
+      if (mounted && _isHomeOnTop()) AppSnackBar.showError(context, 'Không tải được biểu mẫu Thêm mới NPP. Kiểm tra mạng rồi thử lại.');
       return;
     } finally {
       if (mounted) setState(() => _isOpeningNpp = false);
     }
-    if (!mounted) return;
+    // Mạng chậm, người dùng đã sang màn khác trong lúc chờ ⇒ thôi, không bật phiếu đè lên.
+    if (!mounted || !_isHomeOnTop()) return;
     if (form == null) {
       AppSnackBar.showInvalid(context, 'Bạn chưa được giao biểu mẫu Thêm mới NPP.');
       return;
@@ -255,6 +260,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     await ref.read(formsViewModelProvider.notifier).loadForms();
     if (!mounted) return;
     setState(() => _openingShortcutId = null);
+    if (!_isHomeOnTop()) return; // đã sang màn khác trong lúc chờ
     final fresh = ref.read(formsViewModelProvider).marketForms.where((f) => f.configId == form.configId).firstOrNull;
     if (fresh == null) {
       AppSnackBar.showInvalid(context, 'Biểu mẫu «${form.homeTitle}» không còn áp dụng cho bạn.');
