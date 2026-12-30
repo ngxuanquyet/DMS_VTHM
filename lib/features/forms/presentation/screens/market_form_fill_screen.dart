@@ -11,6 +11,7 @@ import '../../../../core/sync/sync_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/account_key.dart';
+import '../../../../core/utils/pop_own_route.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -637,7 +638,7 @@ class _MarketFormFillScreenState extends ConsumerState<MarketFormFillScreen>
     if (!mounted) return;
     setState(() => _isExiting = true);
     if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop(result);
+      popOwnRoute(context, result);
     } else {
       try {
         context.pop(result);

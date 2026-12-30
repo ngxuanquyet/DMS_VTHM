@@ -23,6 +23,7 @@ import '../../../../core/dynamic_form/matrix_photo_key.dart';
 import '../../../../core/dynamic_form/widgets/display_matrix_field_widget.dart';
 import '../../../../core/utils/offline_photo_store.dart';
 import '../../../../core/dynamic_form/repeat_group.dart';
+import '../../../../core/utils/pop_own_route.dart';
 import '../../../forms/domain/services/dynamic_rule_evaluator.dart';
 
 /// Màn SỬA chỉ còn bắt buộc ô đang CÓ giá trị lúc mở (chủ hệ thống chốt 04/12/2026): vào chỉ để cập nhật GPS thì không bị ép điền
@@ -618,7 +619,7 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
             behavior: SnackBarBehavior.floating,
           ),
         );
-        Navigator.of(context).pop(true);
+        popOwnRoute(context, true);
       }
     } on ContactsStaleNotice catch (e) {
       // Đã lưu, nhưng người liên hệ vừa được người khác sửa — máy chủ giữ bản của họ (#26311): báo vàng, nạp lại, KHÔNG báo
@@ -634,7 +635,7 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
             duration: const Duration(seconds: 6),
           ),
         );
-        Navigator.of(context).pop(true);
+        popOwnRoute(context, true);
       }
     } catch (e) {
       if (mounted) {

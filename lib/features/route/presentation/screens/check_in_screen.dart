@@ -47,6 +47,7 @@ import '../../../forms/domain/entities/market_form_entity.dart';
 import '../../../forms/presentation/widgets/market_form_card.dart';
 import '../../../customer/domain/entities/customer_entity.dart';
 import '../../../../core/utils/string_utils.dart';
+import '../../../../core/utils/pop_own_route.dart';
 import '../../domain/entities/route_entity.dart';
 import '../../../visit/presentation/widgets/customer_visit_history_widget.dart';
 
@@ -626,7 +627,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   void _safePop() {
     if (!mounted) return;
     if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
+      popOwnRoute(context);
     } else {
       try {
         context.pop();

@@ -32,6 +32,7 @@ import '../../../../core/utils/offline_photo_store.dart';
 import '../../../../core/utils/account_key.dart';
 import '../../../../core/widgets/draft_restored_banner.dart';
 import '../../../../core/widgets/save_draft_dialog.dart';
+import '../../../../core/utils/pop_own_route.dart';
 import '../../../forms/data/services/form_draft_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1135,7 +1136,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
               duration: Duration(seconds: 5),
             ),
           );
-          Navigator.of(context).pop(true);
+          popOwnRoute(context, true);
           return;
         }
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1160,7 +1161,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> with Widg
 
         // 🔴 Nghiệp vụ 21/10/2026: tạo điểm bán mới = server tự ghi MỘT lượt viếng thăm đã đóng
         // (visit_kind = new_outlet) ⇒ KHÔNG mở màn check-in cho điểm bán vừa tạo, về màn trước như lưu thường.
-        Navigator.of(context).pop(true);
+        popOwnRoute(context, true);
       }
     } catch (e) {
       if (mounted) {
