@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vthm_dms/core/constants/app_constants.dart';
 import 'package:vthm_dms/core/database/app_database.dart';
 import 'package:vthm_dms/core/database/database_provider.dart';
 import 'package:vthm_dms/core/network/api_client.dart';
@@ -483,6 +484,40 @@ void main() {
       expect(st.surveyForms.map((f) => f.configId), [7], reason: 'mất danh sách ⇒ bảng biểu mẫu trống (#26831)');
       final saved = jsonDecode((await SharedPreferences.getInstance()).getString('visit_progress_v1')!) as Map;
       expect(saved['submitted_config_ids'], [7], reason: 'bản lưu trên máy không được bị ghi đè rỗng');
+    });
+
+    test('2b5. chọn «Đóng cửa» + lý do -> TẮT HẲN app -> vào lại (máy chủ trả «visited»): còn nguyên lựa chọn và lý do', () async {
+      await (await SharedPreferences.getInstance()).setString(AppConstants.keyUserData, jsonEncode({'id': 7})); // bản lưu lượt tách theo tài khoản
+      final checkInVm = container.read(checkInViewModelProvider.notifier);
+      checkInVm.initCheckinWithDealer(testDealer);
+      expect(await checkInVm.performCheckin(customerId: 101, lat: 10.7769, lng: 106.7009), isNull);
+      final openVisit = container.read(checkInViewModelProvider).visitEntity!;
+      checkInVm.setVisitResult('closed');
+      checkInVm.setClosedNote('Chủ đi vắng');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiClientProvider.overrideWithValue(apiClient),
+          connectivityProvider.overrideWith((ref) => fakeConnectivity),
+          visitRepositoryProvider.overrideWithValue(visitRepository),
+          mobileRulesProvider.overrideWith((ref) => FakeRulesNotifier(
+                apiClient,
+                const MobileRules(visit: VisitRules(requireGeofence: false, minDurationMinutes: 0)),
+              )),
+        ],
+      );
+      // Máy chủ giả không biết lượt này nên app dọn bản lưu; đặt lại đúng bản mà setVisitResult + setClosedNote đã ghi.
+      await visitRepository.saveActiveVisit(openVisit.copyWith(visitResult: 'closed', closedNote: 'Chủ đi vắng'));
+      final vm2 = container.read(checkInViewModelProvider.notifier);
+      vm2.initCheckinWithDealer(
+          testDealer.copyWith(status: DealerVisitStatus.inProgress, visit: openVisit.copyWith(visitResult: 'visited')));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final st = container.read(checkInViewModelProvider);
+      expect(st.visitResult, 'closed');
+      expect(st.closedNote, 'Chủ đi vắng');
     });
 
     test('2c. Ảnh tải lỗi mạng (vào hàng đợi) -> TẮT HẲN app -> vào lại từ danh sách tuyến: ảnh hàng đợi vẫn hiện', () async {

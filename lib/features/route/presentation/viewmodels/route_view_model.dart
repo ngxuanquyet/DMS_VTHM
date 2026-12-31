@@ -1037,6 +1037,7 @@ class RouteViewModel extends StateNotifier<RouteState> {
       id: 'active_route',
       title: state.selectedRoute,
       totalDealers: total,
+      allDealers: _rawCustomers.where((c) => !c.isRejectedApproval).length,
       completedDealers: completed,
       pendingDealers: pending,
       progressPercent: progress,
@@ -1758,17 +1759,22 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         try {
           // Lượt lấy từ danh sách tuyến (server) có thể không mang client_uuid ⇒ lấy uuid của lượt đang mở đã lưu trên máy
           // (cùng id) — ảnh hàng đợi + tiến độ đã lưu đều khoá theo uuid phiên gốc.
-          if (resumed.clientUuid == null) {
-            try {
-              final saved = await visitRepository.getActiveVisit();
-              if (saved != null &&
-                  saved.id == resumed.id &&
-                  state.visitId == resumed.id &&
-                  (saved.clientUuid ?? '').isNotEmpty) {
-                _sessionClientUuid = saved.clientUuid!;
+          try {
+            final saved = await visitRepository.getActiveVisit();
+            if (saved != null && isSameVisit(saved, resumed) && state.visitId == resumed.id) {
+              if (resumed.clientUuid == null && (saved.clientUuid ?? '').isNotEmpty) _sessionClientUuid = saved.clientUuid!;
+              // «Đóng cửa» + lý do chỉ nằm trên máy tới lúc check-out (máy chủ luôn trả «visited» cho lượt đang mở) ⇒ lấy lại từ
+              // bản lưu, không thì app bị tắt giữa lượt là nhân viên phải chọn và gõ lại.
+              if (saved.visitResult == 'closed' && state.visitResult != 'closed') {
+                state = state.copyWith(
+                  visitResult: 'closed',
+                  closedNote: saved.closedNote ?? '',
+                  visitEntity: state.visitEntity?.copyWith(visitResult: 'closed', closedNote: saved.closedNote),
+                );
+                unawaited(refreshRequirements(visitResult: 'closed'));
               }
-            } catch (_) {}
-          }
+            }
+          } catch (_) {}
           // Người dùng đã rời / mở lượt khác trong lúc chờ ⇒ thôi, không đổ dữ liệu lượt này vào lượt kia.
           if (state.visitId != resumed.id) return;
           await _restoreQueuedPhotos(resumed.id);
@@ -3098,6 +3104,8 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
           visitId,
           visitResult: vResult,
         );
+        // Đã đổi «Mở cửa» ↔ «Đóng cửa» trong lúc chờ ⇒ câu trả lời của lựa chọn cũ, bỏ.
+        if (state.visitId != visitId || state.visitResult != vResult) return;
         if (req.secondsRemaining > 0) {
           _targetDoneTime = DateTime.now().add(
             Duration(seconds: req.secondsRemaining),
@@ -3108,7 +3116,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
         // 🔴 Chờ xong MỚI đọc `state`: `state.copyWith(x: await …)` chụp state TRƯỚC khi chờ ⇒ phần vừa khôi phục / tải xong trong lúc
         // chờ (phiếu đã nộp, ảnh, danh sách biểu mẫu) bị đè mất rồi lưu xuống máy (#27556, lượt 62623; #26831).
         final merged = await _withLocalPending(req, vResult);
-        if (state.visitId != visitId) return; // đã đóng / sang lượt khác trong lúc chờ
+        if (state.visitId != visitId || state.visitResult != vResult) return; // đã đóng / sang lượt khác / đổi lựa chọn trong lúc chờ
         state = state.copyWith(requirements: merged);
         return;
       } catch (e) {
@@ -3138,6 +3146,7 @@ class CheckInViewModel extends StateNotifier<CheckInState> {
       }
     }
 
+    if (state.visitResult != vResult) return;
     // Ngoại tuyến (visitId <= 0) hoặc mất mạng: Tự động tính toán theo cached rule
     _recomputeOfflineRequirements(vResult, effectiveRules);
   }

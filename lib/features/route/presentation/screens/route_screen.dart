@@ -510,7 +510,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                                     ),
                                                     child: Text(
                                                       state.hasActiveFilter
-                                                          ? '${state.routeDetail?.dealers.length ?? 0}/${state.routeDetail?.totalDealers ?? 0} ${strings.isVietnamese ? 'điểm' : 'stops'}'
+                                                          ? '${state.routeDetail?.dealers.length ?? 0}/${state.routeDetail?.allDealers ?? 0} ${strings.isVietnamese ? 'điểm' : 'stops'}'
                                                           : '${state.routeDetail?.totalDealers ?? 0} ${strings.isVietnamese ? 'điểm' : 'stops'}',
                                                       style:
                                                           AppTypography.labelSmall(
@@ -528,7 +528,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                               const SizedBox(height: 2),
                                               Text(
                                                 state.hasActiveFilter
-                                                    ? 'Đang lọc ${state.routeDetail?.dealers.length ?? 0} trên tổng ${state.routeDetail?.totalDealers ?? 0} điểm bán'
+                                                    ? 'Đang lọc ${state.routeDetail?.dealers.length ?? 0} trên tổng ${state.routeDetail?.allDealers ?? 0} điểm bán'
                                                     : (strings.isVietnamese
                                                         ? 'Danh sách điểm bán theo Kế hoạch chăm sóc được giao'
                                                         : 'Outlets in your assigned care plans'),

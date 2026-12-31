@@ -85,7 +85,12 @@ class DealerEntity {
 class RouteDetailEntity {
   final String id;
   final String title;
+
+  /// Số điểm bán SAU lọc (= `dealers.length`).
   final int totalDealers;
+
+  /// Số điểm bán của cả danh sách, chưa lọc.
+  final int allDealers;
   final int completedDealers;
   final int pendingDealers;
   final double progressPercent;
@@ -95,6 +100,7 @@ class RouteDetailEntity {
     required this.id,
     required this.title,
     required this.totalDealers,
+    this.allDealers = 0,
     required this.completedDealers,
     required this.pendingDealers,
     required this.progressPercent,

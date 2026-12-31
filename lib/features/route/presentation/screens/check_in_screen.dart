@@ -3032,7 +3032,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                                     );
                                     if (context.mounted) {
                                       vm.resetSession();
-                                      context.pop();
+                                      // Hộp «Mất mạng» có thể còn nằm trên màn này.
+                                      popOwnRoute(context);
                                     }
                                   } else if (errorMsg != null && context.mounted) {
                                     if (errorMsg.startsWith('VISIT_CANCELLED:') ||
