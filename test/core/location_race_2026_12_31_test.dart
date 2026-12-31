@@ -149,6 +149,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('nút ✕: địa chỉ do app tự điền thì xoá cùng toạ độ, ô về trống', (tester) async {
+    Map<String, dynamic>? value = {'address': null, 'lat': 21.0, 'lng': 105.8, 'accuracy': 5.0, 'mock': false};
+    await tester.pumpWidget(ProviderScope(
+      overrides: [connectivityProvider.overrideWith((ref) => _Online()), goongApiServiceProvider.overrideWithValue(_Goong())],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (_, set) => LocationFieldWidget(
+                  label: 'Vị trí', value: value, showAddressInput: true, showBorderContainer: true, onChanged: (v) => set(() => value = v)),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1)); // địa chỉ tra về
+    expect(value?['address'], 'Địa chỉ 21.0');
+    final clear = find.byWidgetPredicate((w) => (w is IconButton && w.icon is Icon && _isClear((w.icon as Icon).icon)) || (w is Icon && _isClear(w.icon)));
+    await tester.ensureVisible(clear.last);
+    await tester.tap(clear.last, warnIfMissed: false);
+    await tester.pump(const Duration(seconds: 1));
+    expect(value, isNull, reason: 'còn địa chỉ mà thiếu toạ độ thì ô không bắt buộc cũng bị chặn Lưu');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
 }
 
 bool _isClear(IconData? i) => i == Icons.close || i == Icons.close_rounded || i == Icons.clear || i == Icons.clear_rounded || i == Icons.cancel_rounded;

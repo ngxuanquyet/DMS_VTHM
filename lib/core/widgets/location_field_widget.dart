@@ -276,7 +276,12 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
     // Mất mạng: không tra địa chỉ (Goong cần mạng) — cùng luật màn Chấm công; ô địa chỉ để người dùng tự gõ.
     if (!ref.read(connectivityProvider).isOnline) {
       // Địa chỉ tra của toạ độ cũ không còn đúng (ô địa chỉ tự điền đã được bỏ ở [_offlineAddressForNewPoint]).
-      if (_resolvedAddress != null && mounted) setState(() => _resolvedAddress = null);
+      if (mounted && (_resolvedAddress != null || _isLoadingAddress)) {
+        setState(() {
+          _resolvedAddress = null;
+          _isLoadingAddress = false;
+        });
+      }
       return;
     }
     setState(() => _isLoadingAddress = true);
@@ -408,6 +413,11 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
 
   void _clearCoordinates() {
     // Không qua `_notifyChange`: ở đó `null` nghĩa là «giữ toạ độ cũ».
+    // Địa chỉ app tự điền theo toạ độ vừa xoá thì bỏ luôn; chữ người dùng gõ thì giữ.
+    if (_addressController.text == _autoFilledAddress) {
+      _addressController.clear();
+      _autoFilledAddress = null;
+    }
     final address = _addressController.text;
     widget.onChanged(address.trim().isEmpty ? null : {'address': address, 'lat': null, 'lng': null, 'accuracy': null, 'mock': false});
   }

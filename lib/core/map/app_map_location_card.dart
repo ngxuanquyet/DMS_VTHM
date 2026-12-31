@@ -156,7 +156,10 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
 
   Future<void> _fetchAddress(double lat, double lng) async {
     // Mất mạng: không tra địa chỉ (Goong cần mạng) — để trống cho người dùng tự gõ.
-    if (!ref.read(connectivityProvider).isOnline) return;
+    if (!ref.read(connectivityProvider).isOnline) {
+      if (_isLoadingAddress) setState(() => _isLoadingAddress = false);
+      return;
+    }
     setState(() => _isLoadingAddress = true);
     try {
       final place = await ref.read(goongApiServiceProvider).reverseGeocode(lat, lng);

@@ -23,6 +23,7 @@ void main() {
     expect(NumberText.toAnswer('1.23.4'), '1.23.4');
     expect(NumberText.isMalformed('1.23.4'), isTrue);
     expect(NumberText.isMalformed('10.5'), isFalse, reason: 'giá trị đang lưu dạng chuỗi số');
+    expect(NumberText.isMalformed('12,5'), isFalse, reason: 'hồ sơ cũ lưu chuỗi kiểu Việt');
     for (final n in <num>[1.302, 10.5, 1500, 1234.567, 0.125, 25.0]) {
       expect(NumberText.parse(NumberText.format(n)), n, reason: '$n');
     }

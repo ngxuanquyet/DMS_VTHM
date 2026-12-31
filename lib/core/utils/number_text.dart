@@ -49,7 +49,7 @@ class NumberText {
   static Object? toAnswer(String text) => text.trim().isEmpty ? null : (parse(text) ?? text.trim());
 
   /// Giá trị đang giữ của ô số là chữ sai dạng.
-  static bool isMalformed(Object? value) => value is String && value.trim().isNotEmpty && num.tryParse(value.trim()) == null;
+  static bool isMalformed(Object? value) => value is String && value.trim().isNotEmpty && num.tryParse(value.trim()) == null && parse(value) == null;
 
   static const malformedError = 'nhập sai dạng số. Ví dụ đúng: 1500 hoặc 12,5';
 

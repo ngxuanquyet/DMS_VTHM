@@ -1060,6 +1060,8 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
         },
       ),
       photoSection: (t) => DynamicPhotoFieldWidget(
+        // Loại khác chen lên trước trong lúc đang đóng dấu ⇒ không có khoá thì trạng thái (và ảnh) nhảy sang loại đó.
+        key: ValueKey('matrix_${field.code}_photo_${t.code}'),
         field: DynamicFormField(
           code: '${field.code}::${t.code}',
           label: 'Ảnh ${t.name}',
