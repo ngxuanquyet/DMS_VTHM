@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import '../theme/app_colors.dart';
+import '../utils/geo.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_button.dart';
 import '../services/location_service.dart';
-import 'goong_api_service.dart';
+import 'goong_providers.dart';
 import 'goong_config.dart';
 import 'goong_map_view.dart';
 import 'offline_gps_placeholder.dart';
@@ -145,7 +146,10 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
       if (widget.lat != null && widget.lng != null) {
         _fetchAddress(widget.lat!.toDouble(), widget.lng!.toDouble());
       } else {
-        setState(() => _resolvedAddress = null);
+        setState(() {
+          _resolvedAddress = null;
+          _isLoadingAddress = false;
+        });
       }
     }
   }
@@ -155,7 +159,9 @@ class _AppMapLocationCardState extends ConsumerState<AppMapLocationCard> {
     if (!ref.read(connectivityProvider).isOnline) return;
     setState(() => _isLoadingAddress = true);
     try {
-      final place = await GoongApiService().reverseGeocode(lat, lng);
+      final place = await ref.read(goongApiServiceProvider).reverseGeocode(lat, lng);
+      // Toạ độ đã đổi trong lúc chờ ⇒ câu trả lời của chỗ CŨ, ghi lại là kéo form về chỗ cũ.
+      if (mounted && !(sameCoordinate(widget.lat, lat) && sameCoordinate(widget.lng, lng))) return;
       if (mounted) {
         setState(() {
           _resolvedAddress = place?.formattedAddress;

@@ -15,6 +15,7 @@ import '../network/connectivity_provider.dart';
 import '../services/location_service.dart';
 import 'app_button.dart';
 import '../theme/app_colors.dart';
+import '../utils/geo.dart';
 import '../theme/app_typography.dart';
 import '../widgets/voice_input_mic_button.dart';
 
@@ -107,7 +108,10 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
           _reverseGeocodeAndUpdate(_lat!, _lng!);
         }
       } else {
-        setState(() => _resolvedAddress = null);
+        setState(() {
+          _resolvedAddress = null;
+          _isLoadingAddress = false;
+        });
       }
     }
   }
@@ -279,6 +283,8 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
     try {
       final goongService = ref.read(goongApiServiceProvider);
       final place = await goongService.reverseGeocode(lat, lng);
+      // Toạ độ đã đổi trong lúc chờ ⇒ câu trả lời của chỗ CŨ, ghi lại là kéo ô về chỗ cũ.
+      if (!mounted || !(sameCoordinate(_lat, lat) && sameCoordinate(_lng, lng))) return;
       if (place != null && place.formattedAddress.isNotEmpty && mounted) {
         final addr = place.formattedAddress;
         setState(() {
@@ -401,12 +407,9 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
   }
 
   void _clearCoordinates() {
-    _notifyChange(
-      lat: null,
-      lng: null,
-      accuracy: null,
-      mock: false,
-    );
+    // Không qua `_notifyChange`: ở đó `null` nghĩa là «giữ toạ độ cũ».
+    final address = _addressController.text;
+    widget.onChanged(address.trim().isEmpty ? null : {'address': address, 'lat': null, 'lng': null, 'accuracy': null, 'mock': false});
   }
 
   Future<void> _openGoogleMaps(double lat, double lng) async {

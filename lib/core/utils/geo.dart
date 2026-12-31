@@ -17,3 +17,6 @@ double haversineMeters(double lat1, double lng1, double lat2, double lng2) {
       .clamp(0.0, 1.0);
   return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
 }
+
+/// Hai toạ độ (một chiều) là một chỗ — bỏ qua phần làm tròn 6–7 chữ số của form.
+bool sameCoordinate(num? a, num? b) => a != null && b != null && (a - b).abs() < 1e-6;
