@@ -343,6 +343,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       debugPrint('[HomeScreenSync] Lỗi làm mới schema form: $e');
     }
 
+    // Đăng xuất giữa chừng (Trang chủ bị huỷ) ⇒ dừng, không tải tiếp cho tài khoản vừa thoát. Vẫn phải đóng thanh tiến trình:
+    // nó thuộc ScaffoldMessenger gốc nên không mất theo Trang chủ.
+    if (!mounted) {
+      await progress.finish();
+      return;
+    }
+
     // 3b'. Danh mục đơn vị hành chính (/geo/catalog, #24072) — tải về máy LÚC CÓ MẠNG để ô Tỉnh → Xã chạy được khi ra
     // thị trường mất sóng. Hỏi kèm `version`: không đổi thì server trả vài chục byte. Lỗi không ném (dùng bản đã lưu).
     // KHÔNG chờ: lần đầu là ~450 KB — chờ ở đây là chặn các bước đồng bộ sau trên mạng yếu. Không `force`: service tự hỏi
