@@ -14,6 +14,7 @@ import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/menu_fab_face.dart';
 import '../../../../core/widgets/sync_progress.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_dialog.dart';
@@ -876,11 +877,11 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     state.userLat,
                                     state.userLng,
                                   ),
-                                  padding: const EdgeInsets.fromLTRB(
+                                  padding: EdgeInsets.fromLTRB(
                                     AppSpacing.marginMobile,
                                     AppSpacing.stackMd,
                                     AppSpacing.marginMobile,
-                                    212, // Khoảng trống tránh bị che bởi menu tròn, nút lên đầu và nav bar
+                                    212 + MenuFabFace.headRoom, // Khoảng trống tránh bị che bởi menu tròn, nút lên đầu và nav bar
                                   ),
                                 ),
                         ),
@@ -893,7 +894,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
           if (!_isMapView)
             Positioned(
               right: 22,
-              bottom: _menuBottomOffset() + 56 + 12,
+              bottom: _menuBottomOffset() + 56 + 12 + MenuFabFace.headRoom,
               child: ScrollToTopButton(controller: _scrollController, label: strings.scrollToTop),
             ),
 

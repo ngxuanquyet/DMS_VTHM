@@ -1,4 +1,5 @@
-# Dựng Thần Tài nhắc chấm công ngày Tết: python3 tool/festive/gen_than_tai.py assets/animations/animation_new_year/than_tai_nhac_cham_cong.json
+# Dựng Thần Tài nhắc chấm công ngày Tết: python3 tool/festive/gen_than_tai.py assets/animations/animation_new_year/than_tai_nhac_cham_cong.json assets/animations/animation_new_year/than_tai_lo_dau.json
+# (file thứ hai: chỉ phần đầu, cho nút menu nổi)
 import json,re,math,sys
 OUT='#5A1010'; RED='#E3342B'; RED_D='#B81F1F'; RED_L='#FF6A55'
 GOLD='#FFC93C'; GOLD_D='#E79A16'; GOLD_L='#FFF0A8'; SKIN='#FFD8B0'; SKIN_D='#F3B27E'; HAIR='#33211F'; HAIR_L='#5E403A'
@@ -195,4 +196,9 @@ spark('sao 1',482,746,32,14,'tay om vang'); spark('sao 2',690,744,24,34,'tay om 
 # đầu ra: Lottie xếp trên -> dưới
 for L in layers:
     if '_p' in L: L['parent']=ids[L.pop('_p')]
-json.dump({"v":"5.9.6","fr":30,"ip":0,"op":180,"w":1080,"h":1080,"nm":"Than Tai nhac cham cong","ddd":0,"assets":[],"layers":layers[::-1],"markers":[]},open(sys.argv[1],'w'),separators=(',',':'),ensure_ascii=False)
+def write(path,nm,ls):
+    json.dump({"v":"5.9.6","fr":30,"ip":0,"op":180,"w":1080,"h":1080,"nm":nm,"ddd":0,"assets":[],"layers":ls[::-1],"markers":[]},open(path,'w'),separators=(',',':'),ensure_ascii=False)
+write(sys.argv[1],"Than Tai nhac cham cong",layers)
+D=ids['dau']
+write(sys.argv[2],"Than Tai lo dau",[{**L,"shapes":[]} if L['nm']=='than' else L for L in layers
+    if L['nm'] in('than','dau') or (L.get('parent')==D and L['nm'] not in('rau','sao 3'))])

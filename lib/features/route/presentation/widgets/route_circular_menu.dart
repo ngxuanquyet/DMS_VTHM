@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/bottom_nav_bar.dart';
+import '../../../../core/widgets/menu_fab_face.dart';
 import '../../../customer/presentation/viewmodels/rejected_read_status_notifier.dart';
 
 class CircularMenuItem {
@@ -446,27 +447,8 @@ class _RouteCircularMenuState extends ConsumerState<RouteCircularMenu>
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [
-                Color(0xFF10B981), // Emerald
-                Color(0xFF059669), // Dark Emerald
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF10B981).withValues(alpha: 0.45),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+        MenuFabFace(
+          isOpen: _isOpen,
           child: Material(
             color: Colors.transparent,
             shape: const CircleBorder(),
