@@ -37,7 +37,7 @@ void main() {
   });
 
   testWidgets('ô số: chữ gõ dở ("1," / "1.") không bị ghi đè; giá trị đổi từ ngoài thì đồng bộ', (tester) async {
-    num? giaTri;
+    Object? giaTri;
     late StateSetter dat;
     await tester.pumpWidget(wrap(StatefulBuilder(builder: (ctx, set) {
       dat = set;

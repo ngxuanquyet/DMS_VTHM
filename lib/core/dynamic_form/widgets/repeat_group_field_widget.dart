@@ -401,7 +401,7 @@ class _RepeatGroupFieldWidgetState extends State<RepeatGroupFieldWidget> {
       case DynamicFormFieldType.longText:
         return DynamicLongTextFieldWidget(field: c, value: v?.toString(), onChanged: set);
       case DynamicFormFieldType.number:
-        return DynamicNumberFieldWidget(field: c, value: v is num ? v : num.tryParse(v?.toString() ?? ''), onChanged: set);
+        return DynamicNumberFieldWidget(field: c, value: v is num ? v : (num.tryParse(v?.toString() ?? '') ?? v), onChanged: set);
       case DynamicFormFieldType.singleChoice:
         return DynamicSingleChoiceFieldWidget(
           field: c,

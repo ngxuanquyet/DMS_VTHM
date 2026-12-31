@@ -14,11 +14,14 @@ import '../models/dynamic_form_field.dart';
 import '../../widgets/form_fields/form_field_parts.dart';
 import 'dynamic_form_field_wrapper.dart';
 
-class DynamicPhotoFieldWidget extends StatelessWidget {
+class DynamicPhotoFieldWidget extends StatefulWidget {
   final DynamicFormField field;
   final List<String> photoPaths;
   final ValueChanged<List<String>> onChanged;
   final String? errorText;
+
+  /// Bắt đầu / xong một lượt chụp, chọn, đóng dấu ảnh — màn chứa chặn Lưu trong lúc đó.
+  final ValueChanged<bool>? onBusyChanged;
 
   const DynamicPhotoFieldWidget({
     super.key,
@@ -26,7 +29,35 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
     required this.photoPaths,
     required this.onChanged,
     this.errorText,
+    this.onBusyChanged,
   });
+
+  @override
+  State<DynamicPhotoFieldWidget> createState() => _DynamicPhotoFieldWidgetState();
+}
+
+class _DynamicPhotoFieldWidgetState extends State<DynamicPhotoFieldWidget> {
+  /// Bản widget mới nhất. Lượt chụp + đóng dấu chạy vài giây: ghép ảnh vào danh sách lúc BẤM là mất ảnh vừa thêm / hiện lại ảnh vừa
+  /// xoá. Giữ riêng vì `widget` không đọc được khi ô đã bị gỡ khỏi form (ẩn theo điều kiện) giữa chừng.
+  late DynamicPhotoFieldWidget _latest = widget;
+  bool _busy = false;
+
+  DynamicFormField get field => _latest.field;
+  List<String> get photoPaths => _latest.photoPaths;
+  ValueChanged<List<String>> get onChanged => _latest.onChanged;
+  String? get errorText => _latest.errorText;
+
+  @override
+  void didUpdateWidget(covariant DynamicPhotoFieldWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _latest = widget;
+  }
+
+  void _setBusy(bool busy) {
+    _busy = busy;
+    _latest.onBusyChanged?.call(busy);
+    if (mounted) setState(() {});
+  }
 
   Future<void> _requestCameraAndCapture(BuildContext context) {
     return _handleImageAction(context, isCamera: true);
@@ -48,7 +79,16 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
   }
 
   Future<void> _handleImageAction(BuildContext context, {required bool isCamera}) async {
-    if (field.isReadOnly) return;
+    if (field.isReadOnly || _busy) return;
+    _setBusy(true);
+    try {
+      await _addImages(context, isCamera: isCamera);
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> _addImages(BuildContext context, {required bool isCamera}) async {
     if (photoPaths.length >= field.maxPhotos) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -479,7 +519,13 @@ class DynamicPhotoFieldWidget extends StatelessWidget {
               }),
 
               // Add Photo Card
-              if (!field.isReadOnly && photoPaths.length < field.maxPhotos)
+              if (_busy)
+                const SizedBox(
+                  width: 80,
+                  height: 80,
+                  child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))),
+                )
+              else if (!field.isReadOnly && photoPaths.length < field.maxPhotos)
                 InkWell(
                   onTap: () => _handleAddPhoto(context),
                   borderRadius: AppRadius.roundedMd,

@@ -35,6 +35,7 @@ import '../../../../../core/dynamic_form/repeat_group.dart';
 import '../../../../../core/dynamic_form/widgets/repeat_group_field_widget.dart';
 import '../../../../../core/dynamic_form/widgets/choice_other_input.dart';
 import '../../../../../core/dynamic_form/widgets/formula_field_widget.dart';
+import '../../../../../core/utils/number_text.dart';
 import '../../../../../core/utils/phone_utils.dart';
 import '../../../../../core/utils/string_utils.dart';
 import '../../../data/services/form_suggest_store.dart';
@@ -993,6 +994,11 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
         val = _answers[code] = PhoneUtils.normalize(val.toString());
       }
 
+      if (block.resolved.inputType.toLowerCase() == 'number' && NumberText.isMalformed(val)) {
+        newErrors[code] = '$label ${NumberText.malformedError}';
+        continue;
+      }
+
       // 2. Kiểm tra validation nếu có giá trị
       if (!isEmpty && block.resolved.validation != null) {
         final v = block.resolved.validation!;
@@ -1763,7 +1769,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
   Widget _buildNumberField(MarketFormBlockEntity block, bool isDark) {
     final isLocked = widget.readOnly || (widget.lockCustomer && _isCustomerBlock(block));
     final code = block.resolved.code;
-    final initial = _answers[code]?.toString() ?? '';
+    final initial = NumberText.format(_answers[code]);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1785,10 +1791,7 @@ class MarketFormRendererState extends State<MarketFormRenderer> {
           ),
           onChanged: isLocked
               ? null
-              : (val) {
-                  final parsed = num.tryParse(val);
-                  _updateTypedValue(code, parsed);
-                },
+              : (val) => _updateTypedValue(code, NumberText.toAnswer(val)),
         ),
       ],
     );

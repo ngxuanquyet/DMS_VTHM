@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../utils/number_text.dart';
 import '../models/dynamic_form_field.dart';
 import '../../widgets/form_fields/form_field_parts.dart';
 import 'dynamic_form_field_wrapper.dart';
 
 class DynamicNumberFieldWidget extends StatefulWidget {
   final DynamicFormField field;
-  final num? value;
-  final ValueChanged<num?> onChanged;
+
+  /// Số; hoặc chữ sai dạng đang giữ để báo lỗi ([NumberText.toAnswer]).
+  final Object? value;
+  final ValueChanged<Object?> onChanged;
   final String? errorText;
   final FocusNode? focusNode;
 
@@ -31,7 +34,7 @@ class _DynamicNumberFieldWidgetState extends State<DynamicNumberFieldWidget> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.value != null ? widget.value.toString() : '');
+    _controller = TextEditingController(text: NumberText.format(widget.value));
     if (widget.focusNode != null) {
       _focusNode = widget.focusNode!;
     } else {
@@ -44,8 +47,8 @@ class _DynamicNumberFieldWidgetState extends State<DynamicNumberFieldWidget> {
   void didUpdateWidget(covariant DynamicNumberFieldWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Chỉ đồng bộ khi giá trị đổi TỪ NGOÀI (khác số của chữ đang gõ) — không ghi đè chữ gõ dở ('1,' / '1.').
-    if (widget.value != oldWidget.value && num.tryParse(_controller.text.trim()) != widget.value) {
-      _controller.text = widget.value != null ? widget.value.toString() : '';
+    if (widget.value != oldWidget.value && NumberText.toAnswer(_controller.text) != widget.value) {
+      _controller.text = NumberText.format(widget.value);
     }
     if (widget.focusNode != oldWidget.focusNode) {
       if (_isInternalFocusNode) {
@@ -81,10 +84,7 @@ class _DynamicNumberFieldWidgetState extends State<DynamicNumberFieldWidget> {
         controller: _controller,
         readOnly: widget.field.isReadOnly,
         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-        onChanged: (val) {
-          final parsed = num.tryParse(val.trim());
-          widget.onChanged(parsed);
-        },
+        onChanged: (val) => widget.onChanged(NumberText.toAnswer(val)),
         style: formFieldTextStyle(isDark),
         decoration: formFieldDecoration(
           isDark: isDark,

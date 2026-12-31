@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../services/geo_catalog_service.dart';
+import '../utils/number_text.dart';
 import '../utils/phone_utils.dart';
 import '../widgets/geo_select_field_widget.dart';
 import 'choice_other.dart';
@@ -290,6 +291,9 @@ class RepeatGroupSpec {
           final n = v.trim().length;
           if (len.min != null && n < len.min!) return '$label, dòng ${i + 1}: ${c.label} cần ít nhất ${len.min} ký tự';
           if (len.max != null && n > len.max!) return '$label, dòng ${i + 1}: ${c.label} tối đa ${len.max} ký tự';
+        }
+        if (c.type == DynamicFormFieldType.number && NumberText.isMalformed(v)) {
+          return '$label, dòng ${i + 1}: ${c.label} ${NumberText.malformedError}';
         }
         if (v is num && c.type == DynamicFormFieldType.number) {
           if (c.min != null && v < c.min!) return '$label, dòng ${i + 1}: ${c.label} phải ≥ ${c.min}';

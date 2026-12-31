@@ -20,6 +20,7 @@ import 'widgets/heading_field_widget.dart';
 import 'widgets/long_text_field_widget.dart';
 import 'widgets/multiple_choice_field_widget.dart';
 import 'widgets/number_field_widget.dart';
+import '../utils/number_text.dart';
 import 'widgets/photo_field_widget.dart';
 import 'widgets/rating_field_widget.dart';
 import 'widgets/repeat_group_field_widget.dart';
@@ -537,6 +538,13 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
       // Ô đang ẩn theo `show_if` được MIỄN mọi phép kiểm (kể cả bắt buộc); ô công thức chỉ đọc, không kiểm.
       if (hidden.contains(field.code) || field.type == DynamicFormFieldType.formula || field.isDisplayOnly) continue;
       final value = _formData[field.code];
+      // Ảnh vừa chụp còn đang đóng dấu ⇒ chưa có trong giá trị ô; lưu ngay là mất ảnh đó.
+      if (_photosBusy.any((k) => k == field.code || k.startsWith('${field.code}::'))) {
+        newErrors[field.code] = '${field.label}: ảnh đang xử lý, vui lòng chờ vài giây rồi lưu lại.';
+        isValid = false;
+        firstInvalidCode ??= field.code;
+        continue;
+      }
       // «Ẩn trên app (vẫn gửi dữ liệu)»: nhân viên không thấy ô nên không kiểm (server kiểm) — TRỪ ô đang bắt buộc mà nguồn tự
       // điền không ra giá trị: HIỆN ô ra (giữ hiện suốt phiên) và kiểm như ô thường, không để một ô vô hình chặn Lưu.
       if (field.hiddenOnApp && !_hienLai.contains(field.code)) {
@@ -714,6 +722,12 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
       }
 
       // 3. Kiểm tra giới hạn số (Min/Max check)
+      if (field.type == DynamicFormFieldType.number && !field.isReadOnly && NumberText.isMalformed(value)) {
+        newErrors[field.code] = '${field.label} ${NumberText.malformedError}';
+        isValid = false;
+        firstInvalidCode ??= field.code;
+        continue;
+      }
       if (field.type == DynamicFormFieldType.number && value is num) {
         if (field.min != null && value < field.min!) {
           newErrors[field.code] = 'Giá trị phải lớn hơn hoặc bằng ${field.min}';
@@ -963,6 +977,17 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
   /// Ô ma trận đang có ô đếm gõ sai dạng — [validate] chặn (không lặng lẽ bỏ số khỏi tổng).
   final Map<String, bool> _matrixInvalid = {};
 
+  /// Ô ảnh đang chụp / đóng dấu (mã ô, ô ma trận: `mã::loại`) — [validate] chặn Lưu.
+  final Set<String> _photosBusy = {};
+
+  void _setPhotoBusy(String code, bool busy) {
+    busy ? _photosBusy.add(code) : _photosBusy.remove(code);
+    if (busy || !mounted) return;
+    // Xong thì gỡ câu «đang xử lý» còn treo.
+    final base = code.split('::').first;
+    if (_errors[base]?.contains('ảnh đang xử lý') ?? false) setState(() => _errors[base] = null);
+  }
+
   /// Ô MA TRẬN TRƯNG BÀY (#24773) ở form điểm bán: thẻ theo thương hiệu + ảnh theo loại (bộ chụp ảnh của form điểm bán,
   /// chỉ máy ảnh). Giá trị `{counts, photos}`; ảnh là đường dẫn máy / token — màn gửi đổi ra token trước khi lưu.
   Widget _buildDisplayMatrix(DynamicFormField field, dynamic value, String? errorText) {
@@ -1043,6 +1068,7 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
           allowGallery: false,
           isReadOnly: field.isReadOnly,
         ),
+        onBusyChanged: (busy) => _setPhotoBusy('${field.code}::${t.code}', busy),
         photoPaths: (photos[t.code] is List ? photos[t.code] as List : const []).map((e) => e.toString()).toList(),
         onChanged: (list) {
           // Đọc giá trị MỚI NHẤT (ảnh loại khác có thể vừa thêm trong lúc máy ảnh/đóng dấu đang chạy).
@@ -1116,7 +1142,7 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
       case DynamicFormFieldType.number:
         return DynamicNumberFieldWidget(
           field: field,
-          value: value is num ? value : num.tryParse(value?.toString() ?? ''),
+          value: value is num ? value : (num.tryParse(value?.toString() ?? '') ?? value),
           errorText: errorText,
           focusNode: focusNode,
           onChanged: (val) => updateFieldValue(field.code, val),
@@ -1159,6 +1185,7 @@ class DynamicFormBuilderState extends State<DynamicFormBuilder> {
         return DynamicPhotoFieldWidget(
           field: field,
           photoPaths: photoList,
+          onBusyChanged: (busy) => _setPhotoBusy(field.code, busy),
           errorText: errorText,
           onChanged: (val) => updateFieldValue(field.code, val),
         );
