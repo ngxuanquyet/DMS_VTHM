@@ -64,6 +64,9 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
   /// Lấy toạ độ mới lúc mất mạng chỉ bỏ loại này (nó thuộc về toạ độ cũ).
   String? _autoFilledAddress;
 
+  /// [_autoFilledAddress] là gợi ý người dùng TỰ CHỌN (không phải app tra ngược từ toạ độ).
+  bool _addressPicked = false;
+
   bool get _effectiveShowBorderContainer =>
       widget.showBorderContainer ?? widget.showAddressInput;
   bool _isLoadingAddress = false;
@@ -262,6 +265,7 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
         setState(() {
           _resolvedAddress = finalAddr;
           _autoFilledAddress = finalAddr;
+          _addressPicked = true;
         });
         _notifyChange(
           address: finalAddr,
@@ -297,6 +301,7 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
           if (_addressController.text.trim().isEmpty) {
             _addressController.text = addr;
             _autoFilledAddress = addr;
+            _addressPicked = false;
           }
           _isLoadingAddress = false;
         });
@@ -405,6 +410,8 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
   String? _dropAutoAddressForNewPoint() {
     final auto = _autoFilledAddress;
     if (auto == null || _addressController.text != auto) return null;
+    // Có mạng: giữ địa chỉ người dùng tự chọn, bấm «Lấy lại vị trí» chỉ để ghim đúng chỗ đứng.
+    if (_addressPicked && ref.read(connectivityProvider).isOnline) return null;
     _addressController.clear();
     _autoFilledAddress = null;
     return '';

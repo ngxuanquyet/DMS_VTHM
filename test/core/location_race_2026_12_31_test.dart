@@ -42,6 +42,17 @@ class _Geo extends GeolocatorPlatform with MockPlatformInterfaceMixin {
 }
 
 class _Goong extends GoongApiService {
+  @override
+  Future<List<GoongPrediction>> autocomplete(String input, {GoongLatLng? near, int limit = 5}) async =>
+      [GoongPrediction.fromJson(const {'place_id': 'p1', 'description': '12 Trần Phú, Hà Đông'})];
+
+  @override
+  Future<GoongPlace?> placeDetail(String placeId) async => GoongPlace.fromJson(const {
+        'formatted_address': '12 Trần Phú, Hà Đông',
+        'place_id': 'p1',
+        'geometry': {'location': {'lat': 21.01, 'lng': 105.8}},
+      });
+
   _Goong([this.delay = const Duration(milliseconds: 500)]);
 
   final Duration delay;
@@ -148,6 +159,42 @@ void main() {
       ),
       'LẤY VỊ TRÍ HIỆN TẠI',
     );
+  });
+
+  testWidgets('địa chỉ người dùng CHỌN từ gợi ý: lấy lại vị trí chỉ đổi toạ độ, không thay địa chỉ', (tester) async {
+    GeolocatorPlatform.instance = _Geo();
+    Map<String, dynamic>? value;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [connectivityProvider.overrideWith((ref) => _Online()), goongApiServiceProvider.overrideWithValue(_Goong())],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (_, set) => LocationFieldWidget(
+                  label: 'Vị trí', value: value, showAddressInput: true, showBorderContainer: true, onChanged: (v) => set(() => value = v)),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.enterText(find.byType(TextField).first, '12 Trần');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.tap(find.textContaining('12 Trần Phú').last);
+    await tester.pump(const Duration(seconds: 1));
+    expect(value?['lat'], 21.01);
+    expect(value?['address'], '12 Trần Phú, Hà Đông');
+
+    final again = find.textContaining(RegExp('ấy (lại )?vị trí'));
+    await tester.ensureVisible(again.first);
+    await tester.tap(again.first);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(value?['lat'], 21.05);
+    expect(value?['address'], '12 Trần Phú, Hà Đông');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('nút ✕ xoá được toạ độ, giữ địa chỉ', (tester) async {
