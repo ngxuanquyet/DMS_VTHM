@@ -243,6 +243,9 @@ class CustomerCard extends StatelessWidget {
   factory CustomerCard.fromCustomerWithDistance({
     Key? key,
     required CustomerWithDistance item,
+
+    /// Đã ghé xong hôm nay — cùng nguồn với bộ lọc «Đã ghé» ([CustomerState.isVisited]).
+    bool isVisitedToday = false,
     Widget? actionButton,
     VoidCallback? onEdit,
     VoidCallback? onTap,
@@ -267,7 +270,7 @@ class CustomerCard extends StatelessWidget {
       lng: item.customer.lng,
       distance: item.distanceMeters,
       distanceText: item.formattedDistance != '—' ? item.formattedDistance : null,
-      isCompleted: item.customer.visitStatus == CustomerVisitStatus.visited,
+      isCompleted: isVisitedToday,
       isInProgress: false,
       syncStatus: item.customer.syncStatus,
       approvalStatus: item.customer.approvalStatus,

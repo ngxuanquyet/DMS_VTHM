@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 void popOwnRoute<T extends Object?>(BuildContext context, [T? result]) {
   final navigator = Navigator.of(context);
   final route = ModalRoute.of(context);
-  if (route != null && route.isActive && !route.isCurrent) {
+  // Người dùng đã tự đóng màn trong lúc chờ ⇒ không còn gì để đóng, đừng gỡ nhầm màn dưới.
+  if (route != null && !route.isActive) return;
+  if (route != null && !route.isCurrent) {
     navigator.popUntil((r) => identical(r, route));
   }
   navigator.pop<T>(result);

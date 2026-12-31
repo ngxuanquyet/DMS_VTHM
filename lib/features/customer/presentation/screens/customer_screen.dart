@@ -965,6 +965,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                                         child: CustomerCard.fromCustomerWithDistance(
                                           key: ValueKey(itemKey),
                                           item: item,
+                                          isVisitedToday: state.isVisited(item.customer),
                                           onEdit: () => _onEditCustomer(item.customer),
                                           onTap: () => _onOpenCustomerDetail(item.customer),
                                         ),

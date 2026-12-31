@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/network/connectivity_provider.dart';
 import '../../../../core/sync/sync_entity_group.dart';
@@ -496,11 +497,7 @@ class NotificationItemCard extends ConsumerWidget {
     // 4. Điều hướng tới màn hình tương ứng (tuyệt đối không push /notifications)
     final targetRoute = resolveNotificationRoute(notification);
     if (targetRoute != null && targetRoute.isNotEmpty && targetRoute != '/notifications') {
-      if (targetRoute == '/routes' ||
-          targetRoute == '/home' ||
-          targetRoute == '/customers' ||
-          targetRoute == '/forms' ||
-          targetRoute == '/profile') {
+      if (tabRootPaths.contains(targetRoute)) {
         context.go(targetRoute);
       } else {
         context.push(targetRoute);

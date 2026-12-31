@@ -275,7 +275,7 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
   Future<void> _reverseGeocodeAndUpdate(double lat, double lng) async {
     // Mất mạng: không tra địa chỉ (Goong cần mạng) — cùng luật màn Chấm công; ô địa chỉ để người dùng tự gõ.
     if (!ref.read(connectivityProvider).isOnline) {
-      // Địa chỉ tra của toạ độ cũ không còn đúng (ô địa chỉ tự điền đã được bỏ ở [_offlineAddressForNewPoint]).
+      // Địa chỉ tra của toạ độ cũ không còn đúng (ô địa chỉ tự điền đã được bỏ ở [_dropAutoAddressForNewPoint]).
       if (mounted && (_resolvedAddress != null || _isLoadingAddress)) {
         setState(() {
           _resolvedAddress = null;
@@ -349,7 +349,7 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
         final isMock = lastKnown.isMocked;
 
         _notifyChange(
-          address: _offlineAddressForNewPoint(),
+          address: _dropAutoAddressForNewPoint(),
           lat: lat,
           lng: lng,
           accuracy: accuracy,
@@ -375,7 +375,7 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
         final isMock = position.isMocked;
 
         _notifyChange(
-          address: _offlineAddressForNewPoint(),
+          address: _dropAutoAddressForNewPoint(),
           lat: lat,
           lng: lng,
           accuracy: accuracy,
@@ -399,11 +399,10 @@ class _LocationFieldWidgetState extends ConsumerState<LocationFieldWidget> {
     }
   }
 
-  /// Toạ độ MỚI lấy lúc mất mạng: địa chỉ widget tự điền cho toạ độ cũ không còn đúng mà cũng không tra lại được ⇒ bỏ,
+  /// Có toạ độ MỚI: địa chỉ widget tự điền cho toạ độ cũ không còn đúng ⇒ bỏ (có mạng thì tra lại và điền địa chỉ mới),
   /// trả '' để gửi cùng toạ độ mới (CÙNG một lần báo — kèm sai số/cờ giả lập của chính lần định vị này). Địa chỉ người
   /// dùng gõ / đã lưu thì giữ (trả null = không đổi).
-  String? _offlineAddressForNewPoint() {
-    if (ref.read(connectivityProvider).isOnline) return null;
+  String? _dropAutoAddressForNewPoint() {
     final auto = _autoFilledAddress;
     if (auto == null || _addressController.text != auto) return null;
     _addressController.clear();

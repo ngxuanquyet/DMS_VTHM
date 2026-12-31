@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/utils/pop_own_route.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/anti_fraud_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -220,7 +221,7 @@ class _AttendancePhotoCaptureDialogState
         if (_livePunch != null && _livePunch!.requirements.satisfied) {
           await Future.delayed(const Duration(milliseconds: 600));
           if (mounted) {
-            Navigator.of(context).pop();
+            popOwnRoute(context); // hộp «Mất mạng» có thể đang nằm trên
             AppSnackBar.showSuccess(
               context,
               'Đã hoàn tất chụp ảnh bổ sung! Ảnh đang được tải lên nền.',
@@ -308,7 +309,7 @@ class _AttendancePhotoCaptureDialogState
         });
         await Future.delayed(const Duration(milliseconds: 250));
         if (mounted) {
-          Navigator.of(context).pop();
+          popOwnRoute(context); // hộp «Mất mạng» có thể đang nằm trên
           AppSnackBar.showSuccess(
             context,
             'Đã chấm công thành công! Ảnh đang được tải lên nền.',

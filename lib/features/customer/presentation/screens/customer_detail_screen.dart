@@ -175,37 +175,11 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
           .read(customerViewModelProvider.notifier)
           .deletePendingCustomer(_customer.clientUuid!);
       if (!success && mounted) {
-        // Dòng tạo đang / đã gửi lên máy chủ — xoá lúc này là điểm bán "sống lại" ở lần tải sau (#24698).
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Điểm bán đang hoặc đã gửi lên máy chủ — không xoá được trên máy. Tải lại danh sách sau ít phút.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(PendingSyncDismissible.notDeletableSnackBar);
         return;
       }
       if (success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Đã xóa bản ghi "${_customer.name}"',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFFDC2626),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(PendingSyncDismissible.deletedSnackBar(_customer.name));
         context.pop();
       }
     }

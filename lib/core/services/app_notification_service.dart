@@ -168,7 +168,7 @@ class AppNotificationService {
         }
 
         if (targetPath.startsWith('/')) {
-          context.push(targetPath);
+          openFromNotification(context, targetPath);
         } else if (targetPath.contains('/crm/customers') || targetPath.contains('/crm/my-customers')) {
           final idx = targetPath.indexOf('/crm/');
           context.push(targetPath.substring(idx));

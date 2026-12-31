@@ -42,12 +42,15 @@ class _Geo extends GeolocatorPlatform with MockPlatformInterfaceMixin {
 }
 
 class _Goong extends GoongApiService {
+  _Goong([this.delay = const Duration(milliseconds: 500)]);
+
+  final Duration delay;
   int calls = 0;
 
   @override
   Future<GoongPlace?> reverseGeocode(double lat, double lng) async {
     calls++;
-    await Future<void>.delayed(const Duration(milliseconds: 500)); // chậm hơn GPS
+    await Future<void>.delayed(delay);
     return GoongPlace.fromJson({
       'formatted_address': 'Địa chỉ $lat',
       'place_id': 'x',
@@ -58,9 +61,10 @@ class _Goong extends GoongApiService {
 
 /// Rà soát 31/12/2026 — địa chỉ của vị trí CŨ về muộn ghi đè toạ độ mới, form nhảy qua lại A ↔ B không dừng.
 void main() {
-  Future<void> run(WidgetTester tester, Widget Function(void Function(double)) build, String button) async {
+  Future<void> run(WidgetTester tester, Widget Function(void Function(double)) build, String button,
+      {Duration geocode = const Duration(milliseconds: 500)}) async {
     GeolocatorPlatform.instance = _Geo();
-    final goong = _Goong();
+    final goong = _Goong(geocode); // mặc định chậm hơn GPS
     final log = <double>[];
     await tester.pumpWidget(ProviderScope(
       overrides: [connectivityProvider.overrideWith((ref) => _Online()), goongApiServiceProvider.overrideWithValue(goong)],
@@ -103,6 +107,28 @@ void main() {
         ),
       ),
       'Lấy vị trí',
+    );
+    expect(value!['address'], contains('21.05'));
+  });
+
+  testWidgets('ô vị trí: địa chỉ chỗ cũ về SỚM hơn GPS ⇒ vẫn đổi sang địa chỉ của chỗ mới', (tester) async {
+    Map<String, dynamic>? value;
+    await run(
+      tester,
+      (onLat) => StatefulBuilder(
+        builder: (_, set) => LocationFieldWidget(
+          label: 'Vị trí',
+          value: value,
+          showAddressInput: true,
+          showBorderContainer: true,
+          onChanged: (v) {
+            set(() => value = v);
+            if (v?['lat'] != null) onLat(v!['lat'] as double);
+          },
+        ),
+      ),
+      'Lấy vị trí',
+      geocode: const Duration(milliseconds: 100),
     );
     expect(value!['address'], contains('21.05'));
   });

@@ -96,8 +96,17 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
     loadInitialData();
   }
 
+  /// Số thứ tự lượt [loadInitialData] — lượt cũ về muộn bị bỏ.
+  int _loadSeq = 0;
+
+  /// Tăng lúc BẮT ĐẦU và lúc XONG mỗi lượt chấm: [loadInitialData] chạy đè lên lượt chấm (quay về từ máy ảnh là app tải lại) mang
+  /// dữ liệu TRƯỚC khi chấm ⇒ không được ghi đè, nút sẽ quay lại «Chấm Vào».
+  int _punchEpoch = 0;
+
   /// Tải dữ liệu ban đầu khi mở màn hình (§2 & §5)
   Future<void> loadInitialData({double? lat, double? lng}) async {
+    final seq = ++_loadSeq;
+    final epoch = _punchEpoch;
     state = state.copyWith(
       status: AttendanceStatus.loading,
       errorMessage: null,
@@ -134,6 +143,19 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
 
       // Nhắc vào/ra ca: CHỈ push của server theo ca thật (21/10/2026) — app không tự đặt lịch nhắc cục bộ nữa.
 
+      if (!mounted || seq != _loadSeq) return;
+      if (epoch != _punchEpoch && state.config != null) {
+        state = state.copyWith(
+          status: AttendanceStatus.loaded,
+          detail: legacyDetail,
+          shifts: shiftsList,
+          errorMessage: state.errorMessage,
+          successMessage: state.successMessage,
+        );
+        unawaited(loadMonthResults());
+        return;
+      }
+
       // Lựa chọn địa điểm chấm công: giữ lựa chọn cũ hoặc chọn địa điểm gần nhất
       final (activeLoc, picked) = _pickLocation(config);
 
@@ -151,6 +173,7 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
       unawaited(loadMonthResults());
     } catch (e) {
       debugPrint('[AttendanceViewModel] Lỗi load dữ liệu: $e');
+      if (!mounted || seq != _loadSeq) return;
       state = state.copyWith(
         status: AttendanceStatus.error,
         errorMessage: e.toString().replaceAll('AppException: ', ''),
@@ -303,6 +326,7 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
   }) async {
     // 🔴 QUY TẮC §3: client_uuid SINH LÚC BẤM NÚT
     final clickUuid = const Uuid().v4();
+    _punchEpoch++;
 
     state = state.copyWith(
       isPunching: true,
@@ -368,6 +392,7 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
     File? backPhoto,
     void Function(double progress, String status)? onProgress,
   }) async {
+    _punchEpoch++;
     state = state.copyWith(
       isPunching: true,
       errorMessage: null,
@@ -518,6 +543,7 @@ class AttendanceViewModel extends StateNotifier<AttendanceState> {
   /// ngoại tuyến đọc bộ đệm trong máy, nhanh. Không tự đẩy trong RAM — chồng lên khối đã cộng sẵn là đếm đôi (05/12/2026).
   void _refreshTodayAfterPunch(AttendancePunchEntity punch, Position position) {
     final seq = ++_todayRefreshSeq;
+    _punchEpoch++;
     unawaited(() async {
       try {
         // Lượt chờ gửi: máy chủ chưa có nó ⇒ chỉ đọc bản lưu (kho cộng lượt chờ gửi), không chờ mạng hỏng tới 15 s trong khi

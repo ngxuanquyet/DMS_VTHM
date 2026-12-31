@@ -490,15 +490,18 @@ class _EditCustomerScreenState extends ConsumerState<EditCustomerScreen> {
             };
           }
         }
-      } else if (rawCoords == null && c.lat != null) {
+      } else if (rawCoords == null && formData.containsKey('coords') && c.lat != null) {
+        // Chỉ khi ô có trên form và người dùng đã xoá — quản trị ẩn ô thì form không có khoá này, gửi null là mất toạ độ.
         changes['coords'] = null;
       }
 
       // Hình ảnh điểm bán (photo_tokens)
       final currentPhotos = (formData['photo_file_id'] ?? formData['photos'] ?? formData['photo_tokens']) as List? ?? [];
       final initialPhotos = _initialData['photo_file_id'] as List? ?? [];
-      bool photosChanged = currentPhotos.length != initialPhotos.length;
-      if (!photosChanged) {
+      // Ô ảnh bị quản trị ẩn ⇒ form không có khoá nào: không đụng tới bộ ảnh đang lưu.
+      final hasPhotoField = const ['photo_file_id', 'photos', 'photo_tokens'].any(formData.containsKey);
+      bool photosChanged = hasPhotoField && currentPhotos.length != initialPhotos.length;
+      if (hasPhotoField && !photosChanged) {
         for (int i = 0; i < currentPhotos.length; i++) {
           if (currentPhotos[i].toString() != initialPhotos[i].toString()) {
             photosChanged = true;

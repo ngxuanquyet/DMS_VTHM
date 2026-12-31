@@ -19,6 +19,32 @@ class PendingSyncDismissible extends StatelessWidget {
     required this.child,
   });
 
+  /// Dòng tạo đang / đã gửi lên máy chủ — xoá lúc này là điểm bán "sống lại" ở lần tải sau (#24698).
+  static const notDeletableSnackBar = SnackBar(
+    content: Text('Điểm bán đang hoặc đã gửi lên máy chủ — không xoá được trên máy. Tải lại danh sách sau ít phút.'),
+    behavior: SnackBarBehavior.floating,
+  );
+
+  static SnackBar deletedSnackBar(String title) => SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Đã xóa bản ghi "$title"',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFFDC2626),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      );
+
   /// Hiển thị popup xác nhận xóa bản ghi chưa đồng bộ
   static Future<bool> showConfirmDialog(
     BuildContext context, {
@@ -57,39 +83,15 @@ class PendingSyncDismissible extends StatelessWidget {
         alignment: Alignment.centerRight,
         iconPadding: const EdgeInsets.only(right: 20),
       ),
+      // Xoá NGAY trong bước xác nhận: máy chủ có thể đã nhận điểm bán ⇒ xoá bị từ chối, thẻ phải trượt về chỗ cũ chứ không biến mất.
       confirmDismiss: (direction) async {
-        return await showConfirmDialog(
-          context,
-          title: title,
-          isDark: isDark,
-        );
-      },
-      onDismissed: (direction) async {
+        final messenger = ScaffoldMessenger.of(context);
+        if (!await showConfirmDialog(context, title: title, isDark: isDark)) return false;
         final success = await onConfirmDelete();
-        if (success && context.mounted) {
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(
-                children: [
-                  const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Đã xóa bản ghi "$title"',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              backgroundColor: const Color(0xFFDC2626),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          );
-        }
+        if (!messenger.mounted) return success;
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(success ? deletedSnackBar(title) : notDeletableSnackBar);
+        return success;
       },
       child: child,
     );

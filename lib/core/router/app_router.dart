@@ -37,6 +37,19 @@ import 'branch_animated_slide_container.dart';
 import 'page_transitions.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Đường gốc của các tab — chỉ mở bằng `go`: `push` dựng thêm một khung tab trùng khoá với khung đang có, vỡ cây màn hình.
+const tabRootPaths = {'/home', '/customers', '/routes', '/products', '/forms', '/profile'};
+
+/// Mở [path] khi người dùng chạm thông báo. Đích là tab mà đang có màn nằm trên khung tab (check-in, điền phiếu…) thì Ở LẠI:
+/// chuyển tab là gỡ màn đang làm dở, mất phần chưa lưu.
+void openFromNotification(BuildContext context, String path) {
+  if (!tabRootPaths.contains(Uri.tryParse(path)?.path)) {
+    context.push(path);
+  } else if (!(rootNavigatorKey.currentState?.canPop() ?? false)) {
+    context.go(path);
+  }
+}
 final rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class MainShellScaffold extends ConsumerWidget {

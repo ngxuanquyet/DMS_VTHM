@@ -438,7 +438,7 @@ class FcmPushService {
           } catch (_) {}
           return;
         }
-        context.push('/customers');
+        openFromNotification(context, '/customers');
         return;
 
       // 3. Điểm bán bị từ chối duyệt: chuyển ngay đến màn hình RejectedCustomersScreen
