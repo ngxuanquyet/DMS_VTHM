@@ -23,6 +23,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/search_target_chips.dart';
 import '../../../../core/widgets/incremental_list_view.dart';
 import '../../domain/entities/customer_entity.dart';
+import '../../../route/presentation/viewmodels/route_view_model.dart';
 import '../viewmodels/customer_view_model.dart';
 import '../widgets/customer_card.dart';
 import '../widgets/customer_circular_menu.dart';
@@ -63,6 +64,12 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     _searchController.addListener(_onSearchFocusOrTextChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _requestLocationPermission();
+      if (!mounted) return;
+      ref.listenManual(
+        routeViewModelProvider.select((s) => s.todayVisits),
+        (_, visits) => ref.read(customerViewModelProvider.notifier).setTodayVisits(visits),
+        fireImmediately: true,
+      );
     });
   }
 

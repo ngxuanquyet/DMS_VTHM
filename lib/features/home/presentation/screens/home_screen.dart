@@ -6,6 +6,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/localization/language_provider.dart';
 import '../../../../core/location/location_provider.dart';
 import '../../../../core/network/connectivity_provider.dart';
+import '../../../../core/network/refresh_outcome.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/rules/mobile_rules_service.dart';
 import '../../../../core/sync/sync_service.dart';
@@ -63,7 +64,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
-  bool _isSyncing = false;
+  /// Lượt đồng bộ đang chạy (trả số bước tải hỏng), `null` khi rảnh.
+  Future<int>? _syncRun;
+
+  /// Ngày của dòng thời gian đang hiện.
+  DateTime _shownDay = DateTime.now();
   bool _isOpeningNpp = false;
   int? _openingShortcutId;
   static DateTime? _lastAutoSyncTime;
@@ -106,6 +111,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     if (state == AppLifecycleState.resumed) {
       if (_consentPending) return;
       _refreshAttendanceOnResume();
+      // App để nền qua đêm: dòng thời gian không mang ngày ⇒ nạp lại (đọc dữ liệu trong máy), không để hoạt động hôm qua dưới «hôm nay».
+      final now = DateTime.now();
+      if (!DateUtils.isSameDay(_shownDay, now)) {
+        _shownDay = now;
+        ref.read(homeViewModelProvider.notifier).loadDashboard(isRefresh: true);
+      }
       // Quay lại app: kiểm «Vị trí chính xác» (#27336) — tự đóng hộp thoại khi vừa bật lại trong Cài đặt; nhắc lại chỉ khi vừa tắt.
       unawaited(ref.read(locationProvider.notifier).checkPreciseAccuracy());
       // Quay lại app: làm mới ngầm danh mục khách ERP nếu lần tải gần nhất đã quá 10 phút (#24327).
@@ -293,8 +304,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   ///
   /// [notify] = false khi kéo xuống: `AppRefreshIndicator` tự báo kết quả theo máy chủ, không báo hai lần.
   Future<void> _handleSyncAll({bool notify = true}) async {
-    if (_isSyncing) return;
-    _isSyncing = true;
+    final running = _syncRun;
+    if (running != null) {
+      // Kéo xuống lúc app đang tự đồng bộ ⇒ chờ CHÍNH lượt đó rồi mới báo kết quả, không báo «thành công» khi chưa xong.
+      if (await running > 0) RefreshOutcome.record(reachedServer: false);
+      return;
+    }
+    final run = _syncRun = _syncAll(notify: notify);
+    try {
+      await run;
+    } finally {
+      _syncRun = null;
+    }
+  }
+
+  Future<int> _syncAll({required bool notify}) async {
 
     // Thanh tiến trình 0→100% theo 9 bước bên dưới (chủ hệ thống 10/11/2026).
     final progress = SyncProgress.show(context, total: 9);
@@ -347,7 +371,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     // nó thuộc ScaffoldMessenger gốc nên không mất theo Trang chủ.
     if (!mounted) {
       await progress.finish();
-      return;
+      return failureCount;
     }
 
     // 3b'. Danh mục đơn vị hành chính (/geo/catalog, #24072) — tải về máy LÚC CÓ MẠNG để ô Tỉnh → Xã chạy được khi ra
@@ -406,9 +430,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     // `finish` tự đóng thanh CỦA MÌNH — đừng `hideCurrentSnackBar()` thêm: lúc đó snackbar đang hiện có thể của màn khác.
     await progress.finish();
 
-    if (!mounted) return;
-    _isSyncing = false;
-    if (!notify) return;
+    if (!mounted || !notify) return failureCount;
 
     if (failureCount >= 5) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -444,6 +466,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
         ),
       );
     }
+    return failureCount;
   }
 
   @override

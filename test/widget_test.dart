@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
+import 'package:vthm_dms/features/visit/domain/entities/visit_entity.dart';
 import 'package:vthm_dms/core/widgets/app_loading.dart';
 import 'package:vthm_dms/core/widgets/bottom_nav_bar.dart';
 import 'package:vthm_dms/core/widgets/top_app_bar.dart';
@@ -45,6 +46,9 @@ class _ScrollMockCustomerViewModel extends StateNotifier<CustomerState> implemen
             ),
           ),
         );
+
+  @override
+  void setTodayVisits(List<VisitEntity> visits) {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

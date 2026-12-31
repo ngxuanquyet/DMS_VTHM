@@ -1,14 +1,17 @@
 import '../../domain/entities/contacts_stale_notice.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/constants/search_target.dart';
 import '../../../../core/map/goong_models.dart';
 import '../../../../core/map/goong_providers.dart';
 import '../../../../core/utils/string_utils.dart';
 import '../../../route/data/services/route_api_service.dart';
 import '../../../route/presentation/viewmodels/route_view_model.dart';
+import '../../../visit/domain/entities/visit_entity.dart';
 import '../../data/datasources/customer_local_data_source.dart';
 import '../../data/repositories/customer_repository_impl.dart';
 import '../../domain/entities/customer_dynamic_column.dart';
@@ -40,6 +43,9 @@ class CustomerState {
   final String? errorMessage;
   final bool isSortedByDistance;
 
+  /// Điểm bán đã ghé xong hôm nay — khoá [visitedTodayKeys].
+  final Set<String> visitedToday;
+
   const CustomerState({
     this.allCustomers = const [],
     this.dynamicColumns = const [],
@@ -55,6 +61,7 @@ class CustomerState {
     this.errorMessage,
     // Mặc định xếp theo khoảng cách (chủ hệ thống chốt 04/12/2026) — menu tròn / bộ lọc vẫn tắt được.
     this.isSortedByDistance = true,
+    this.visitedToday = const {},
   });
 
   CustomerState copyWith({
@@ -74,6 +81,7 @@ class CustomerState {
     bool? isLoading,
     String? errorMessage,
     bool? isSortedByDistance,
+    Set<String>? visitedToday,
   }) {
     return CustomerState(
       allCustomers: allCustomers ?? this.allCustomers,
@@ -89,14 +97,20 @@ class CustomerState {
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
       isSortedByDistance: isSortedByDistance ?? this.isSortedByDistance,
+      visitedToday: visitedToday ?? this.visitedToday,
     );
   }
+
+  bool isVisited(CustomerEntity c) =>
+      c.visitStatus == CustomerVisitStatus.visited ||
+      (c.id > 0 && visitedToday.contains('id:${c.id}')) ||
+      ((c.clientUuid ?? '').isNotEmpty && visitedToday.contains('uuid:${c.clientUuid}'));
 
   int get totalCount => allCustomers.where((c) => !c.isRejectedApproval).length;
   int get pendingSyncCount => allCustomers.where((c) => !c.isRejectedApproval && (c.syncStatus == 'pending' || c.syncStatus == 'error')).length;
   int get todayCount => allCustomers.where((c) => !c.isRejectedApproval && c.isToday).length;
-  int get visitedCount => allCustomers.where((c) => !c.isRejectedApproval && c.visitStatus == CustomerVisitStatus.visited).length;
-  int get pendingCount => allCustomers.where((c) => !c.isRejectedApproval && c.visitStatus == CustomerVisitStatus.pending).length;
+  int get visitedCount => allCustomers.where((c) => !c.isRejectedApproval && isVisited(c)).length;
+  int get pendingCount => allCustomers.where((c) => !c.isRejectedApproval && !isVisited(c)).length;
   int get pendingApprovalCount => allCustomers.where((c) => c.isPendingApproval).length;
   int get rejectedCount => allCustomers.where((c) => c.isRejectedApproval).length;
 
@@ -174,6 +188,20 @@ final customerViewModelProvider =
   ref.listen(customerCacheVersionProvider, (_, __) => vm.loadCustomers(silent: true));
   return vm;
 });
+
+/// Khoá (`id:…` / `uuid:…`) các điểm bán có lượt ĐÃ kết thúc hôm nay, không tính lượt huỷ — cùng nghĩa «Đã ghé» của màn Tuyến.
+Set<String> visitedTodayKeys(List<VisitEntity> visits, DateTime now) {
+  final today = DateFormat('yyyy-MM-dd').format(now);
+  return {
+    for (final v in visits)
+      if (!v.isCancelled &&
+          !v.isOpen &&
+          (v.visitDate ?? (v.checkinAt == null ? today : DateFormat('yyyy-MM-dd').format(v.checkinAt!.toLocal()))) == today) ...[
+        if (v.customerId > 0) 'id:${v.customerId}',
+        if ((v.customerClientUuid ?? '').isNotEmpty) 'uuid:${v.customerClientUuid}',
+      ],
+  };
+}
 
 class CustomerViewModel extends StateNotifier<CustomerState> {
   final CustomerRepository _repository;
@@ -318,6 +346,12 @@ class CustomerViewModel extends StateNotifier<CustomerState> {
     state = state.copyWith(selectedChannel: channel, clearChannel: channel == null);
   }
 
+  /// Lượt viếng thăm hôm nay đổi (màn Tuyến nạp, check-out) ⇒ cập nhật «Đã ghé» / «Chưa ghé».
+  void setTodayVisits(List<VisitEntity> visits) {
+    final keys = visitedTodayKeys(visits, DateTime.now());
+    if (!setEquals(keys, state.visitedToday)) state = state.copyWith(visitedToday: keys);
+  }
+
   void resetFilters() {
     state = state.copyWith(
       selectedTab: CustomerFilterTab.all,
@@ -436,9 +470,9 @@ final filteredCustomersProvider = Provider.autoDispose<List<CustomerWithDistance
       case CustomerFilterTab.today:
         return c.isToday;
       case CustomerFilterTab.visited:
-        return c.visitStatus == CustomerVisitStatus.visited;
+        return state.isVisited(c);
       case CustomerFilterTab.pending:
-        return c.visitStatus == CustomerVisitStatus.pending;
+        return !state.isVisited(c);
       case CustomerFilterTab.pendingApproval:
         return c.isPendingApproval;
     }
