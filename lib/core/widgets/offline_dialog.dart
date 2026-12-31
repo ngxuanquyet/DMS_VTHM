@@ -19,6 +19,12 @@ class OfflineDisconnectDialog extends StatelessWidget {
   static bool isShowing = false;
   static BuildContext? _activeDialogContext;
 
+  /// Route của hộp thoại đang hiện — [dismiss] gỡ ĐÚNG route này, không gỡ màn / hộp thoại đang nằm trên nó.
+  static Route<dynamic>? _activeRoute;
+
+  /// `onDismiss` của lượt đang hiện — gọi tay khi [dismiss] gỡ route nằm dưới (removeRoute không chạy PopScope).
+  static VoidCallback? _activeOnDismiss;
+
   static Future<void> show(
     BuildContext context, {
     VoidCallback? onDismiss,
@@ -33,6 +39,8 @@ class OfflineDisconnectDialog extends StatelessWidget {
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (ctx) {
         _activeDialogContext = ctx;
+        _activeRoute = ModalRoute.of(ctx);
+        _activeOnDismiss = onDismiss;
         return PopScope(
           onPopInvokedWithResult: (didPop, result) {
             if (didPop) {
@@ -61,7 +69,15 @@ class OfflineDisconnectDialog extends StatelessWidget {
     if (isShowing && _activeDialogContext != null) {
       try {
         if (_activeDialogContext!.mounted) {
-          Navigator.of(_activeDialogContext!).pop();
+          final navigator = Navigator.of(_activeDialogContext!);
+          final route = _activeRoute;
+          if (route == null || route.isCurrent) {
+            navigator.pop(); // PopScope gọi onDismiss
+          } else if (route.isActive) {
+            final onDismiss = _activeOnDismiss;
+            navigator.removeRoute(route);
+            onDismiss?.call();
+          }
         }
       } catch (_) {}
       isShowing = false;

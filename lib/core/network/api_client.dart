@@ -258,6 +258,9 @@ class AuthInterceptor extends QueuedInterceptor {
           if (newAccessToken != null) {
             opts.headers['Authorization'] = 'Bearer $newAccessToken';
           }
+          // Gói tải ảnh đã gửi một lần thì không gửi lại được — phải nhân bản.
+          final body = opts.data;
+          if (body is FormData) opts.data = body.clone();
           // Gửi lại qua Dio KHÔNG mang interceptor này: lỗi của lần gửi lại đi vào `onError` của QueuedInterceptor — xếp
           // hàng sau chính lượt đang chờ ở đây ⇒ treo vĩnh viễn (lô đồng bộ kẹt `_isSyncing`, nút bấm quay mãi).
           final retryDio = Dio(dio.options)..httpClientAdapter = dio.httpClientAdapter;
