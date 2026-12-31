@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
+import '../../../../core/constants/app_assets.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/rules/mobile_rules_service.dart';
 
 /// Lớp phủ nhắc chấm công trên trang chủ khi hôm nay nhân viên chưa có lượt chấm nào:
-/// nền tối phủ toàn màn hình, khoét sáng ô "Chấm công", robot (remind_att_punch.json) đứng bên phải vẫy tay sang
+/// nền tối phủ toàn màn hình, khoét sáng ô "Chấm công", robot (ngày Tết: Thần Tài) đứng bên phải chỉ tay sang
 /// trái — đúng về phía ô — kèm hộp lời nhắc.
 /// - Chỉ hiện MỘT lần trong một vòng đời app (biến tĩnh); mở app lần sau mà vẫn chưa chấm thì hiện lại.
 /// - Nền tối CHẶN chạm xuyên và không tự đóng — chỉ đóng bằng "Để sau", hoặc vào chấm công bằng "Chấm công ngay" /
@@ -84,6 +86,10 @@ class _ReminderOverlayState extends State<_ReminderOverlay> with SingleTickerPro
 
   static const _amber = Color(0xFFD97706);
   static const _robotSize = 170.0;
+
+  /// Chốt lúc mở lớp phủ. Hai hình cùng khung 1080×1080, tay chỉ cùng hướng nên dùng chung vị trí.
+  final String _animation =
+      MobileRulesNotifier.isFestiveToday ? AppAssets.punchReminderFestive : AppAssets.punchReminder;
 
   @override
   void dispose() {
@@ -165,7 +171,7 @@ class _ReminderOverlayState extends State<_ReminderOverlay> with SingleTickerPro
             width: _robotSize,
             height: _robotSize,
             child: IgnorePointer(
-              child: Lottie.asset('assets/animations/remind_att_punch.json', repeat: true, fit: BoxFit.contain),
+              child: Lottie.asset(_animation, repeat: true, fit: BoxFit.contain),
             ),
           ),
 
