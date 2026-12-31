@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
 
 import '../constants/app_assets.dart';
-import '../rules/mobile_rules_service.dart';
+import 'festive_animation.dart';
 
-/// Mặt nút tròn 56 của menu nổi (màn Khách hàng, màn Tuyến). Ngày Tết (mobile-rules `festive`): viền vàng, Thần Tài ló đầu phía
+/// Mặt nút tròn 56 của menu nổi (màn Khách hàng, màn Tuyến). Ngày Tết ([festive]): viền vàng, Thần Tài ló đầu phía
 /// trên (mẫu D duyệt 31/12/2026), mở menu thì thụt xuống sau nút. Chỉ động một lượt 6 giây lúc mở màn và lúc đóng menu rồi
 /// đứng yên — màn này mở lâu, chạy mãi thì tốn máy.
 class MenuFabFace extends StatefulWidget {
   final bool isOpen;
+
+  /// Màn chứa menu tính MỘT lần rồi dùng chung cho cả nút và [headRoom], để hai bên không lệch nhau.
+  final bool festive;
   final Widget child;
 
-  const MenuFabFace({super.key, required this.isOpen, required this.child});
+  const MenuFabFace({super.key, required this.isOpen, required this.child, this.festive = false});
 
   /// Phần Thần Tài nhô lên trên nút — thứ nằm ngay trên nút (nút lên đầu danh sách) phải dời lên chừng này.
-  static double get headRoom => MobileRulesNotifier.isFestiveToday ? 36 : 0;
+  static double headRoom({required bool festive}) => festive ? 36 : 0;
 
   @override
   State<MenuFabFace> createState() => _MenuFabFaceState();
@@ -27,13 +29,13 @@ class _MenuFabFaceState extends State<MenuFabFace> with SingleTickerProviderStat
   void initState() {
     super.initState();
     _play = AnimationController(vsync: this, duration: const Duration(seconds: 6));
-    if (MobileRulesNotifier.isFestiveToday) _play.forward();
+    if (widget.festive) _play.forward();
   }
 
   @override
   void didUpdateWidget(MenuFabFace old) {
     super.didUpdateWidget(old);
-    if (old.isOpen && !widget.isOpen && MobileRulesNotifier.isFestiveToday) _play.forward(from: 0);
+    if (widget.festive && (!old.festive || (old.isOpen && !widget.isOpen))) _play.forward(from: 0);
   }
 
   @override
@@ -44,7 +46,7 @@ class _MenuFabFaceState extends State<MenuFabFace> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final festive = MobileRulesNotifier.isFestiveToday;
+    final festive = widget.festive;
     return SizedBox.square(
       dimension: 56,
       child: Stack(
@@ -56,22 +58,18 @@ class _MenuFabFaceState extends State<MenuFabFace> with SingleTickerProviderStat
               top: -46,
               width: 92,
               height: 92,
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: AnimatedOpacity(
-                    opacity: widget.isOpen ? 0 : 1,
-                    duration: const Duration(milliseconds: 180),
-                    child: AnimatedSlide(
-                      offset: Offset(0, widget.isOpen ? 0.45 : 0),
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutBack,
-                      child: Lottie.asset(
-                        AppAssets.festiveFabHead,
-                        controller: _play,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
+              child: AnimatedOpacity(
+                opacity: widget.isOpen ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                child: AnimatedSlide(
+                  offset: Offset(0, widget.isOpen ? 0.45 : 0),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutBack,
+                  // Tắt TickerMode ⇒ ảnh động dừng ở khung đang hiện, thôi giải mã.
+                  child: AnimatedBuilder(
+                    animation: _play,
+                    builder: (context, child) => TickerMode(enabled: _play.isAnimating, child: child!),
+                    child: const FestiveAnimation(asset: AppAssets.festiveFabHead, size: 92),
                   ),
                 ),
               ),

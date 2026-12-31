@@ -1,5 +1,5 @@
-# Dựng Thần Tài nhắc chấm công ngày Tết: python3 tool/festive/gen_than_tai.py assets/animations/animation_new_year/than_tai_nhac_cham_cong.json assets/animations/animation_new_year/than_tai_lo_dau.json
-# (file thứ hai: chỉ phần đầu, cho nút menu nổi)
+# Dựng Thần Tài nhắc chấm công ngày Tết: python3 tool/festive/gen_than_tai.py assets/animations/animation_new_year/than_tai_nhac_cham_cong.json tool/festive/than_tai_lo_dau.json
+# (file thứ hai: chỉ phần đầu, cho nút menu nổi — dựng tiếp thành WebP bằng render.sh)
 import json,re,math,sys
 OUT='#5A1010'; RED='#E3342B'; RED_D='#B81F1F'; RED_L='#FF6A55'
 GOLD='#FFC93C'; GOLD_D='#E79A16'; GOLD_L='#FFF0A8'; SKIN='#FFD8B0'; SKIN_D='#F3B27E'; HAIR='#33211F'; HAIR_L='#5E403A'

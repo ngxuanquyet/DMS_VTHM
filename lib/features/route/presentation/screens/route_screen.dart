@@ -389,6 +389,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
+    final isFestive = ref.watch(mobileRulesProvider.select((r) => r.festive.isActive(DateTime.now())));
     final state = ref.watch(routeViewModelProvider);
     final vm = ref.read(routeViewModelProvider.notifier);
     final strings = ref.watch(stringsProvider);
@@ -881,7 +882,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
                                     AppSpacing.marginMobile,
                                     AppSpacing.stackMd,
                                     AppSpacing.marginMobile,
-                                    212 + MenuFabFace.headRoom, // Khoảng trống tránh bị che bởi menu tròn, nút lên đầu và nav bar
+                                    212 + MenuFabFace.headRoom(festive: isFestive), // Khoảng trống tránh bị che bởi menu tròn, nút lên đầu và nav bar
                                   ),
                                 ),
                         ),
@@ -894,13 +895,14 @@ class _RouteScreenState extends ConsumerState<RouteScreen> with WidgetsBindingOb
           if (!_isMapView)
             Positioned(
               right: 22,
-              bottom: _menuBottomOffset() + 56 + 12 + MenuFabFace.headRoom,
+              bottom: _menuBottomOffset() + 56 + 12 + MenuFabFace.headRoom(festive: isFestive),
               child: ScrollToTopButton(controller: _scrollController, label: strings.scrollToTop),
             ),
 
           // Circular Radial Menu overlay
           Positioned.fill(
             child: RouteCircularMenu(
+              festive: isFestive,
               onSync: _handleSync,
               onSendOfflineData: _handleSendOfflineData,
               onAddCustomer: _handleAddCustomer,

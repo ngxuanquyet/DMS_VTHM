@@ -39,6 +39,9 @@ class RouteCircularMenu extends ConsumerStatefulWidget {
   final int? rejectedCount;
   final bool? hasUnreadRejected;
   final bool isSyncing;
+
+  /// Ngày Tết: nút chính có Thần Tài ló đầu.
+  final bool festive;
   final double bottomOffset;
 
   const RouteCircularMenu({
@@ -54,6 +57,7 @@ class RouteCircularMenu extends ConsumerStatefulWidget {
     this.rejectedCount,
     this.hasUnreadRejected,
     this.isSyncing = false,
+    this.festive = false,
     this.bottomOffset = 88.0,
   });
 
@@ -449,6 +453,7 @@ class _RouteCircularMenuState extends ConsumerState<RouteCircularMenu>
       children: [
         MenuFabFace(
           isOpen: _isOpen,
+          festive: widget.festive,
           child: Material(
             color: Colors.transparent,
             shape: const CircleBorder(),

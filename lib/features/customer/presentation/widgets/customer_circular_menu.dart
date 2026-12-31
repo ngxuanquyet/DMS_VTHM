@@ -37,6 +37,9 @@ class CustomerCircularMenu extends ConsumerStatefulWidget {
   final int pendingOfflineCount;
   final bool isSyncing;
 
+  /// Ngày Tết: nút chính có Thần Tài ló đầu.
+  final bool festive;
+
   const CustomerCircularMenu({
     super.key,
     required this.onAddCustomer,
@@ -48,6 +51,7 @@ class CustomerCircularMenu extends ConsumerStatefulWidget {
     this.hasUnreadRejected,
     this.pendingOfflineCount = 0,
     this.isSyncing = false,
+    this.festive = false,
   });
 
   @override
@@ -423,6 +427,7 @@ class _CustomerCircularMenuState extends ConsumerState<CustomerCircularMenu>
       children: [
         MenuFabFace(
           isOpen: _isOpen,
+          festive: widget.festive,
           child: Material(
             color: Colors.transparent,
             shape: const CircleBorder(),
