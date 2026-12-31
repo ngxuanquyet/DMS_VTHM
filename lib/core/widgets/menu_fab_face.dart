@@ -65,11 +65,13 @@ class _MenuFabFaceState extends State<MenuFabFace> with SingleTickerProviderStat
                   offset: Offset(0, widget.isOpen ? 0.45 : 0),
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutBack,
-                  // Tắt TickerMode ⇒ ảnh động dừng ở khung đang hiện, thôi giải mã.
+                  // Hết lượt thì đổi sang ảnh tĩnh mắt mở — dừng ảnh động giữa chừng có thể trúng lúc đang chớp mắt.
                   child: AnimatedBuilder(
                     animation: _play,
-                    builder: (context, child) => TickerMode(enabled: _play.isAnimating, child: child!),
-                    child: const FestiveAnimation(asset: AppAssets.festiveFabHead, size: 92),
+                    builder: (_, _) => FestiveAnimation(
+                      asset: _play.isAnimating ? AppAssets.festiveFabHead : AppAssets.festiveFabHeadStill,
+                      size: 92,
+                    ),
                   ),
                 ),
               ),

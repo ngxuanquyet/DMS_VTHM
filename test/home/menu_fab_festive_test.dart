@@ -11,7 +11,8 @@ import 'package:vthm_dms/features/route/presentation/widgets/route_circular_menu
 
 /// Nút menu nổi ngày Tết: Thần Tài ló đầu trên nút, thụt xuống khi mở menu, không cản chạm, tự đứng yên.
 void main() {
-  final head = find.byWidgetPredicate((w) => w is FestiveAnimation && w.asset == AppAssets.festiveFabHead);
+  final head = find.byWidgetPredicate((w) =>
+      w is FestiveAnimation && (w.asset == AppAssets.festiveFabHead || w.asset == AppAssets.festiveFabHeadStill));
 
   Widget customer(bool festive) => CustomerCircularMenu(
       festive: festive, onSync: () {}, onSendOfflineData: () {}, onAddCustomer: () {}, onRefreshGps: () {}, pendingOfflineCount: 3);
@@ -58,7 +59,7 @@ void main() {
       final hatTop = tester.getRect(head).top + 4;
       expect(tester.getRect(find.byType(ScrollToTopButton)).bottom, lessThanOrEqualTo(hatTop));
 
-      bool playing() => TickerMode.valuesOf(tester.element(head)).enabled;
+      bool playing() => tester.widget<FestiveAnimation>(head).asset == AppAssets.festiveFabHead;
       expect(playing(), isTrue);
       await tester.pump(const Duration(seconds: 6));
       await tester.pump(const Duration(seconds: 1));

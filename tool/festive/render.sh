@@ -14,3 +14,5 @@ webp() {
     "assets/animations/animation_new_year/$2.webp"
 }
 webp dao ani_lunar & webp mai ani_lunar_mai & webp tai than_tai_lo_dau & wait
+# Ảnh tĩnh khi hết lượt động
+ffmpeg -loglevel error -y -i "$tmp/tai/000.png" -c:v libwebp -pix_fmt yuva420p -quality 90 assets/animations/animation_new_year/than_tai_lo_dau_tinh.webp

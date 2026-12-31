@@ -13,4 +13,5 @@ class AppAssets {
   static const String lunarBranchMai = 'assets/animations/animation_new_year/ani_lunar_mai.webp';
   static const String punchReminderFestive = 'assets/animations/animation_new_year/than_tai_nhac_cham_cong.json';
   static const String festiveFabHead = 'assets/animations/animation_new_year/than_tai_lo_dau.webp';
+  static const String festiveFabHeadStill = 'assets/animations/animation_new_year/than_tai_lo_dau_tinh.webp';
 }
