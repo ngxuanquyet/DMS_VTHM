@@ -41,6 +41,9 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
 
   static const String _reasonsCacheKey = 'pos_reasons_active_cache';
 
+  /// Gửi trễ hơn chừng này (giây) so với lúc bấm thì gửi kèm khoảng chờ. Ngưỡng kỹ thuật: dưới mức này giờ nhận ≈ giờ bấm.
+  static const int _lateAfterSeconds = 10;
+
   PositionDeclarationRepositoryImpl({
     required PositionDeclarationApiService apiService,
     required AppDatabase database,
@@ -150,17 +153,41 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     final prefs = await SharedPreferences.getInstance();
     final accountKeyAtStart = declarationsListKey(prefs);
     final ownerAtStart = _database.ownerOrLastUserId;
-    // Chụp số lần xoá dữ liệu — cờ «đã xoá kể từ lần đăng nhập» về false khi người sau đăng nhập, không dùng được ở đây.
-    final clearCountAtStart = _database.userDataClearCount;
-    bool userCleared() => _database.userDataClearCount != clearCountAtStart;
     bool accountChanged() {
-      if (userCleared()) return true;
       final current = declarationsListKey(prefs);
       return current != null && current != accountKeyAtStart;
     }
 
     // 1. Lưu bản ghi cục bộ ở trạng thái pending trước
     await saveLocalDeclaration(declaration);
+
+    // Ghi hàng đợi TRƯỚC khi gửi (giữ cho lượt này — lô đồng bộ bỏ qua, cùng cách ảnh viếng thăm): tải ảnh lúc sóng yếu kéo dài
+    // vài phút, app bị tắt giữa chừng thì lần mở sau hàng đợi gửi tiếp. Máy chủ khử trùng theo client_uuid.
+    final outboxId = await _enqueueOfflineDeclaration(declaration, ownerUserId: ownerAtStart);
+    SyncService.holdForOnline(outboxId);
+    try {
+      return await _sendOrLeaveQueued(
+        declaration,
+        outboxId: outboxId,
+        accountChanged: accountChanged,
+        ownerKnown: ownerAtStart != null,
+      );
+    } finally {
+      SyncService.releaseOnline(outboxId);
+    }
+  }
+
+  /// Gửi trực tuyến khai báo đã nằm ở dòng hàng đợi [outboxId]: xong thì đánh dấu đã gửi, bị từ chối hẳn thì bỏ dòng, lỗi tạm thì
+  /// để nguyên cho hàng đợi.
+  Future<PositionDeclarationEntity> _sendOrLeaveQueued(
+    PositionDeclarationEntity declaration, {
+    required int outboxId,
+    required bool Function() accountChanged,
+    required bool ownerKnown,
+  }) async {
+    // Bỏ dòng mà GIỮ tệp ảnh (khác `deleteEntry`): lịch sử khai báo còn trỏ tới ảnh.
+    Future<void> dropOutbox() =>
+        (_database.delete(_database.syncQueueEntries)..where((t) => t.id.equals(outboxId))).go();
 
     // Check-out / huỷ của lượt trước còn nằm hàng đợi ⇒ máy chủ vẫn coi lượt đó đang mở và từ chối khai báo TRỰC TUYẾN. Đẩy chúng đi
     // trước; chưa đi hết thì khai báo vào hàng đợi — gói ngoại tuyến máy chủ nhận luôn (màn khai báo đã chặn lượt đang mở trên máy).
@@ -183,6 +210,15 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
           }
         }
 
+        // Tải ảnh lâu ⇒ gửi như gói xếp hàng: máy chủ lấy giờ BẤM thay cho giờ nhận, và không từ chối vì nhân viên đã check-in điểm kế
+        // tiếp trong lúc chờ (màn khai báo đã chặn lượt mở lúc bấm).
+        await SystemClock.refresh();
+        final row = await _database.getEntryById(outboxId);
+        final waitedSeconds = row == null
+            ? null
+            : SystemClock.calculateQueuedSeconds(createdElapsedMs: row.createdElapsed, entryBootId: row.bootId);
+        final late = (waitedSeconds ?? 0) >= _lateAfterSeconds;
+
         final request = PositionDeclarationRequestModel(
           reasonId: declaration.reasonId,
           outletId: declaration.outletId,
@@ -196,7 +232,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
           isMockLocation: declaration.isMockLocation,
           clientUuid: declaration.clientUuid,
           clientTime: declaration.clientTime,
-          isOfflineSync: false,
+          isOfflineSync: late,
+          queuedSeconds: late ? waitedSeconds : null,
           clientBootId: SystemClock.bootId,
         );
 
@@ -219,16 +256,8 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
 
         // Đổi người ngay sau khi gửi xong: không ghi bản của người trước vào lịch sử của người sau.
         if (!accountChanged()) await saveLocalDeclaration(syncedEntity);
-        // Khai báo gửi trực tuyến cũng vào nhật ký đã gửi (màn Báo cáo gửi dữ liệu).
-        await _database.logDirectSend(
-          entity: 'declaration',
-          op: 'create',
-          clientUuid: declaration.clientUuid,
-          payload: {'reason_name': declaration.reasonName, 'address': declaration.address},
-          serverId: serverId,
-          // Nhật ký đã gửi của NGƯỜI BẤM — đổi người ngay sau POST thì không hiện trong «Báo cáo gửi dữ liệu» người sau.
-          ownerUserId: ownerAtStart,
-        );
+        // Kèm ghi nhật ký đã gửi (màn Báo cáo gửi dữ liệu) dưới tên NGƯỜI BẤM.
+        await _database.markDone(outboxId, serverId: serverId);
         return syncedEntity;
       } catch (e) {
         // Đổi người trước lúc gửi ⇒ không gửi bằng token người sau, rơi xuống xếp hàng dưới tên NGƯỜI BẤM (bước 3).
@@ -242,6 +271,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
               syncStatus: 'error',
               error: (e as AppException).message,
             );
+            await dropOutbox();
             rethrow;
           }
           debugPrint('[PositionDeclarationRepo] Lỗi tạm khi gửi -> Đưa vào hàng đợi offline: $e');
@@ -249,20 +279,21 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
       }
     }
 
-    // 3. Đưa vào hàng đợi SyncQueueEntries để đồng bộ ngoại tuyến
+    // 3. Chưa gửi được ⇒ dòng hàng đợi ghi sẵn sẽ gửi.
     // CỐ Ý không mang token của ảnh vừa tải lên trong lượt trực tuyến hỏng: hàng đợi tải lại MỌI `local_photo_paths`
     // (`_syncPositionDeclaration`, mỗi lần tải ra token mới) ⇒ thêm token là khai báo lên server với ảnh HAI lần. Ảnh đã
     // chép vào Documents ở bước 0 nên hàng đợi vẫn tải lại được (rà soát 24/11/2026).
     // Hàng đợi tách theo chủ ([AppDatabase.isMine]): dòng mang chủ = người bấm chỉ gửi khi CHÍNH họ đăng nhập lại, người sau
-    // không thấy. Chỉ bỏ khi người bấm đã tự đăng xuất kèm xoá dữ liệu, hoặc không biết họ là ai.
-    if (accountChanged() && (userCleared() || ownerAtStart == null)) {
+    // không thấy. Chỉ bỏ khi không biết người bấm là ai.
+    if (accountChanged() && !ownerKnown) {
+      await dropOutbox();
       throw const _AccountChangedException();
     }
-    await _enqueueOfflineDeclaration(declaration, ownerUserId: ownerAtStart);
     return declaration.copyWith(syncStatus: 'pending');
   }
 
-  Future<void> _enqueueOfflineDeclaration(
+  /// Ghi khai báo vào hàng đợi đồng bộ, trả id dòng.
+  Future<int> _enqueueOfflineDeclaration(
     PositionDeclarationEntity declaration, {
     int? ownerUserId,
   }) async {
@@ -286,7 +317,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
     };
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await _database.enqueue(
+    return _database.enqueue(
       SyncQueueEntriesCompanion.insert(
         ownerUserId: Value.absentIfNull(ownerUserId),
         entity: 'declaration',
@@ -294,7 +325,7 @@ class PositionDeclarationRepositoryImpl implements PositionDeclarationRepository
         clientUuid: declaration.clientUuid,
         payload: jsonEncode(payloadMap),
         createdAt: declaration.createdAtMs > 0 ? declaration.createdAtMs : nowMs,
-        // Mốc LÚC BẤM — tải ảnh + lần gửi trực tuyến vừa hỏng có thể đã chờ khá lâu.
+        // Mốc LÚC BẤM — chép ảnh trước đó có thể đã mất vài giây.
         createdElapsed: SystemClock.monotonicMsAt(
             declaration.createdAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(declaration.createdAtMs) : null),
         bootId: SystemClock.bootId,

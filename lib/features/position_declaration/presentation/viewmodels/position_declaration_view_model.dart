@@ -47,8 +47,8 @@ class PositionDeclarationViewModel
   /// Lúc đo toạ độ đang giữ trong state.
   DateTime? _locatedAt;
 
-  /// Chỗ chụp của từng ảnh (theo đường dẫn) — giữ riêng, không mất khi lấy lại vị trí.
-  final Map<String, ({double lat, double lng, double accuracy})> _photosAt = {};
+  /// Chỗ và lúc chụp của từng ảnh (theo đường dẫn) — giữ riêng, không mất khi lấy lại vị trí.
+  final Map<String, ({double lat, double lng, double accuracy, DateTime at})> _photosAt = {};
 
   PositionDeclarationViewModel({
     required PositionDeclarationRepository repository,
@@ -206,14 +206,23 @@ class PositionDeclarationViewModel
       }
     }
     if (state.lat == null || state.lng == null) return false;
-    final here = state.photos.where((f) => !_takenElsewhere(f)).toList();
+    final today = state.photos.where((f) => !_takenOnOtherDay(f)).toList();
+    final here = today.where((f) => !_takenElsewhere(f)).toList();
     if (here.length == state.photos.length) return true;
 
     state = state.copyWith(
       photos: here,
-      errorMessage: 'Đã bỏ ảnh chụp ở chỗ khác vì vị trí đã thay đổi. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
+      errorMessage: today.length < state.photos.length
+          ? 'Đã bỏ ảnh chụp từ hôm trước. Vui lòng chụp ảnh mới tại đây.'
+          : 'Đã bỏ ảnh chụp ở chỗ khác vì vị trí đã thay đổi. Vui lòng kiểm tra lại vị trí và chụp ảnh tại đây.',
     );
     return false;
+  }
+
+  /// Ảnh [photo] còn lại từ lần khai bỏ dở của ngày khác (app sống qua đêm).
+  bool _takenOnOtherDay(File photo) {
+    final at = _photosAt[photo.path]?.at;
+    return at != null && !DateUtils.isSameDay(at, DateTime.now());
   }
 
   /// Ảnh [photo] chụp ở chỗ khác chỗ đang đứng. Trừ sai số của cả hai lần đo: đứng yên mà GPS nhảy thì không phải đã đi.
@@ -276,7 +285,7 @@ class PositionDeclarationViewModel
         );
         // Ảnh gốc máy ảnh đã có bản gắn watermark ⇒ bỏ ngay, không để lượt quét dọn (#24407).
         await PhotoTempFiles.deleteUnlessSame(file, watermarked);
-        _photosAt[watermarked.path] = (lat: shotLat, lng: shotLng, accuracy: shotAccuracy);
+        _photosAt[watermarked.path] = (lat: shotLat, lng: shotLng, accuracy: shotAccuracy, at: DateTime.now());
         final updatedPhotos = List<File>.from(state.photos)..add(watermarked);
         state = state.copyWith(
           photos: updatedPhotos,
