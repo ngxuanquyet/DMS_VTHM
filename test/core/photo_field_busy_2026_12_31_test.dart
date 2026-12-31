@@ -8,6 +8,7 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:vthm_dms/core/dynamic_form/dynamic_form_builder.dart';
 import 'package:vthm_dms/core/dynamic_form/models/dynamic_form_field.dart';
+import 'package:vthm_dms/core/network/connectivity_provider.dart';
 
 import '../helpers/fake_inter_fonts.dart';
 
@@ -22,12 +23,20 @@ class _Picker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
   }
 }
 
+class _Online extends ConnectivityNotifier {
+  _Online() {
+    state = const ConnectivityState(isOnline: true);
+  }
+
+  @override
+  Future<bool> checkConnectivity() async => true;
+}
+
 /// Rà soát 31/12/2026 — ảnh điểm bán: đang đóng dấu ảnh thì không cho chụp chồng và chặn Lưu; ảnh ghép vào danh sách MỚI NHẤT.
 void main() {
   setUp(() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/connectivity_status'), (_) async => null);
-    messenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/connectivity'), (_) async => ['wifi']);
   });
 
   testWidgets('chụp ảnh đang xử lý ⇒ khoá nút thêm + chặn Lưu; xoá ảnh khác trong lúc đó thì ảnh đã xoá không hiện lại', (tester) async {
@@ -92,6 +101,7 @@ void main() {
     addTearDown(tester.view.reset);
     final key = GlobalKey<DynamicFormBuilderState>();
     await tester.pumpWidget(ProviderScope(
+      overrides: [connectivityProvider.overrideWith((ref) => _Online())],
       child: MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
